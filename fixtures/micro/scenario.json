@@ -1,0 +1,1961 @@
+{
+  "meta": {
+    "id": "micro_f1",
+    "title": "望乡站（微型夹具 F1）",
+    "schema_version": "1.0",
+    "seed": 20261211,
+    "archetype": "investigation",
+    "genre_shell": "规则怪谈·废弃车站",
+    "scale": "small",
+    "style_profile": "冷峻白描"
+  },
+  "truth": {
+    "entities": [
+      {
+        "id": "EN_stationmaster",
+        "name": "站长",
+        "aliases": [
+          "守站人"
+        ],
+        "anchors": [
+          "账簿",
+          "煤油灯"
+        ]
+      },
+      {
+        "id": "EN_children",
+        "name": "失踪的孩子们",
+        "aliases": [
+          "十一个孩子"
+        ],
+        "anchors": [
+          "站台上的湿鞋"
+        ]
+      },
+      {
+        "id": "EN_well",
+        "name": "井",
+        "aliases": [
+          "站后的井"
+        ],
+        "anchors": [
+          "井绳",
+          "石阶"
+        ]
+      }
+    ],
+    "timeline": {
+      "points": [
+        {
+          "id": "TM_before_closure",
+          "label": "封站之前"
+        },
+        {
+          "id": "TM_closure_night",
+          "label": "封站那夜"
+        },
+        {
+          "id": "TM_now",
+          "label": "此刻"
+        }
+      ],
+      "before": [
+        [
+          "TM_before_closure",
+          "TM_closure_night"
+        ],
+        [
+          "TM_closure_night",
+          "TM_now"
+        ]
+      ]
+    },
+    "facts": [
+      {
+        "id": "FC_ledger_names",
+        "entity": "EN_children",
+        "attr": "ledger_entries",
+        "value": "十一个名字",
+        "time": "TM_closure_night",
+        "statement": "站长的账簿记着十一个孩子的名字，每个名字后面标着一张车票。",
+        "spoiler_terms": [
+          "十一个名字",
+          "账簿"
+        ]
+      },
+      {
+        "id": "FC_missing_count",
+        "entity": "EN_children",
+        "attr": "missing_count",
+        "value": "十一",
+        "time": "TM_now",
+        "statement": "站台上留着十一双湿鞋，一双对应一个失踪的孩子。",
+        "spoiler_terms": [
+          "十一双",
+          "湿鞋"
+        ]
+      },
+      {
+        "id": "FC_well_rope",
+        "entity": "EN_well",
+        "attr": "rope_marks",
+        "value": "朝上",
+        "time": "TM_now",
+        "statement": "井绳上的磨痕朝上，是被人从井下拉过。",
+        "spoiler_terms": [
+          "磨痕朝上"
+        ]
+      },
+      {
+        "id": "FC_keeper_debt",
+        "entity": "EN_stationmaster",
+        "attr": "debt",
+        "value": "以孩子抵站债",
+        "time": "TM_closure_night",
+        "statement": "站长当年用孩子们抵偿了车站欠下的债。",
+        "spoiler_terms": [
+          "抵债",
+          "站债"
+        ]
+      },
+      {
+        "id": "FC_well_answers_name",
+        "entity": "EN_well",
+        "attr": "answers_to",
+        "value": "站长的名字",
+        "time": null,
+        "statement": "井只回应欠债人的名字。",
+        "spoiler_terms": [
+          "站长的名字"
+        ]
+      },
+      {
+        "id": "FC_keeper_in_well",
+        "entity": "EN_stationmaster",
+        "attr": "location",
+        "value": "井底",
+        "time": "TM_now",
+        "statement": "站长自己也在井底，他是最早被抵出去的那一笔。",
+        "spoiler_terms": [
+          "井底",
+          "最早的抵押"
+        ]
+      }
+    ],
+    "laws": [
+      {
+        "id": "LW_debt_rule",
+        "statement": "欠下的东西必须被叫出名字才能偿清。",
+        "cost": "叫错名字的人会被井收走。",
+        "exploit_hint": "以债主的真名相唤，井绳自然松开。"
+      }
+    ],
+    "agenda": "井要收回属于它的一笔债，来人只能决定由谁来还。",
+    "twists": [
+      {
+        "id": "TW_keeper_is_debt",
+        "statement": "站长不是加害者，而是最早被抵出去的那一笔债。",
+        "reinterprets": [
+          "FC_keeper_debt",
+          "FC_keeper_in_well"
+        ]
+      }
+    ]
+  },
+  "qualities": {
+    "knowledge": [
+      {
+        "id": "KN_ledger_names",
+        "fact_refs": [
+          "FC_ledger_names"
+        ],
+        "note": "账簿所记的名单"
+      },
+      {
+        "id": "KN_missing_count",
+        "fact_refs": [
+          "FC_missing_count"
+        ],
+        "note": "失踪的孩子数目"
+      },
+      {
+        "id": "KN_well_rope",
+        "fact_refs": [
+          "FC_well_rope"
+        ],
+        "note": "井绳的磨痕方向"
+      },
+      {
+        "id": "KN_platform__wet_soles",
+        "fact_refs": [
+          "FC_missing_count"
+        ],
+        "note": "站台上的鞋底全是湿的"
+      }
+    ],
+    "progress": [
+      {
+        "id": "PG_descent",
+        "min": 0,
+        "max": 2,
+        "initial": 0,
+        "note": "通往井边的进度"
+      }
+    ],
+    "items": [
+      {
+        "id": "IT_old_ticket",
+        "name": "旧车票",
+        "max": 1,
+        "initial": 0,
+        "note": "账簿里夹着的旧车票"
+      }
+    ],
+    "flags": [
+      {
+        "id": "FL_lamp_lit",
+        "reversible": true,
+        "initial": false,
+        "note": "煤油灯是否点着"
+      },
+      {
+        "id": "FL_burned",
+        "reversible": true,
+        "initial": false,
+        "note": "账簿是否已被烧"
+      },
+      {
+        "id": "FL_bell_rung",
+        "reversible": true,
+        "initial": false,
+        "note": "铜铃是否响过"
+      },
+      {
+        "id": "FL_ledger_settled",
+        "reversible": false,
+        "initial": false,
+        "note": "中段抉择已作出"
+      },
+      {
+        "id": "FL_well_answered",
+        "reversible": false,
+        "initial": false,
+        "note": "终局抉择已作出"
+      },
+      {
+        "id": "FL_keeper_blessing",
+        "reversible": false,
+        "initial": false,
+        "note": "站长默许"
+      }
+    ],
+    "tiered": [
+      {
+        "id": "CS_dread",
+        "kind": "cost",
+        "tiers": [
+          {
+            "index": 0,
+            "name": "平静"
+          },
+          {
+            "index": 1,
+            "name": "不安"
+          },
+          {
+            "index": 2,
+            "name": "动摇"
+          }
+        ],
+        "initial": 0,
+        "cross_events": [
+          {
+            "tier": 2,
+            "direction": "up",
+            "event": "EV_dread_peak"
+          }
+        ],
+        "note": "惊惧累积"
+      },
+      {
+        "id": "DP_stationmaster",
+        "kind": "disposition",
+        "tiers": [
+          {
+            "index": 0,
+            "name": "敌意"
+          },
+          {
+            "index": 1,
+            "name": "戒备"
+          },
+          {
+            "index": 2,
+            "name": "默许"
+          }
+        ],
+        "initial": 1,
+        "cross_events": [
+          {
+            "tier": 2,
+            "direction": "up",
+            "event": "EV_keeper_nods"
+          }
+        ],
+        "note": "站长的态度"
+      }
+    ]
+  },
+  "time": {
+    "ticks": 4,
+    "steps_per_tick": 2
+  },
+  "clock": {
+    "ticks": [
+      {
+        "tick": 1,
+        "events": []
+      },
+      {
+        "tick": 2,
+        "events": [
+          "EV_tick_wind"
+        ]
+      },
+      {
+        "tick": 3,
+        "events": [
+          "EV_tick_fog"
+        ]
+      },
+      {
+        "tick": 4,
+        "events": [
+          "EV_tick_last_train"
+        ]
+      }
+    ]
+  },
+  "structure": {
+    "start_scene": "SC_platform",
+    "acts": [
+      {
+        "id": "AT_arrival",
+        "order": 0,
+        "interface_vars": [
+          "PG_descent",
+          "KN_ledger_names",
+          "KN_missing_count",
+          "KN_well_rope"
+        ]
+      },
+      {
+        "id": "AT_descent",
+        "order": 1,
+        "interface_vars": []
+      }
+    ],
+    "progress_spines": [
+      "PG_descent"
+    ],
+    "archetype_data": {
+      "archetype": "investigation",
+      "conclusions": [
+        {
+          "id": "CN_station_debt",
+          "statement": "车站欠下一笔债，由孩子们偿还。",
+          "fact_refs": [
+            "FC_keeper_debt",
+            "FC_ledger_names"
+          ],
+          "support_sets": [
+            [
+              "KN_ledger_names"
+            ],
+            [
+              "KN_missing_count"
+            ]
+          ]
+        },
+        {
+          "id": "CN_well_name",
+          "statement": "井回应的是站长的名字。",
+          "fact_refs": [
+            "FC_well_answers_name",
+            "FC_keeper_in_well"
+          ],
+          "support_sets": [
+            [
+              "CN_station_debt",
+              "KN_well_rope"
+            ]
+          ]
+        }
+      ],
+      "choice_points": [
+        {
+          "id": "CP_ledger",
+          "scene": "SC_archive",
+          "stage": "mid",
+          "infer_from": [
+            "CN_station_debt"
+          ],
+          "candidates": [
+            {
+              "action": "AC_archive__burn_ledger",
+              "value": "烧掉账簿",
+              "is_correct": false
+            },
+            {
+              "action": "AC_archive__shrine_ledger",
+              "value": "供奉账簿",
+              "is_correct": true
+            },
+            {
+              "action": "AC_archive__keep_ledger",
+              "value": "带走账簿",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_ledger_settled"
+        },
+        {
+          "id": "CP_well",
+          "scene": "SC_well",
+          "stage": "final",
+          "infer_from": [
+            "CN_well_name"
+          ],
+          "candidates": [
+            {
+              "action": "AC_well__call_stationmaster",
+              "value": "喊站长",
+              "is_correct": true
+            },
+            {
+              "action": "AC_well__call_child",
+              "value": "喊孩子",
+              "is_correct": false
+            },
+            {
+              "action": "AC_well__call_self",
+              "value": "喊自己",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_well_answered"
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "SC_platform",
+      "kind": "normal",
+      "act": "AT_arrival",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "雾从铁轨尽头压过来，站牌上的字被潮气泡得发胀，站台上的鞋摆成一排。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "站台还是原样，雾比刚才更低了一些。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_platform__read_board",
+          "label": [
+            {
+              "when": null,
+              "text": "读站牌上的字"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_ledger_names"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "站牌下方有一行小字，列着十一个名字。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "站牌被潮气泡胀，下方一行小字仍然清楚：十一个名字，按到站先后排列。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_platform__count_shoes",
+          "label": [
+            {
+              "when": null,
+              "text": "清点站台边的鞋"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": {
+            "tag": "RQ_perception",
+            "risk": "low",
+            "outcomes_allowed": [
+              "success",
+              "failure",
+              "partial"
+            ]
+          },
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_missing_count"
+                  },
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_platform__wet_soles"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "鞋是湿的，数下来是十一双。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "站台边缘摆着一排鞋，鞋底全是湿的。你数了两遍，十一双。"
+                  }
+                ]
+              }
+            ],
+            [
+              "failure",
+              {
+                "effects": [],
+                "cost_tags": [
+                  {
+                    "var": "CS_dread",
+                    "intensity": "mid"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "数到一半，数目对不上。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你数了几遍，每次的数目都不一样。"
+                  }
+                ]
+              }
+            ],
+            [
+              "partial",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_missing_count"
+                  }
+                ],
+                "cost_tags": [
+                  {
+                    "var": "CS_dread",
+                    "intensity": "mid"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "数出了总数，但有些不对劲。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你数出了总数，可是有一双鞋在你转头之后换了位置。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_platform__examine_stairs",
+          "label": [
+            {
+              "when": null,
+              "text": "查看通往井边的石阶"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "add_progress",
+                    "var": "PG_descent",
+                    "delta": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "石阶向下，台阶边缘被磨得发亮，可以走下去。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "石阶一直向下，边缘磨得发亮，像是常有人沿着它走。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_platform__descend",
+          "label": [
+            {
+              "when": null,
+              "text": "沿石阶走下去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": {
+            "op": "progress_cmp",
+            "var": "PG_descent",
+            "cmp": "ge",
+            "value": 1
+          },
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "move_to",
+                    "scene": "SC_well"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "下到井边。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你扶着潮湿的石壁往下走，数到第四十级，脚下是井台。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "move"
+          ]
+        },
+        {
+          "id": "AC_platform__to_archive",
+          "label": [
+            {
+              "when": null,
+              "text": "进入档案室"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "move_to",
+                    "scene": "SC_archive"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "走进档案室。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你推开档案室的门，门轴没有发出声音。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "move"
+          ]
+        },
+        {
+          "id": "AC_platform__answer_voice",
+          "label": [
+            {
+              "when": null,
+              "text": "回应站台尽头的低语"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "enter_interrupt",
+                    "scene": "SC_whisper"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [
+                  {
+                    "var": "DP_stationmaster",
+                    "direction": "down",
+                    "intensity": "light"
+                  }
+                ],
+                "is_doom_omen": false,
+                "narration_seed": "你应了一声，周围的声音变了。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你应了一声。四周的声音变成了耳语，贴着你的耳廓。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "social",
+            "risk"
+          ]
+        },
+        {
+          "id": "AC_platform__light_lamp",
+          "label": [
+            {
+              "when": null,
+              "text": "点亮煤油灯"
+            }
+          ],
+          "visible_when": {
+            "op": "flag",
+            "var": "FL_lamp_lit",
+            "value": false
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_lamp_lit",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "灯亮了。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你划着火柴，灯芯慢慢起了一点黄光。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_archive",
+      "kind": "normal",
+      "act": "AT_arrival",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "档案室里全是纸味，一本账簿摊在桌上，墙上挂着一幅落灰的画像。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "档案室没有变化，桌上的账簿还在原处。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_archive__read_ledger",
+          "label": [
+            {
+              "when": null,
+              "text": "细读账簿"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": {
+            "tag": "RQ_lore",
+            "risk": "mid",
+            "outcomes_allowed": [
+              "success",
+              "failure"
+            ]
+          },
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_ledger_names"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "账簿上记着同样十一个名字。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "账簿的纸页发黄，每一行都是一个名字，一共十一行。"
+                  }
+                ]
+              }
+            ],
+            [
+              "failure",
+              {
+                "effects": [],
+                "cost_tags": [
+                  {
+                    "var": "CS_dread",
+                    "intensity": "light"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "字迹无法辨认。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "字迹被水洇开，你读不下去。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_archive__find_receipt",
+          "label": [
+            {
+              "when": null,
+              "text": "翻找抽屉里的收据"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_well_rope"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "一张收据记着井绳的更换时间。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "抽屉底有一张收据，记着井绳每年更换一次，上一次是封站那夜。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_archive__burn_ledger",
+          "label": [
+            {
+              "when": null,
+              "text": "烧掉账簿"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_ledger_settled",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_burned",
+                    "value": true
+                  },
+                  {
+                    "type": "set_flag",
+                    "var": "FL_ledger_settled",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "账簿起了火。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你把账簿凑近灯火。纸页卷边发黑，没有声响。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "risk"
+          ]
+        },
+        {
+          "id": "AC_archive__shrine_ledger",
+          "label": [
+            {
+              "when": null,
+              "text": "把账簿供在神龛前"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_ledger_settled",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_ledger_settled",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [
+                  {
+                    "var": "DP_stationmaster",
+                    "direction": "up",
+                    "intensity": "mid"
+                  }
+                ],
+                "is_doom_omen": false,
+                "narration_seed": "账簿供上了神龛。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你把账簿摆在神龛前，端正放平。屋里安静了一些。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "social"
+          ]
+        },
+        {
+          "id": "AC_archive__keep_ledger",
+          "label": [
+            {
+              "when": null,
+              "text": "收起账簿随身带走"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_ledger_settled",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "give_item",
+                    "var": "IT_old_ticket",
+                    "count": 1
+                  },
+                  {
+                    "type": "set_flag",
+                    "var": "FL_ledger_settled",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "账簿夹着一张旧车票。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你合上账簿，夹页里掉出一张旧车票，你一并收起。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "trade"
+          ]
+        },
+        {
+          "id": "AC_archive__back",
+          "label": [
+            {
+              "when": null,
+              "text": "回到站台"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "move_to",
+                    "scene": "SC_platform"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "回到站台。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你关上档案室的门，回到站台。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "move"
+          ]
+        },
+        {
+          "id": "AC_archive__look_portrait",
+          "label": [
+            {
+              "when": null,
+              "text": "端详墙上的画像"
+            }
+          ],
+          "visible_when": {
+            "op": "not",
+            "arg": {
+              "op": "has",
+              "k": "KN_ledger_names"
+            }
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 0,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "画像上的人没有名字。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "墙上的画像落满灰，题名处被人刮去了。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_well",
+      "kind": "normal",
+      "act": "AT_descent",
+      "text": {
+        "first_visit": [
+          {
+            "when": {
+              "op": "has",
+              "k": "KN_well_rope"
+            },
+            "text": "井口蒙着薄雾，井绳的磨痕你已经知道朝向，它垂在那里，等着有人开口。"
+          },
+          {
+            "when": null,
+            "text": "井口蒙着薄雾，井绳垂进黑暗里，绳身是湿的。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "井还在，水面看不见，井绳微微晃着。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_well__measure_rope",
+          "label": [
+            {
+              "when": null,
+              "text": "丈量井绳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": {
+            "tag": "RQ_physique",
+            "risk": "mid",
+            "outcomes_allowed": [
+              "success",
+              "failure",
+              "partial"
+            ]
+          },
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_well_rope"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "井绳向上的一端磨损严重。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你一寸寸量过井绳，磨痕全朝上，是从井下被人拉过。"
+                  }
+                ]
+              }
+            ],
+            [
+              "failure",
+              {
+                "effects": [],
+                "cost_tags": [
+                  {
+                    "var": "CS_dread",
+                    "intensity": "mid"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "绳子滑脱。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "绳子从手里滑脱，湿冷的触感留在掌心。"
+                  }
+                ]
+              }
+            ],
+            [
+              "partial",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_well_rope"
+                  }
+                ],
+                "cost_tags": [
+                  {
+                    "var": "CS_dread",
+                    "intensity": "heavy"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "量出了磨痕，但手被割破。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你量出磨痕朝上，手心却被绳纤割开一道口子，血滴进井里没有回声。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_well__call_stationmaster",
+          "label": [
+            {
+              "when": {
+                "op": "item_cmp",
+                "var": "IT_old_ticket",
+                "cmp": "ge",
+                "value": 1
+              },
+              "text": "握着旧车票，向井里喊站长的名字"
+            },
+            {
+              "when": null,
+              "text": "向井里喊站长的名字"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_well_answered",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_true_name"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "井口静了，井绳松开。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你喊出站长的名字。井绳松开，水面平了下去，什么都没有被带走。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "social"
+          ]
+        },
+        {
+          "id": "AC_well__call_child",
+          "label": [
+            {
+              "when": null,
+              "text": "向井里喊一个孩子的名字"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_well_answered",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail_drowned"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "井收走了你喊的那个名字。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你喊了一个孩子的名字。井绳绷紧，把你拖了下去。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "social"
+          ]
+        },
+        {
+          "id": "AC_well__call_self",
+          "label": [
+            {
+              "when": null,
+              "text": "向井里喊自己的名字"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_well_answered",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail_drowned"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "井收走了你自己的名字。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你喊出自己的名字。水面升起来，很安静。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "social"
+          ]
+        },
+        {
+          "id": "AC_well__cut_rope",
+          "label": [
+            {
+              "when": null,
+              "text": "割断井绳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_survive_dawn"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "绳断了，你离开了车站。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你割断井绳，转身沿石阶往上走，一次也没有回头。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "risk"
+          ]
+        },
+        {
+          "id": "AC_well__wait",
+          "label": [
+            {
+              "when": null,
+              "text": "在井边站着等"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "什么也没有发生。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你在井边站了一会儿。井里没有动静，时间照常过去。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "wait"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_whisper",
+      "kind": "interrupt",
+      "act": "AT_arrival",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "四周的声音挤成一片，贴着耳朵在数什么。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "耳语又一次围拢过来。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_whisper__listen",
+          "label": [
+            {
+              "when": null,
+              "text": "凝神细听"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "once",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_missing_count"
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "耳语在数人头，数到十一。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "耳语一遍遍数着人头，每次都数到十一就停。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "investigate"
+          ]
+        },
+        {
+          "id": "AC_whisper__cover_ears",
+          "label": [
+            {
+              "when": null,
+              "text": "捂住耳朵"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "你捂住耳朵，声音退去。",
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你捂住耳朵，耳语隔着手掌退远了。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "tags": [
+            "wait"
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "EV_tick_wind",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [
+        {
+          "type": "set_flag",
+          "var": "FL_lamp_lit",
+          "value": false
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "风穿过站台，灯被吹灭。",
+      "text": [
+        {
+          "when": null,
+          "text": "一阵风沿站台刮过去，灯火矮了下去，灭了。"
+        }
+      ]
+    },
+    {
+      "id": "EV_tick_fog",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "雾涨到了膝盖。",
+      "text": [
+        {
+          "when": null,
+          "text": "雾涨到膝盖，远处有车轮碾过铁轨的声音，没有车。"
+        }
+      ]
+    },
+    {
+      "id": "EV_tick_last_train",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail_last_train"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "末班车到站，你被留在了车站。",
+      "text": [
+        {
+          "when": null,
+          "text": "铁轨尽头亮起一点灯。末班车进站，车门没有开，雾把你合了进去。"
+        }
+      ]
+    },
+    {
+      "id": "EV_dread_peak",
+      "kind": "tier_cross",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "心神动摇。",
+      "text": [
+        {
+          "when": null,
+          "text": "你的手在发抖，耳边有人在重复你刚才说过的话。"
+        }
+      ]
+    },
+    {
+      "id": "EV_keeper_nods",
+      "kind": "tier_cross",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [
+        {
+          "type": "set_flag",
+          "var": "FL_keeper_blessing",
+          "value": true
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "站长默许了你。",
+      "text": [
+        {
+          "when": null,
+          "text": "远处传来一声叹息，像是有人点了头。"
+        }
+      ]
+    },
+    {
+      "id": "EV_smoke",
+      "kind": "conditional",
+      "when": {
+        "op": "flag",
+        "var": "FL_burned",
+        "value": true
+      },
+      "trigger_mode": "once",
+      "effects": [
+        {
+          "type": "set_flag",
+          "var": "FL_bell_rung",
+          "value": true
+        }
+      ],
+      "cost_tags": [
+        {
+          "var": "CS_dread",
+          "intensity": "light"
+        }
+      ],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "账簿烧起的烟里带着铃声。",
+      "text": [
+        {
+          "when": {
+            "op": "has",
+            "k": "KN_ledger_names"
+          },
+          "text": "烟里浮出十一个名字，随即散开。你知道这些名字是谁的。"
+        },
+        {
+          "when": null,
+          "text": "烟升起来，味道发苦，带着一点铃声。"
+        }
+      ]
+    },
+    {
+      "id": "EV_bell",
+      "kind": "conditional",
+      "when": {
+        "op": "flag",
+        "var": "FL_bell_rung",
+        "value": true
+      },
+      "trigger_mode": "once",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "铃声响了一次。",
+      "text": [
+        {
+          "when": null,
+          "text": "站台上方的铜铃自己响了一声，只响了一声。"
+        }
+      ]
+    },
+    {
+      "id": "EV_lamp_flicker",
+      "kind": "conditional",
+      "when": {
+        "op": "flag",
+        "var": "FL_lamp_lit",
+        "value": true
+      },
+      "trigger_mode": "on_edge",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "灯焰晃了一下。",
+      "text": [
+        {
+          "when": null,
+          "text": "灯焰晃了一下，影子往墙里缩了半寸。"
+        }
+      ]
+    },
+    {
+      "id": "EV_platform__footprints",
+      "kind": "conditional",
+      "when": {
+        "op": "all",
+        "args": [
+          {
+            "op": "at_scene",
+            "scene": "SC_platform"
+          },
+          {
+            "op": "has",
+            "k": "KN_platform__wet_soles"
+          }
+        ]
+      },
+      "trigger_mode": "once",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "湿鞋印通向石阶。",
+      "text": [
+        {
+          "when": null,
+          "text": "你注意到湿鞋印从鞋旁一路通向石阶，印子很小。"
+        }
+      ]
+    }
+  ],
+  "endings": [
+    {
+      "id": "ED_true_name",
+      "type": "true_end",
+      "text": [
+        {
+          "when": null,
+          "text": "井绳松开，水面平了。账簿上最后一行被划去，你走出车站，雾已经散了。"
+        }
+      ]
+    },
+    {
+      "id": "ED_survive_dawn",
+      "type": "survive",
+      "text": [
+        {
+          "when": null,
+          "text": "你割断井绳走出车站。天亮时雾退了，井边多了十一双鞋。"
+        }
+      ]
+    },
+    {
+      "id": "ED_fail_last_train",
+      "type": "fail",
+      "text": [
+        {
+          "when": null,
+          "text": "末班车没有为你停下。雾合拢以后，站台上多了一双湿鞋。"
+        }
+      ]
+    },
+    {
+      "id": "ED_fail_drowned",
+      "type": "fail",
+      "text": [
+        {
+          "when": null,
+          "text": "井把你收走了。站台上没有留下任何声音。"
+        }
+      ]
+    }
+  ],
+  "overlays": [
+    {
+      "id": "OV_archive__smoke",
+      "scene": "SC_archive",
+      "when": {
+        "op": "flag",
+        "var": "FL_burned",
+        "value": true
+      },
+      "order": 0,
+      "text": "墙角还留着一缕没散尽的焦味。"
+    }
+  ]
+}

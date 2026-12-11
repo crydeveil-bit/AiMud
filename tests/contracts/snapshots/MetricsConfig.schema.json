@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "MetricThreshold": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Min"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "min",
+        "max"
+      ],
+      "title": "MetricThreshold",
+      "type": "object"
+    },
+    "ScaleTier": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "title": "ScaleTier",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "sim_runs": {
+      "default": 500,
+      "minimum": 0,
+      "title": "Sim Runs",
+      "type": "integer"
+    },
+    "sim_seed": {
+      "default": 20261211,
+      "minimum": 0,
+      "title": "Sim Seed",
+      "type": "integer"
+    },
+    "thresholds": {
+      "items": {
+        "$ref": "#/$defs/MetricThreshold"
+      },
+      "title": "Thresholds",
+      "type": "array"
+    },
+    "tier": {
+      "$ref": "#/$defs/ScaleTier"
+    }
+  },
+  "required": [
+    "tier",
+    "thresholds"
+  ],
+  "title": "MetricsConfig",
+  "type": "object"
+}

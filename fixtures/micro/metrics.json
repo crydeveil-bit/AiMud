@@ -1,0 +1,6 @@
+{
+  "tier": "small",
+  "thresholds": [],
+  "sim_runs": 500,
+  "sim_seed": 20261211
+}

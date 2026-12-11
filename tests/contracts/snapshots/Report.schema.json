@@ -1,0 +1,159 @@
+{
+  "$defs": {
+    "Issue": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "layer": {
+          "enum": [
+            "V1",
+            "V2",
+            "V3",
+            "V4",
+            "LOAD",
+            "TEXT",
+            "MODEL"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TraceStep"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Trace"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "message",
+        "refs",
+        "trace",
+        "layer"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "Outcome": {
+      "enum": [
+        "success",
+        "failure",
+        "partial"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "error",
+        "warning"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "TraceStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Action",
+          "type": "string"
+        },
+        "answers": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Outcome"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Answers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "answers"
+      ],
+      "title": "TraceStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "issues": {
+      "items": {
+        "$ref": "#/$defs/Issue"
+      },
+      "title": "Issues",
+      "type": "array"
+    },
+    "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "stats": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Stats",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "issues",
+    "stats"
+  ],
+  "title": "Report",
+  "type": "object"
+}

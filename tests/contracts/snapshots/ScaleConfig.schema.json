@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "ScaleTier": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "title": "ScaleTier",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "title": "Actions",
+      "type": "array"
+    },
+    "max_effectful_once": {
+      "minimum": 0,
+      "title": "Max Effectful Once",
+      "type": "integer"
+    },
+    "max_irreversible_flags": {
+      "minimum": 0,
+      "title": "Max Irreversible Flags",
+      "type": "integer"
+    },
+    "max_knowledge": {
+      "minimum": 0,
+      "title": "Max Knowledge",
+      "type": "integer"
+    },
+    "max_tiered_vars": {
+      "minimum": 0,
+      "title": "Max Tiered Vars",
+      "type": "integer"
+    },
+    "max_total_steps": {
+      "minimum": 0,
+      "title": "Max Total Steps",
+      "type": "integer"
+    },
+    "min_choice_points": {
+      "minimum": 0,
+      "title": "Min Choice Points",
+      "type": "integer"
+    },
+    "redundancy_final": {
+      "minimum": 0,
+      "title": "Redundancy Final",
+      "type": "integer"
+    },
+    "redundancy_key": {
+      "minimum": 0,
+      "title": "Redundancy Key",
+      "type": "integer"
+    },
+    "scenes": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "title": "Scenes",
+      "type": "array"
+    },
+    "state_budget": {
+      "minimum": 0,
+      "title": "State Budget",
+      "type": "integer"
+    },
+    "ticks": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "title": "Ticks",
+      "type": "array"
+    },
+    "tier": {
+      "$ref": "#/$defs/ScaleTier"
+    }
+  },
+  "required": [
+    "tier",
+    "scenes",
+    "actions",
+    "ticks",
+    "max_total_steps",
+    "max_tiered_vars",
+    "max_irreversible_flags",
+    "max_effectful_once",
+    "max_knowledge",
+    "state_budget",
+    "redundancy_key",
+    "redundancy_final",
+    "min_choice_points"
+  ],
+  "title": "ScaleConfig",
+  "type": "object"
+}
