@@ -15,7 +15,7 @@ _ATTR_RE = re.compile(r"[a-z][a-z0-9_]*")
 class Entity(ContractModel):
     id: EntityId
     name: Text
-    aliases: list[Text]
+    aliases: list[Text] = Field(default_factory=list)
     anchors: list[Text] = Field(min_length=1, max_length=3)
 
 
@@ -34,7 +34,7 @@ class Fact(ContractModel):
     entity: EntityId
     attr: str
     value: Text
-    time: TimePointId | None
+    time: TimePointId | None = None
     statement: Text
     spoiler_terms: list[Text]
 

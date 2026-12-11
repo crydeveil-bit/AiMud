@@ -207,6 +207,11 @@ ALL_CODES: frozenset[str] = (
 )
 
 
+def issue_code_for(error_type: str) -> str:
+    """Pydantic 错误 type 转问题码：本项目码原样返回，内建错误一律 ``E_SCHEMA``（C0 第 1.1 节）。"""
+    return error_type if error_type in ALL_CODES else E_SCHEMA
+
+
 def metric_code(name: str, hard: bool) -> str:
     """指标问题的错误码：硬指标 ``E_METRIC_<NAME>``，软指标 ``W_METRIC_<NAME>``。"""
     return f"{'E' if hard else 'W'}_METRIC_{name.upper()}"
@@ -222,7 +227,7 @@ class Issue(ContractModel):
     severity: Severity
     message: str
     refs: list[str]
-    trace: list[TraceStep] | None
+    trace: list[TraceStep] | None = None
     layer: Literal["V1", "V2", "V3", "V4", "LOAD", "TEXT", "MODEL"]
 
 

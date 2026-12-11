@@ -787,7 +787,7 @@ def test_v2_order_event_def_before_effect_after_end(builders: Any) -> None:
 
 
 def test_v2_action_effect_after_end_inside_block_reported_first(builders: Any) -> None:
-    """OutcomeBlock 的校验先于 Action 的校验（子模型先行）。"""
+    """OutcomeBlock 的校验先于 Action 的校验（子模型先行；C0 rc3 第 1.1 节规定）。"""
 
     def both(d: dict[str, Any]) -> None:
         d["outcomes"] = [["success", {**_blk(), "effects": [_END, _FLAG]}], ["failure", _blk()]]

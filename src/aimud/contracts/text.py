@@ -37,7 +37,7 @@ NarrationSeed = Annotated[str, AfterValidator(_check_text), AfterValidator(_chec
 
 
 class TextVariant(ContractModel):
-    when: Condition | None  # None 表示 default
+    when: Condition | None = None  # None 表示 default
     text: Text
 
 

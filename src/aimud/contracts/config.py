@@ -27,8 +27,8 @@ class ScaleConfig(ContractModel):
 class MetricThreshold(ContractModel):
     name: Text
     kind: Literal["hard", "soft"]
-    min: float | None
-    max: float | None
+    min: float | None = None
+    max: float | None = None
 
 
 class MetricsConfig(ContractModel):
@@ -130,7 +130,20 @@ _TAG_NAMES: dict[str, str] = {
     "RQ_intuition": "直觉",
 }
 
+_TAG_DESCRIPTIONS: dict[str, str] = {
+    "RQ_perception": "察觉细节、异样与隐藏之物",
+    "RQ_stealth": "不被察觉地行动或接近",
+    "RQ_persuasion": "说服、套话、安抚或施压",
+    "RQ_physique": "力量、耐力与承受伤害",
+    "RQ_lore": "民俗、典籍、学识与旧事",
+    "RQ_will": "抵抗恐惧、诱惑与认知侵蚀",
+    "RQ_finesse": "手上功夫：开锁、摸取、精细操作",
+    "RQ_intuition": "凭直觉判断人与局势",
+}
+
 REQUIREMENT_TAGS: tuple[RequirementTag, ...] = tuple(
-    RequirementTag.model_validate({"id": i, "name": _TAG_NAMES[i], "description": ""})
+    RequirementTag.model_validate(
+        {"id": i, "name": _TAG_NAMES[i], "description": _TAG_DESCRIPTIONS[i]}
+    )
     for i in REQUIREMENT_TAG_IDS
 )

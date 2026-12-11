@@ -111,3 +111,32 @@ uv run python -m aimud.contracts.schema_export <dir> → 写出 FrozenScenario /
 - **F1 刻意放宽了规模**。`scale.json` 的 `max_effectful_once` 为 16，因为 F1 有 15 个有效果的 once 行为，超过 small 档的 12。
 - **测试依赖 conftest 私有名**。`test_state.py` 为了在 hypothesis 用例中拿到构造器，导入了 `conftest._BUILDERS`，conftest 改名时需同步。
 - **uv 不在 PATH 上**。全路径为 `%APPDATA%\Python\Python311\Scripts\uv.exe`，后续子会话可直接用全路径，或把它加入 PATH。
+
+## 5. rc3 更新（C0 v1.0-rc3，L1 提交 a7cd1fc）
+
+按 L1 对第 3 节 9 个契约问题的裁定（C0 第 18 节）更新实现，编码由 1 个 Sonnet 子代理完成，L2 审核并复跑。
+
+| # | 裁定 | 实现 |
+|---|---|---|
+| 1 | `issue_code_for` | `issues.py` 新增 `issue_code_for(error_type) -> str`：在 `ALL_CODES` 中原样返回，否则 `E_SCHEMA`。`test_issues.py` 参数化测试；`test_v1_v2.py` 的 E_SCHEMA 反例都补了映射断言 |
+| 2 | `stable_hash` | 新增 `hashing.py`：`stable_hash(*parts: str \| int) -> int`。`test_hashing.py` 含已知值（L2 独立用 hashlib 复核）：`stable_hash(42, "CP_well") = 16759851666775795376`、`stable_hash("a", 1) = 16088270529115459560`、`stable_hash(20261211, "greedy", 0, "p") = 11263111945761843656`；另测 int 与 str 等价、范围 [0, 2⁶⁴)、顺序敏感、零参数 |
+| 3 | 默认值 | Pydantic I/O 模型中所有 `X \| None` 字段默认 `None`（`Action.enabled_when/check`、`Event.when/trigger_mode`、`TextVariant.when`、`Fact.time`、`Issue.trace`、`MetricThreshold.min/max`，以及草案 `LayerEnvelope.prompt_version/model_id`、`TickPlan.event`）；`cost_tags`、`disposition_tags`、`tags`、`aliases`、`cross_events` 默认空列表。新增 `test_defaults.py`：逐字段省略即得默认值；省略版与完整版 JSON 的 `canonical_bytes` 和 `scenario_sha256` 相同，序列化结果仍含这些键；F1 哈希与改动前相同（`3a932e3d…665e`，L2 改动前独立算出并核对）。JSON Schema 快照已重写，diff 只是这些字段移出 `required` 并带 `default` |
+| 4 | 检定标签 description | `REQUIREMENT_TAGS` 按第 13.3 节逐字填写，`test_config.py` 逐字比对 |
+| 5 | 嵌套报错顺序 | 原测试保留，docstring 注明"C0 rc3 第 1.1 节规定" |
+| 6 | F1 精简 | 未精简（可选项）；哈希不变已由测试保证 |
+| 3、6、9（其余） | 确认本意 / 措辞修正 / Phase 3 或 Phase 1 前再定 | 无需改代码 |
+
+**L2 的范围判断**：默认值规则只用于 Pydantic I/O 模型，没有用在运行期 dataclass（`State.return_scene`、`StepLog.ended`、`Branch.result/fault`、`Edge.ended`、`RunRecord.ending`）。理由：
+- 这些 dataclass 字段在 C0 中按固定顺序声明，加默认值会迫使其后字段也带默认值或调整顺序；
+- 它们不读写 JSON，不涉及"手写方便"。
+
+若 L1 要求它们也带默认值，需先调整 C0 中的字段顺序。
+
+**复跑结果**（L2）：
+
+```
+uv run pytest                            → 492 passed in 2.49s
+uv run ruff check src tests              → All checks passed!
+uv run ruff format --check src tests     → 42 files already formatted
+uv run mypy --strict src/aimud/contracts → Success: no issues found in 24 source files
+```

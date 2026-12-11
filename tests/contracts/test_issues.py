@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from aimud.contracts import issues as I
 from aimud.contracts.enums import Severity
-from aimud.contracts.issues import Issue, Report, TraceStep, metric_code
+from aimud.contracts.issues import Issue, Report, TraceStep, issue_code_for, metric_code
 
 # C0 第 12.1 节原文逐码清单（手写，用于比对常量）
 V1 = [
@@ -168,3 +168,27 @@ def test_issue_layer_and_frozen() -> None:
     i = Issue(code="x", severity=Severity.error, message="m", refs=[], trace=None, layer="V1")
     with pytest.raises(ValidationError):
         i.code = "y"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "E_ID_FORMAT",
+        "E_OUTCOME_KEYS",
+        "E_EFFECT_AFTER_END",
+        "E_REF_MISSING",
+        "E_HASH_MISMATCH",
+        "E_SCHEMA",
+        "F_PROGRESS_RANGE",
+    ],
+)
+def test_issue_code_for_known(code: str) -> None:
+    assert code in I.ALL_CODES
+    assert issue_code_for(code) == code
+
+
+@pytest.mark.parametrize(
+    "error_type", ["missing", "extra_forbidden", "int_parsing", "union_tag_invalid"]
+)
+def test_issue_code_for_builtin(error_type: str) -> None:
+    assert issue_code_for(error_type) == "E_SCHEMA"

@@ -20,6 +20,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Max"
         },
         "min": {
@@ -31,6 +32,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Min"
         },
         "name": {
@@ -40,9 +42,7 @@
       },
       "required": [
         "name",
-        "kind",
-        "min",
-        "max"
+        "kind"
       ],
       "title": "MetricThreshold",
       "type": "object"

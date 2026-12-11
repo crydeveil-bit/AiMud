@@ -43,8 +43,8 @@ class LayerEnvelope(BaseModel, Generic[T]):  # noqa: UP046
     content: T
     content_hash: str
     parents: list[str]
-    prompt_version: str | None
-    model_id: str | None
+    prompt_version: str | None = None
+    model_id: str | None = None
 
 
 # ---------------------------------------------------------------- G0
@@ -88,7 +88,7 @@ class TickPlan(ContractModel):
     """某一格的计划（绑定事件与预兆）。草案，Phase 1 前由 L1 复审。"""
 
     tick: NonNegInt
-    event: EventId | None
+    event: EventId | None = None
     omen: Text
 
 

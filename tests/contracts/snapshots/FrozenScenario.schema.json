@@ -40,7 +40,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "default": null
         },
         "enabled_when": {
           "anyOf": [
@@ -101,6 +102,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Enabled When"
         },
         "id": {
@@ -206,12 +208,9 @@
         "id",
         "label",
         "visible_when",
-        "enabled_when",
         "repeat",
-        "check",
         "time_cost",
-        "outcomes",
-        "tags"
+        "outcomes"
       ],
       "title": "Action",
       "type": "object"
@@ -1028,7 +1027,6 @@
       "required": [
         "id",
         "name",
-        "aliases",
         "anchors"
       ],
       "title": "Entity",
@@ -1136,7 +1134,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "default": null
         },
         "when": {
           "anyOf": [
@@ -1197,17 +1196,14 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "When"
         }
       },
       "required": [
         "id",
         "kind",
-        "when",
-        "trigger_mode",
         "effects",
-        "cost_tags",
-        "disposition_tags",
         "narration_seed",
         "text"
       ],
@@ -1276,6 +1272,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Time"
         },
         "value": {
@@ -1288,7 +1285,6 @@
         "entity",
         "attr",
         "value",
-        "time",
         "statement",
         "spoiler_terms"
       ],
@@ -1677,8 +1673,6 @@
       },
       "required": [
         "effects",
-        "cost_tags",
-        "disposition_tags",
         "narration_seed",
         "text"
       ],
@@ -2271,11 +2265,11 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "When"
         }
       },
       "required": [
-        "when",
         "text"
       ],
       "title": "TextVariant",
@@ -2397,7 +2391,6 @@
         "kind",
         "tiers",
         "initial",
-        "cross_events",
         "note"
       ],
       "title": "TieredDef",

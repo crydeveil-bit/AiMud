@@ -99,8 +99,8 @@ def _effects_end_last(effects: list[Effect]) -> None:
 
 class OutcomeBlock(ContractModel):
     effects: list[Effect]
-    cost_tags: list[CostTag]
-    disposition_tags: list[DispositionTag]
+    cost_tags: list[CostTag] = Field(default_factory=list)
+    disposition_tags: list[DispositionTag] = Field(default_factory=list)
     is_doom_omen: bool = False
     narration_seed: NarrationSeed
     text: VariantList
@@ -115,12 +115,12 @@ class Action(ContractModel):
     id: ActionId
     label: VariantList
     visible_when: Condition
-    enabled_when: Condition | None
+    enabled_when: Condition | None = None
     repeat: Repeat
-    check: Check | None
+    check: Check | None = None
     time_cost: NonNegInt
     outcomes: list[tuple[Outcome, OutcomeBlock]]
-    tags: list[ActionTag]
+    tags: list[ActionTag] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _v2(self) -> "Action":
@@ -165,11 +165,11 @@ class Scene(ContractModel):
 class Event(ContractModel):
     id: EventId
     kind: EventKind
-    when: Condition | None
-    trigger_mode: TriggerMode | None
+    when: Condition | None = None
+    trigger_mode: TriggerMode | None = None
     effects: list[Effect]
-    cost_tags: list[CostTag]
-    disposition_tags: list[DispositionTag]
+    cost_tags: list[CostTag] = Field(default_factory=list)
+    disposition_tags: list[DispositionTag] = Field(default_factory=list)
     is_doom_omen: bool = False
     narration_seed: NarrationSeed
     text: VariantList

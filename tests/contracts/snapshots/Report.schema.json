@@ -46,6 +46,7 @@
               "type": "null"
             }
           ],
+          "default": null,
           "title": "Trace"
         }
       },
@@ -54,7 +55,6 @@
         "severity",
         "message",
         "refs",
-        "trace",
         "layer"
       ],
       "title": "Issue",

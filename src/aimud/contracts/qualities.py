@@ -82,7 +82,7 @@ class TieredDef(ContractModel):
     kind: Literal["cost", "disposition"]
     tiers: list[TierDef] = Field(min_length=2, max_length=MAX_TIERS)
     initial: NonNegInt
-    cross_events: list[TierCrossDef]
+    cross_events: list[TierCrossDef] = Field(default_factory=list)
     note: Text
 
     @model_validator(mode="after")

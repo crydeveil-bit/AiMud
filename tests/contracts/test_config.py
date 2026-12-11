@@ -112,18 +112,17 @@ def test_small_metrics_table() -> None:
 
 
 def test_requirement_tags() -> None:
-    got = [(t.id, t.name) for t in REQUIREMENT_TAGS]
+    got = [(t.id, t.name, t.description) for t in REQUIREMENT_TAGS]
     assert got == [
-        ("RQ_perception", "敏锐观察"),
-        ("RQ_stealth", "潜行"),
-        ("RQ_persuasion", "交涉"),
-        ("RQ_physique", "体魄"),
-        ("RQ_lore", "博识"),
-        ("RQ_will", "意志"),
-        ("RQ_finesse", "灵巧"),
-        ("RQ_intuition", "直觉"),
+        ("RQ_perception", "敏锐观察", "察觉细节、异样与隐藏之物"),
+        ("RQ_stealth", "潜行", "不被察觉地行动或接近"),
+        ("RQ_persuasion", "交涉", "说服、套话、安抚或施压"),
+        ("RQ_physique", "体魄", "力量、耐力与承受伤害"),
+        ("RQ_lore", "博识", "民俗、典籍、学识与旧事"),
+        ("RQ_will", "意志", "抵抗恐惧、诱惑与认知侵蚀"),
+        ("RQ_finesse", "灵巧", "手上功夫：开锁、摸取、精细操作"),
+        ("RQ_intuition", "直觉", "凭直觉判断人与局势"),
     ]
-    assert all(t.description == "" for t in REQUIREMENT_TAGS)
 
 
 @pytest.mark.parametrize(
