@@ -1,6 +1,6 @@
 # Phase 0 总览（L1）
 
-> 依据：`docs/design/C0-contracts-spec.md` v1.0-rc2（下称 **C0**）、`docs/design/L1-scenario-compiler.md` v0.4（下称 **设计文档**）、`CLAUDE.md`。
+> 依据：`docs/design/C0-contracts-spec.md` v1.0-rc3（下称 **C0**）、`docs/design/L1-scenario-compiler.md` v0.4（下称 **设计文档**）、`CLAUDE.md`。
 > 本阶段不依赖 LLM。目标：把"剧本 → 解释 → 校验 → 模拟 → 试玩"这条链路用手写剧本跑通，并实测状态空间规模。
 
 ## 1. 模块与任务书

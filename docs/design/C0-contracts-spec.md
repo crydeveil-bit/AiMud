@@ -1,6 +1,6 @@
 # C0 契约规格（contracts/）
 
-> 状态：**v1.0-rc2**（已整合 `C0-review.md`（Claude，31 条）与 `C0-review-gemini.md`（Gemini，13 条）；第 17 节为生产与消费对照表）
+> 状态：**v1.0-rc3**（已整合 `C0-review.md`（Claude，31 条）与 `C0-review-gemini.md`（Gemini，13 条）；第 17 节为生产与消费对照表；rc3 为 T-C0 实现反馈的裁定，见第 18 节）
 > 依据：`docs/design/L1-scenario-compiler.md` v0.4。C0 对设计文档的修订汇总在第 16 节。
 > 地位：`contracts/` 包的唯一实现依据。本文与设计文档冲突时以本文为准；本文没写到的，以设计文档为准。**本文只能由 L1 修改。**
 
@@ -16,7 +16,8 @@
 |---|---|
 | I/O 模型 | 剧本、产物、报告、配置等所有需要读写文件的模型：Pydantic v2，`model_config = ConfigDict(frozen=True, extra="forbid")` |
 | 运行期模型 | `State` 等搜索热路径上的结构**不用 Pydantic**，用 `@dataclass(frozen=True, slots=True)`（第 9 节） |
-| 联合类型 | 判别联合：条件按 `op` 区分，效果按 `type`，事件按 `kind`，原型数据按 `archetype` |
+| 联合类型 | 判别联合：条件按 `op` 区分，效果按 `type`，原型数据按 `archetype`。事件是带 `kind` 字段的单一模型（第 8.6 节），由 V2 `E_EVENT_DEF` 约束 |
+| 默认值 | 类型为 `X \| None` 的字段默认 `None`；`cost_tags`、`disposition_tags`、`tags`、`aliases`、`cross_events` 默认空列表。序列化时默认值照常写出（`exclude_defaults=False`），所以默认值不影响哈希 |
 | 列表语义 | 凡是"按顺序"的列表（效果、变体、事件、变量定义），顺序本身就是语义，不得重排 |
 | 文本字段 | UTF-8；除换行符 `\n` 外，不含任何 C0 / C1 控制字符 |
 | 整数 | 一律非负，除非另行注明 |
@@ -34,7 +35,8 @@
 | **V3 全剧本静态** | **M2 实现** `static_checks(sc) -> list[Issue]`；**不得写进 Pydantic** | 需要整份剧本作上下文、但不需要搜索状态的规则 | 一次收集全部问题，不遇错即停 |
 | **V4 可达性** | M2（及原型插件） | 需要状态搜索的规则、性质与指标 | 同上 |
 
-- M2 负责把 Pydantic 的 `ValidationError` 逐条转换为 `Issue`，错误码取自 `type` 字段。
+- M2 负责把 Pydantic 的 `ValidationError` 逐条转换为 `Issue`。错误码用 C0 提供的 `issue_code_for(error_type) -> str`（`issues.py`）求得：`type` 在 `ALL_CODES` 中则原样返回，否则（Pydantic 内建错误，如 `missing`、`extra_forbidden`）返回 `E_SCHEMA`。
+- **嵌套模型的报错顺序**：Pydantic 先校验子模型再校验父模型，所以子模型的 V2 错误先于父模型报出。这是规定行为，不另作调整。
 - 第 12.1 节为每个错误码标注了所属层。
 - 另有 **LOAD 加载层**：加载 `FrozenScenario` 时校验哈希（`E_HASH_MISMATCH`），不属于 V1–V4。
 - 同一对象同时违反多条 V2 规则时，按第 12.1 节 V2 表中的先后顺序只报第一条。
@@ -53,6 +55,7 @@ contracts/
 ├── truth.py             # 第 8.1 节
 ├── qualities.py         # 第 8.2 节
 ├── scenario.py          # 第 8.3–8.8 节
+├── hashing.py           # stable_hash（第 1.2 节）
 ├── freeze.py            # 第 8.8 节（规范化哈希、冻结与加载，C0 实现）
 ├── archetypes/
 │   ├── __init__.py      # ArchetypePlugin Protocol（第 8.10 节）
@@ -74,6 +77,7 @@ contracts/
 - `text.py` 的 `text_slot_id` 生成函数
 - `state.py` 的 `build_index`、`ScenarioIndex`、位掩码辅助函数、`logical_key`、`logical_key_bytes`、`completed_ticks`、`cur_act`
 - `archetypes/investigation.py` 的 `derivable`、`key_knowledge`
+- `hashing.py` 的 `stable_hash(*parts: str | int) -> int`：SHA-256 的前 8 字节按大端解释为整数；输入是各参数转为字符串后用 `|` 连接得到的 UTF-8 字节串。全项目凡写 `H(...)` 处都指这个函数
 
 ---
 
@@ -479,7 +483,7 @@ ArchetypeData   = InvestigationData
 | 抉择点数量 ≥ `min_choice_points`；至少 1 个 mid、至少 1 个 final | V3 | `E_CP_COUNT` |
 | `stage == mid`：存在某个可达状态 s（cp 的候选在 s 中可见且可选）和两个候选 a、b，使得 a 在 s 下全部后继出发可达的场景集合之并（或会执行的事件集合之并），与 b 的对应并集不同。场景集合 = 各分支 `reach_scenes[target]` 之并；事件集合 = 各分支 `Edge.events_fired` 与 `reach_events[target]` 之并 | V4 | `E_CP_MID_NO_EFFECT` |
 
-**候选顺序**：G5.5 合并时，按 `H(meta.seed, cp.id)` 确定性地打乱候选行为在 `actions` 中的相对位置，避免"正确项总在第一个"。
+**候选顺序**：G5.5 合并时，按 `stable_hash(meta.seed, cp.id)` 作为种子，确定性地打乱候选行为在 `actions` 中的相对位置，避免"正确项总在第一个"。
 
 ### 8.10 原型插件接口（`archetypes/__init__.py`）
 
@@ -949,6 +953,7 @@ ScaleConfig {
 | redundancy_key / redundancy_final | 2 / 3 | 3 / 3 | 3 / 3 |
 | min_choice_points | 2 | 3 | 4 |
 
+- **"每幕"的上限**（medium / large）：`ScaleConfig` 暂无字段表达，Phase 3 前由 L1 补充口径；Phase 0 只用 small。
 - **有效果的 once 行为**：`repeat == once`，且至少一个结果的 effects 或 tags 非空。
 - small 的数值在 Phase 0 实测后由 L1 校准；medium、large 在 Phase 3 校准。
 
@@ -984,16 +989,16 @@ MetricsConfig   { tier, thresholds: list[MetricThreshold], sim_runs: int = 500, 
 RequirementTag { id: RequirementTagId, name: str, description: str }
 ```
 
-| id | name |
-|---|---|
-| `RQ_perception` | 敏锐观察 |
-| `RQ_stealth` | 潜行 |
-| `RQ_persuasion` | 交涉 |
-| `RQ_physique` | 体魄 |
-| `RQ_lore` | 博识 |
-| `RQ_will` | 意志 |
-| `RQ_finesse` | 灵巧 |
-| `RQ_intuition` | 直觉 |
+| id | name | description |
+|---|---|---|
+| `RQ_perception` | 敏锐观察 | 察觉细节、异样与隐藏之物 |
+| `RQ_stealth` | 潜行 | 不被察觉地行动或接近 |
+| `RQ_persuasion` | 交涉 | 说服、套话、安抚或施压 |
+| `RQ_physique` | 体魄 | 力量、耐力与承受伤害 |
+| `RQ_lore` | 博识 | 民俗、典籍、学识与旧事 |
+| `RQ_will` | 意志 | 抵抗恐惧、诱惑与认知侵蚀 |
+| `RQ_finesse` | 灵巧 | 手上功夫：开锁、摸取、精细操作 |
+| `RQ_intuition` | 直觉 | 凭直觉判断人与局势 |
 
 ### 13.4 参考数值层（M13 实现，概率表属于契约）
 
@@ -1028,7 +1033,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
 **随机流**：第 i 局（从 0 开始）使用两个独立的随机流：
 - 策略：`Random(H(sim_seed, policy.name, i, "p"))`
 - oracle：种子为 `H(sim_seed, policy.name, i, "o")`
-- 其中 `H` = SHA-256 的前 8 字节，按大端解释为整数；输入是用 `|` 连接各参数字符串得到的 UTF-8 字节串。
+- 其中 `H` 即 `stable_hash`（第 1.2 节）。
 
 **记号**：
 - A = 菜单中可选、且非纯展示的行为。
@@ -1230,3 +1235,21 @@ L1 已逐行核对本表，rc2 修订中因此补上的缺口：
 - 插件的 `graph_checks`、`informed_choice` 增加 `idx` 入参（状态知识为位掩码，需要索引解码）；
 - 新增 `sim_metrics` 签名（原本没有任何模块负责由 `RunRecord` 算指标）；
 - 速通型的分支改为从 `Analysis.edges` 读取。
+
+---
+
+## 18. rc3：T-C0 实现反馈的裁定
+
+| # | 问题 | 裁定 |
+|---|---|---|
+| 1 | Pydantic 内建错误的错误码 | 新增 `issue_code_for`，非本项目错误码一律映射为 `E_SCHEMA`（第 1.1 节） |
+| 2 | `H` 无归属 | 新增 `hashing.py` 的 `stable_hash`，第 8.9 节与第 13.5 节共用（第 1.2 节） |
+| 3 | `E_DISPLAY_DEF` 只约束一个方向 | **确认是本意**：`time_cost > 0`、其余条件都像展示的行为（例如"静候片刻"）是合法的非展示行为 |
+| 4 | 嵌套模型的 V2 报错顺序 | 子模型先于父模型，写入第 1.1 节 |
+| 5 | 事件不是判别联合 | 修正第 1 节措辞，以第 8.6 节为准 |
+| 6 | "每幕"预算无法表达 | Phase 3 前补充；Phase 0 只用 small（第 13.1 节） |
+| 7 | 检定标签无描述 | 第 13.3 节补上 description |
+| 8 | 可选字段没有默认值 | 可空字段默认 `None`，几个列表字段默认空列表（第 1 节）。因 `exclude_defaults=False`，默认值照常序列化，不影响哈希 |
+| 9 | 第 14 节草案字段 | 维持草案，Phase 1 前复审 |
+
+T-C0 报告第 4 节的 21 项解释性选择全部认可。
