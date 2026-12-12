@@ -520,3 +520,14 @@ SC_shrine 祠堂 ── SC_bridge 石桥（起点）── SC_pharmacy 药铺
 - 新增 5 个只含文本的叠加段落（`OV_bridge__lastboat`、`OV_bridge__lost`、`OV_registry__lost`、`OV_oldquay__where`、`OV_bellpit__lost`），条件只引用现有变量。`OV_bridge__bowls` 的条件由 `has(KN_where)` 改为 `has(KN_bound)`：`KN_where` 只能在第二幕取得，原条件下这段在石桥永远不会出现。
 - **防剧透写法**：凡授予知识 K 的可重复行为，结果文本都拆成两档：`[has(K) → 重复时的文本, default → 首次文本]`。原因是 C0 §11.4 的 min_knowledge 公式（步前交集 ∪ 新增交集）在"有时已持有、有时新得"的情况下两边都会丢掉 K。同时授予两条知识的结果（`agen_flood`、`accounts`）按持有组合拆成 3–4 档。
 - 自查工具 `tools/text_check.py`（按 §11.4 计算适用状态与 min_knowledge 的近似 M12a）：剧透 0、额外数字词违规 0、死变体 0、占位 0。
+
+---
+
+## 15. 定稿与自玩修订（2026-12-12）
+
+- 定稿：`build.py` 增加 `write_frozen()`，用 `aimud.contracts.freeze.freeze` 生成 `scenario.frozen.json`（provenance 写明手写、各提示词版本为空、`created_at` 固定），并用 `load_frozen` 回读核对哈希。
+- 自玩：`tools/selfplay.py` 以同种子预演出菜单编号，再喂给 M11 CLI。三局 transcript 在 `playthroughs/`（真结局 seed 7、生还 seed 11、失败 seed 23）。
+- 通读后只改文本：
+  - **第 14 节的"首次 / 已持有"拆分有一个盲点**。`has(K)` 档原本写成"重复"口吻，但 K 常从别的途径先得到。改为：这类选项不再按知识分档，只留失数腐化变体；`has(K)` 档的结果文本改写为"首次做、但已知道"也成立的写法。
+  - 子夜首访不再假设玩家在睡觉；`EV_lost_2` 去掉"昨夜"；`OV_oldquay__where` 改写。
+- 改后状态数仍为 728,004；校验器、一键检查、文本自查全部通过。

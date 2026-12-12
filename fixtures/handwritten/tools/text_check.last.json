@@ -2,7 +2,7 @@
   "states": 728004,
   "edges": 2749438,
   "capped": false,
-  "elapsed": 79.1289414999992,
+  "elapsed": 85.77126549999957,
   "spoilers": [],
   "extra_term_violations": [],
   "extra_term_info": [
@@ -13,6 +13,16 @@
       "required": null,
       "min_knowledge": [
         "KN_bound"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_registry__ashes/outcome/success/text",
+      "variant": 0,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
       ],
       "note": "info"
     },
@@ -125,22 +135,22 @@
     "scene": {
       "slots": 20,
       "variants": 36,
-      "chars": 1753
+      "chars": 1742
     },
     "label": {
       "slots": 65,
-      "variants": 90,
-      "chars": 779
+      "variants": 71,
+      "chars": 637
     },
     "outcome": {
       "slots": 78,
       "variants": 117,
-      "chars": 6199
+      "chars": 6653
     },
     "event": {
       "slots": 14,
       "variants": 17,
-      "chars": 651
+      "chars": 652
     },
     "ending": {
       "slots": 4,
@@ -150,7 +160,7 @@
     "overlay": {
       "slots": 9,
       "variants": 9,
-      "chars": 261
+      "chars": 275
     }
   },
   "usage": [
@@ -217,15 +227,7 @@
     {
       "slot": "AC_bellpit__read/label",
       "variant": 0,
-      "count": 26446,
-      "min_knowledge": [
-        "KN_appendix"
-      ]
-    },
-    {
-      "slot": "AC_bellpit__read/label",
-      "variant": 1,
-      "count": 27814,
+      "count": 54260,
       "min_knowledge": []
     },
     {
@@ -277,15 +279,7 @@
     {
       "slot": "AC_belltower__ask_ringer/label",
       "variant": 0,
-      "count": 15537,
-      "min_knowledge": [
-        "KN_strike_river"
-      ]
-    },
-    {
-      "slot": "AC_belltower__ask_ringer/label",
-      "variant": 1,
-      "count": 9188,
+      "count": 24725,
       "min_knowledge": []
     },
     {
@@ -325,15 +319,7 @@
     {
       "slot": "AC_belltower__beam/label",
       "variant": 1,
-      "count": 7704,
-      "min_knowledge": [
-        "KN_tally"
-      ]
-    },
-    {
-      "slot": "AC_belltower__beam/label",
-      "variant": 2,
-      "count": 6238,
+      "count": 13942,
       "min_knowledge": []
     },
     {
@@ -367,15 +353,7 @@
     {
       "slot": "AC_belltower__inscription/label",
       "variant": 0,
-      "count": 16077,
-      "min_knowledge": [
-        "KN_bell_sunk"
-      ]
-    },
-    {
-      "slot": "AC_belltower__inscription/label",
-      "variant": 1,
-      "count": 8648,
+      "count": 24725,
       "min_knowledge": []
     },
     {
@@ -559,16 +537,7 @@
     {
       "slot": "AC_dock__agen_flood/label",
       "variant": 0,
-      "count": 8322,
-      "min_knowledge": [
-        "KN_drowned",
-        "KN_bell_sunk"
-      ]
-    },
-    {
-      "slot": "AC_dock__agen_flood/label",
-      "variant": 1,
-      "count": 17038,
+      "count": 25360,
       "min_knowledge": []
     },
     {
@@ -616,15 +585,7 @@
     {
       "slot": "AC_dock__agen_vanished/label",
       "variant": 0,
-      "count": 12265,
-      "min_knowledge": [
-        "KN_bound"
-      ]
-    },
-    {
-      "slot": "AC_dock__agen_vanished/label",
-      "variant": 1,
-      "count": 13095,
+      "count": 25360,
       "min_knowledge": []
     },
     {
@@ -738,15 +699,7 @@
     {
       "slot": "AC_dock__waterline/label",
       "variant": 0,
-      "count": 15608,
-      "min_knowledge": [
-        "KN_strike_river"
-      ]
-    },
-    {
-      "slot": "AC_dock__waterline/label",
-      "variant": 1,
-      "count": 9752,
+      "count": 25360,
       "min_knowledge": []
     },
     {
@@ -878,15 +831,7 @@
     {
       "slot": "AC_oldquay__doors/label",
       "variant": 0,
-      "count": 31986,
-      "min_knowledge": [
-        "KN_drowned"
-      ]
-    },
-    {
-      "slot": "AC_oldquay__doors/label",
-      "variant": 1,
-      "count": 32496,
+      "count": 64482,
       "min_knowledge": []
     },
     {
@@ -908,15 +853,7 @@
     {
       "slot": "AC_oldquay__house/label",
       "variant": 0,
-      "count": 31473,
-      "min_knowledge": [
-        "KN_where"
-      ]
-    },
-    {
-      "slot": "AC_oldquay__house/label",
-      "variant": 1,
-      "count": 33009,
+      "count": 64482,
       "min_knowledge": []
     },
     {
@@ -962,15 +899,7 @@
     {
       "slot": "AC_pharmacy__apprentice/label",
       "variant": 0,
-      "count": 11770,
-      "min_knowledge": [
-        "KN_bound"
-      ]
-    },
-    {
-      "slot": "AC_pharmacy__apprentice/label",
-      "variant": 1,
-      "count": 12578,
+      "count": 24348,
       "min_knowledge": []
     },
     {
@@ -1024,15 +953,7 @@
     {
       "slot": "AC_pharmacy__keeper/label",
       "variant": 0,
-      "count": 11783,
-      "min_knowledge": [
-        "KN_appendix"
-      ]
-    },
-    {
-      "slot": "AC_pharmacy__keeper/label",
-      "variant": 1,
-      "count": 12565,
+      "count": 24348,
       "min_knowledge": []
     },
     {
@@ -1060,15 +981,7 @@
     {
       "slot": "AC_pharmacy__ledger/label",
       "variant": 0,
-      "count": 14592,
-      "min_knowledge": [
-        "KN_tally"
-      ]
-    },
-    {
-      "slot": "AC_pharmacy__ledger/label",
-      "variant": 1,
-      "count": 9756,
+      "count": 24348,
       "min_knowledge": []
     },
     {
@@ -1090,15 +1003,7 @@
     {
       "slot": "AC_registry__ashes/label",
       "variant": 0,
-      "count": 12646,
-      "min_knowledge": [
-        "KN_appendix"
-      ]
-    },
-    {
-      "slot": "AC_registry__ashes/label",
-      "variant": 1,
-      "count": 13076,
+      "count": 25722,
       "min_knowledge": []
     },
     {
@@ -1144,15 +1049,7 @@
     {
       "slot": "AC_registry__compare/label",
       "variant": 1,
-      "count": 8134,
-      "min_knowledge": [
-        "KN_tally"
-      ]
-    },
-    {
-      "slot": "AC_registry__compare/label",
-      "variant": 2,
-      "count": 6356,
+      "count": 14490,
       "min_knowledge": []
     },
     {
@@ -1198,15 +1095,7 @@
     {
       "slot": "AC_registry__guestbook/label",
       "variant": 0,
-      "count": 12477,
-      "min_knowledge": [
-        "KN_bound"
-      ]
-    },
-    {
-      "slot": "AC_registry__guestbook/label",
-      "variant": 1,
-      "count": 13245,
+      "count": 25722,
       "min_knowledge": []
     },
     {
@@ -1286,16 +1175,7 @@
     {
       "slot": "AC_shrine__accounts/label",
       "variant": 0,
-      "count": 8235,
-      "min_knowledge": [
-        "KN_bell_sunk",
-        "KN_signal"
-      ]
-    },
-    {
-      "slot": "AC_shrine__accounts/label",
-      "variant": 1,
-      "count": 16604,
+      "count": 24839,
       "min_knowledge": []
     },
     {
@@ -1340,15 +1220,7 @@
     {
       "slot": "AC_shrine__backroom/label",
       "variant": 0,
-      "count": 12351,
-      "min_knowledge": [
-        "KN_drowned"
-      ]
-    },
-    {
-      "slot": "AC_shrine__backroom/label",
-      "variant": 1,
-      "count": 12488,
+      "count": 24839,
       "min_knowledge": []
     },
     {
@@ -1428,15 +1300,7 @@
     {
       "slot": "AC_sluice__agen_gate/label",
       "variant": 0,
-      "count": 9067,
-      "min_knowledge": [
-        "KN_signal"
-      ]
-    },
-    {
-      "slot": "AC_sluice__agen_gate/label",
-      "variant": 1,
-      "count": 9537,
+      "count": 18604,
       "min_knowledge": []
     },
     {
@@ -1470,15 +1334,7 @@
     {
       "slot": "AC_sluice__gearhouse/label",
       "variant": 0,
-      "count": 9292,
-      "min_knowledge": [
-        "KN_drowned"
-      ]
-    },
-    {
-      "slot": "AC_sluice__gearhouse/label",
-      "variant": 1,
-      "count": 9312,
+      "count": 18604,
       "min_knowledge": []
     },
     {

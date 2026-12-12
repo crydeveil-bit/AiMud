@@ -11,10 +11,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from aimud.contracts.scenario import Scenario
+from aimud.contracts.freeze import freeze, load_frozen
+from aimud.contracts.scenario import Provenance, Scenario
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "scenario.json"
+FROZEN = HERE / "scenario.frozen.json"
+# 固定时间戳，保证重复构建字节一致。
+CREATED_AT = "2026-12-12T00:00:00Z"
 
 PH = "【占位】"
 
@@ -1442,6 +1446,23 @@ def main() -> None:
     sc2 = Scenario.model_validate_json(OUT.read_text(encoding="utf-8"))
     print(f"wrote {OUT} ({len(text)} chars); validated")
     self_check(sc2)
+    write_frozen(sc2)
+
+
+def write_frozen(sc: Scenario) -> None:
+    """冻结并写出 scenario.frozen.json，再用 load_frozen 回读核对哈希。"""
+    prov = Provenance(
+        layer_hashes=[("source", "handwritten")],
+        prompt_versions=[],
+        model_ids=[("source", "handwritten")],
+        created_at=CREATED_AT,
+    )
+    fz = freeze(sc, prov)
+    text = json.dumps(fz.model_dump(mode="json", by_alias=True), ensure_ascii=False, indent=1)
+    FROZEN.write_text(text + "\n", encoding="utf-8")
+    back = load_frozen(FROZEN.read_text(encoding="utf-8"))
+    assert back.sha256 == fz.sha256 and back.scenario == sc
+    print(f"wrote {FROZEN}; sha256={fz.sha256}; load_frozen ok")
 
 
 if __name__ == "__main__":
