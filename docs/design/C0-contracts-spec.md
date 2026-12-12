@@ -599,7 +599,9 @@ ChoiceTrace  = tuple[tuple[QueryKey, OracleAnswer], ...]       # 按询问顺序
 
 **契约测试**：
 - 对 `ExactOracle.distribution` 精确断言：支撑集合等于声明集合；概率 ≥ ε；总和为 1（误差 1e-9）。
-- 另做抽样冒烟测试：样本量 10⁴，容差 0.01。
+- 另做抽样冒烟测试：样本量 10⁴，容差 0.02（约 4σ），用固定种子 0。
+- `distribution` 的列表顺序：检定按规范顺序 success → failure → partial；代价与态度按取值升序。
+- oracle 可以假定询问已通过剧本校验（例如 `allowed` 只会是合法形态）；收到非法询问时抛 `ValueError` 即可。
 
 **Δ 的应用**：cost 一律升档；disposition 按 direction 升或降。结果截断在 [0, n−1]。
 
@@ -1253,3 +1255,5 @@ L1 已逐行核对本表，rc2 修订中因此补上的缺口：
 | 9 | 第 14 节草案字段 | 维持草案，Phase 1 前复审 |
 
 T-C0 报告第 4 节的 21 项解释性选择全部认可。
+
+**T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
