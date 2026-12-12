@@ -33,23 +33,20 @@ class Replay:
     states: dict[LogicalKey, State] = field(default_factory=dict)
     edges: dict[LogicalKey, list[Edge]] = field(default_factory=dict)
     menus: dict[LogicalKey, list[MenuItem]] = field(default_factory=dict)
-    # (slot, vi) → (pre-state 键集合, 前置掩码交集, 增量掩码交集)
-    outcome_use: dict[tuple[str, int], tuple[set[LogicalKey], int, int]] = field(
-        default_factory=dict
-    )
+    # (slot, vi) → (pre-state 键集合, 效果执行后知识掩码交集)
+    outcome_use: dict[tuple[str, int], tuple[set[LogicalKey], int]] = field(default_factory=dict)
 
 
 def _note(
-    use: dict[tuple[str, int], tuple[set[LogicalKey], int, int]],
+    use: dict[tuple[str, int], tuple[set[LogicalKey], int]],
     slot: str,
     vi: int,
     key: LogicalKey,
-    before: int,
     after: int,
 ) -> None:
-    ks, b, d = use.get((slot, vi), (set(), -1, -1))
+    ks, m = use.get((slot, vi), (set(), -1))
     ks.add(key)
-    use[(slot, vi)] = (ks, b & before, d & (after & ~before))
+    use[(slot, vi)] = (ks, m & after)
 
 
 def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
@@ -86,7 +83,6 @@ def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
                     ref.slot,
                     ref.variant_index,
                     k,
-                    lg.knowledge_before_action,
                     lg.knowledge_after_action,
                 )
                 for i, ref in enumerate(lg.rendered[1:]):
@@ -95,7 +91,6 @@ def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
                         ref.slot,
                         ref.variant_index,
                         k,
-                        lg.event_knowledge_before[i],
                         lg.event_knowledge_after[i],
                     )
     return r
@@ -258,11 +253,33 @@ def test_text_usage_labels_endings_overlays_match_independent_count(f1: F1) -> N
 
 def test_text_usage_outcomes_and_events_match_independent_count(f1: F1) -> None:
     got = _usage(f1)
-    for (slot, vi), (ks, before, delta) in f1.rep.outcome_use.items():
+    for (slot, vi), (ks, after) in f1.rep.outcome_use.items():
         cnt, mk, over = got[(slot, vi)]
         assert cnt == len(ks), slot
-        assert mk == _decode(f1.idx, before | delta), slot
+        assert mk == _decode(f1.idx, after), slot
         assert over is False
+
+
+def test_text_usage_display_outcomes_match_independent_count(f1: F1) -> None:
+    """纯展示行为的结果文本：对每个非终止状态，行为在菜单且可选时按该状态选变体，独立重算。"""
+    sc, idx, rep = f1.sc, f1.idx, f1.rep
+    disp = {a.id: a.outcomes[0][1].text for s in sc.scenes for a in s.actions if is_display(a)}
+    assert disp
+    exp: dict[tuple[str, int], list[int]] = {}
+    for k, items in rep.menus.items():
+        s = rep.states[k]
+        for it in items:
+            if it.action not in disp or not it.enabled:
+                continue
+            vi = select_variant(sc, idx, s, disp[it.action])
+            slot = f"{it.action}/outcome/success/text"
+            u = exp.setdefault((slot, vi), [0, -1])
+            u[0] += 1
+            u[1] &= s.knowledge
+    assert exp
+    got = _usage(f1)
+    for (slot, vi), (cnt, m) in exp.items():
+        assert got[(slot, vi)] == (cnt, _decode(idx, m), False), slot
 
 
 def test_scene_text_overapprox(f1: F1) -> None:
@@ -306,9 +323,9 @@ def test_text_usage_fixed_points(f1: F1) -> None:
     assert got[("AC_platform__count_shoes/outcome/failure/text", 0)][1] == frozenset()
     # 终局抉择点：真结局 / 幸存结局各 1493 个终止状态
     assert got[("ED_true_name/text", 0)][0] == got[("ED_survive_dawn/text", 0)][0]
-    # 纯展示行为的 label 使用存在，但没有结果文本条目
+    # 纯展示行为：label 与结果文本都有条目（结果文本按菜单单独统计，见下一个测试）
     assert ("AC_archive__look_portrait/label", 0) in got
-    assert not any(s == "AC_archive__look_portrait/outcome/success/text" for s, _ in got)
+    assert ("AC_archive__look_portrait/outcome/success/text", 0) in got
     # 多变体 label：两个变体都被选中过，且总数 = 该行为出现在菜单的状态数
     n_menu = sum(
         1

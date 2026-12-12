@@ -55,6 +55,9 @@ class ActionInfo:
     label_variants: tuple[TextVariant, ...]
     label_slot: str
     blocks: Mapping[Outcome, BlockInfo]
+    # 纯展示行为 success 结果文本的变体与文本位（非展示行为为空 / 空串）
+    display_text: tuple[TextVariant, ...] = ()
+    display_slot: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +105,10 @@ def build_tables(sc: Scenario, idx: ScenarioIndex) -> Tables:
                 label_variants=tuple(a.label),
                 label_slot=text_slot_id("label", a.id),
                 blocks=blocks,
+                display_text=tuple(a.outcomes[0][1].text) if is_display(a) else (),
+                display_slot=(
+                    text_slot_id("outcome", a.id, Outcome.success) if is_display(a) else ""
+                ),
             )
     events = {
         e.id: EventInfo(id=e.id, omen=e.is_doom_omen, grants=_grants(list(e.effects), idx))
@@ -211,29 +218,27 @@ class Graph:
 
 
 class _Acc:
-    """文本使用累计：(slot, variant_index) → [状态数, 前置交集, 增量交集, 过近似]。"""
+    """文本使用累计：(slot, variant_index) → [状态数, 知识掩码交集, 过近似]。"""
 
     __slots__ = ("d",)
 
     def __init__(self) -> None:
         self.d: dict[tuple[str, int], list[int]] = {}
 
-    def hit(self, slot: str, vi: int, before: int, delta: int, over: int = 0) -> None:
+    def hit(self, slot: str, vi: int, kn: int, over: int = 0) -> None:
         k = (slot, vi)
         u = self.d.get(k)
         if u is None:
-            self.d[k] = [1, before, delta, over]
+            self.d[k] = [1, kn, over]
         else:
             u[0] += 1
-            u[1] &= before
-            u[2] &= delta
-            u[3] |= over
+            u[1] &= kn
+            u[2] |= over
 
     def finish(self, idx: ScenarioIndex) -> list[TextUsage]:
         bits = [(k, knowledge_mask(idx, (k,))) for k in idx.knowledge_ids]
         out: list[TextUsage] = []
-        for (slot, vi), (cnt, before, delta, over) in sorted(self.d.items()):
-            m = before | (delta if delta != -1 else 0)
+        for (slot, vi), (cnt, m, over) in sorted(self.d.items()):
             out.append(
                 TextUsage(
                     slot=slot,
@@ -244,9 +249,6 @@ class _Acc:
                 )
             )
         return out
-
-
-_ALL = -1  # 全 1 掩码：交集的单位元
 
 
 def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExceeded:
@@ -293,7 +295,7 @@ def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExcee
             endings_seen.add(s.ended)
             ed = endings[s.ended]
             vi = 0 if single_ending[s.ended] else select_variant(sc, idx, s, ed.text)
-            acc.hit(text_slot_id("ending", ed.id), vi, s.knowledge, _ALL)
+            acc.hit(text_slot_id("ending", ed.id), vi, s.knowledge)
             continue
 
         items = menu(sc, idx, s)
@@ -311,10 +313,10 @@ def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExcee
                 enabled_seen.add(it.action)
             lv = ai.label_variants
             vi = 0 if len(lv) == 1 else select_variant(sc, idx, s, lv)
-            acc.hit(ai.label_slot, vi, kn, _ALL)
+            acc.hit(ai.label_slot, vi, kn)
         if has_overlays:
             for oid in active_overlays(sc, idx, s):
-                acc.hit(text_slot_id("overlay", oid), 0, kn, _ALL)
+                acc.hit(text_slot_id("overlay", oid), 0, kn)
 
         key_edges: list[Edge] = []
         key_info: list[int] = []
@@ -325,6 +327,9 @@ def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExcee
             a = it.action
             ai = acts[a]
             if ai.display:
+                dt = ai.display_text
+                vi = 0 if len(dt) == 1 else select_variant(sc, idx, s, dt)
+                acc.hit(ai.display_slot, vi, kn)
                 continue
             for br in successors(sc, idx, s, a):
                 fault = br.fault
@@ -383,26 +388,22 @@ def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExcee
                 before = lg.knowledge_before_action
                 ref = lg.rendered[0]
                 ck = (ref.slot, ref.variant_index)
-                delta = lg.knowledge_after_action & ~before
+                after = lg.knowledge_after_action
                 if ck in counted:
-                    u = acc.d[ck]
-                    u[1] &= before
-                    u[2] &= delta
+                    acc.d[ck][1] &= after
                 else:
                     counted.add(ck)
-                    acc.hit(ref.slot, ref.variant_index, before, delta)
+                    acc.hit(ref.slot, ref.variant_index, after)
                 for i, e in enumerate(fired):
                     ref = lg.rendered[1 + i]
                     eb = lg.event_knowledge_before[i]
-                    ed_ = lg.event_knowledge_after[i] & ~eb
+                    ea = lg.event_knowledge_after[i]
                     ck = (ref.slot, ref.variant_index)
                     if ck in counted:
-                        u = acc.d[ck]
-                        u[1] &= eb
-                        u[2] &= ed_
+                        acc.d[ck][1] &= ea
                     else:
                         counted.add(ck)
-                        acc.hit(ref.slot, ref.variant_index, eb, ed_)
+                        acc.hit(ref.slot, ref.variant_index, ea)
                     for k, bit in evs[e].grants:
                         if not eb & bit:
                             effective.add((e, k))
@@ -419,14 +420,14 @@ def search(sc: Scenario, idx: ScenarioIndex, budget: int) -> Graph | BudgetExcee
         fv = scene.text.first_visit
         rv = scene.text.revisit
         vi = 0 if len(fv) == 1 else select_variant(sc, idx, st, fv)
-        acc.hit(text_slot_id("first_visit", scene.id), vi, st.knowledge, _ALL, 1)
+        acc.hit(text_slot_id("first_visit", scene.id), vi, st.knowledge, 1)
         vi = 0 if len(rv) == 1 else select_variant(sc, idx, st, rv)
-        acc.hit(text_slot_id("revisit", scene.id), vi, st.knowledge, _ALL, 1)
+        acc.hit(text_slot_id("revisit", scene.id), vi, st.knowledge, 1)
     if k0 not in new_scene_targets:
         scene = scene_by_id[s0.scene]
         vs = scene.text.first_visit
         vi = 0 if len(vs) == 1 else select_variant(sc, idx, s0, vs)
-        acc.hit(text_slot_id("first_visit", scene.id), vi, s0.knowledge, _ALL, 0)
+        acc.hit(text_slot_id("first_visit", scene.id), vi, s0.knowledge, 0)
 
     path_usage = [
         PathUsage(knowledge=k, src=src, effective=(src, k) in effective)
