@@ -1,10 +1,10 @@
-# C0 修订 rc6：元层、分幕与 Phase 0 缺陷修复
+# C0 修订 rc7：元层、分幕与 Phase 0 缺陷修复
 
-> 状态：**rc6 草案，待 GPT 增量复审后冻结**（2026-12-12，L1）。文件名沿用 rc4，便于既有引用；rc4、rc5 已被本版取代。
+> 状态：**rc7 草案，待 L1 审签**（2026-12-12）。文件名沿用 rc4。第 16、17 节保留历史裁定，后续调整见第 18 节与 [rc7 复审报告](gpt-rc7-design-review.md)，以本版正文为准。
 > 依据：[`L1-review-rulings.md`](L1-review-rulings.md)（裁定稿）；[`gpt-final-review.md`](gpt-final-review.md)（对 rc4 的审查，F1–F30）；[`gpt-full-recheck.md`](gpt-full-recheck.md)（对 rc5 的全面复审，N01–N30）。F 编号的去向见第 16 节，N 编号的去向见第 17 节。设计说明见 [`L1-meta-layer-and-product.md`](L1-meta-layer-and-product.md) v0.3（下称"元层"）。
 > **契约与验收的分工（rc6 起）**：本文只写会改变判决、状态或结算结果的规则。纯实现细节（数据结构、日志字段、错误排序、类型白名单、恢复流程的具体步骤等）写进 [`rc6-acceptance-backlog.md`](rc6-acceptance-backlog.md)，由 L1 编入对应模块任务书作为验收测试；本文只保留一句原则并引用该清单的条目号（形如 〔验收 A3〕）。
 > **效力**：本文是 [`C0-contracts-spec.md`](C0-contracts-spec.md)（下称"C0"）的规范性修订。与 C0 冲突时以本文为准；本文未提到的 C0 条款继续有效。C0 中被本文修改的章节已在标题处加注。
-> **冻结范围**：第 0–12、14–16 节随本版冻结；第 13 节（流水线）仍是草案，Phase 1A 开工前单独冻结。
+> **拟冻结范围**为第 0–12、14–18 节。第 13 节（流水线）仍是草案，Phase 1A 开工前单独冻结。
 > 写法：凡是"写死"的规则，两个实现者照着写必须得到同样的结果；有意留给实现的部分会明确写"实现自定"。
 
 ---
@@ -57,9 +57,9 @@ migrate_v1_to_v2(frozen_or_raw_v1, supplement, supplement_bytes, *, old_scale, o
 **已审核的补录**：`fixtures/micro/migration_v2.json`（望乡站 F1，D1）、`fixtures/handwritten/migration_v2.json`（沉钟镇，D2，含两段超长文本的缩写）。
 
 **回归分层**（取代 rc4"全部测试保持原结果"）：
-1. **结构黄金样例**：两份样板迁移后，在旧概率表下逐状态比较菜单、逻辑后继、事件、故障、文本变体选择与第 6 节全部性质，必须与迁移前一致（合幕只改变幕 ID）。比较时排除新增诊断、摘要、配置与被覆盖的正文字符串（GPT 复审已在内存中实测一致：望乡站 41,158、沉钟镇 728,004 个状态）。
+1. **结构黄金样例**：两份样板迁移后，在旧概率表下逐状态比较菜单、逻辑后继、事件、故障、文本变体选择与第 6 节新旧共有性质，必须与迁移前一致（合幕只改变幕 ID）。比较时排除新增诊断、摘要、配置与被覆盖的正文字符串（GPT 复审已在内存中实测一致：望乡站 41,158、沉钟镇 728,004 个状态）。
 2. **数值差异清单**：换用第 5.3 节新概率后重跑模拟，记录各指标的变化，作为新基线，不要求与旧值相同。
-3. **新期望**：版本号、错误码、哈希、配置、接口签名，以及第 1 节故意修复的 C1–C6、F13，各自有新的测试期望。
+3. **新期望**：版本号、错误码、哈希、配置、接口签名，以及第 1 节故意修复的 C1–C6、F13，各自有新的测试期望。第 6 节新增的抉择与菜单保底规则在两份样板上另验，不改变 F1 的发行豁免。
 4. **保留多幕负例**：原跨幕回退测试（`tests/interpreter/test_interp_effects.py` 193–214）合幕后失去反例，必须改用第 10 节的多幕夹具保留，分别覆盖 V3 静态拒绝与绕过静态层后的 M1 故障。
 5. **技术夹具**：F1 使用 `fixtures/micro` 自带的 scale / metrics（单幕、4 格、8 步），不受正式小档约束；要通过 V1–V4，TEXT 门只检查字数上限。
 
@@ -248,6 +248,7 @@ Structure  { start_scene, acts, progress_spines, archetype_data, entry_hooks: li
 - `summary_of` 非空的知识 K 是摘要知识。要求（V3 `E_SUMMARY_DEF`）：
   - K 是全局知识；`summary_of` 至少 2 项、无重复，都是**全局**知识（全局事件读不到局部变量），都在 `vis(owner_act(K))` 中，且都不是摘要知识；
   - 不同摘要知识的 `summary_of` 集合互不相同；
+  - `K.fact_refs ⊆ ⋃{x.fact_refs | x ∈ K.summary_of}`。摘要只能转述材料，新增事实需另行授予知识。
   - K **恰好**被一个效果授予：一个归属同幕的全局条件事件，`trigger_mode == once`，`when` 为 `all(has(x) for x in summary_of)`（按 `summary_of` 顺序，不含其他子项），effects 恰为 `[grant_knowledge(K)]`，无 tags。
 - **交付是后置条件，不是承诺**（V4 `E_SUMMARY_UNDELIVERED`）：同一步内的终止效果可能在扫描前结束本步，因此不保证"集齐即得"。改为对图中每条非故障转移检查：设 `t` 为该步结束时、投影之前的状态（终止步亦同），对归属 `cur_act(s)` 的每个摘要知识 K，若 `t` 持有 `summary_of` 全部知识，则 `t` 必须持有 K。违反时报错并给出轨迹；作者应把最后一份材料提前一步给出，或让授予材料的行为不同时结束本步。
 - 新幕入口不得已经集齐某个本幕摘要的全部材料（此时摘要事件的 `when` 在入口即真，已由 `E_EVENT_AT_ENTRY` 拒绝）。
@@ -260,7 +261,7 @@ C0 关键知识定义第 2 部分的结构性结果增加一种：effects 含 `a
 
 **两个展开集合**（写死）：
 - `infer_closure(x)`：把结论、抉择点的依赖展开到知识，**遇到摘要知识即停**。用于推理可见性（第 3.6 节第 5 条）与 `derivable`。
-- `proof_closure(x)`：同上，但摘要知识继续展开到其 `summary_of`。用于防门控（C0 关键知识集合 Kcp）、间接授予检查与冗余度。
+- `proof_closure(x)` 在 `infer_closure(x)` 的基础上，**保留摘要本身并加入它的全部材料**。冗余度仍按第 3.7 节检查材料。C0 `E_CP_GATED` 的 Kcp 取 `proof_closure(cp)`，候选条件读取的每项知识、间接检查中相关写入者授予的每项知识也分别取 `proof_closure`，与 Kcp 有交集即拒绝。原有的候选自身例外仅适用于间接检查。
 - **`key_knowledge_ids` 不含摘要知识**（摘要的材料已经计入），结算的 `k` 因此按材料计，不会因多个摘要重复计数。
 
 ### 3.9 剧本顶层（修改 C0 第 8.8 节）
@@ -461,18 +462,20 @@ DispositionQuery  { var, direction, intensity, actor, source, disp_class, benefi
 
 ### 6.2 开局见证与检查范围（写死）
 
-- **可携带见证**：`validate(sc, scale, metrics, plugin, catalog)` 接收冻结目录快照。定义唯一谓词 `eligible(h, item) = (h.requires_tag ∈ item.tags) ∧ (item.price is not None)`。钩子 h 有见证，当且仅当目录中存在 `eligible(h, item)` 的道具；**见证道具** `witness(h)` = 目录声明顺序中第一个 eligible 的道具。V3 与模拟的强角色选装（第 12.2 节）都使用这同一个谓词与同一件见证道具。"可购"只表示价目表可兑换，不证明某个角色有足够余额。生成、校验与冻结必须用同一目录版本，记入 `Provenance.catalog_version`；目录引用与版本的一致性校验见〔验收 B1〕。
+- **可携带见证**：`validate(sc, scale, metrics, plugin, catalog)` 接收冻结目录快照。定义唯一谓词 `eligible(h, item) = (h.requires_tag ∈ item.tags) ∧ (item.price is not None)`。钩子 h 有见证，当且仅当目录中存在 `eligible(h, item)` 的道具；**见证道具** `witness(h)` = 目录声明顺序中第一个 eligible 的道具。V3 与模拟的带钩样本选装（第 12.2 节）都使用这同一个谓词与同一件见证道具。"可购"只表示价目表可兑换，不证明某个角色有足够余额。生成、校验与冻结必须用同一目录版本，记入 `Provenance.catalog_version`；目录引用与版本的一致性校验见〔验收 B1〕。
 
 | 检查 | 范围 |
 |---|---|
 | `E_NO_SAFE_ENDING` | 每个开局 c：`initial_state(c) ∈ safe_win` |
+| `E_NO_MENU_PLAN` | 全部开局合验可照菜单执行的保底策略（第 6.3 节，全文生成后） |
 | `E_TRUE_END_UNREACHABLE` | 每个开局 c：可达某个 type 为 `true_end` 的终止状态（用户已确认：只检查开局时，局内使用道具后可以失去真结局） |
 | `E_EVENT_AT_INIT` | 每个开局（V3） |
 | `E_EVENT_AT_ENTRY`、`E_FAULT_REACHABLE`、`E_DOOM_UNCONTROLLED`、死代码 | `R∪` |
 | `W_HOOK_EXCLUSIVE` | 内容 ID 的集合差：在 `R∪` 中出现、在 `R0` 中从未出现的行为（分"菜单可见""可选""实际执行"三栏）与事件 |
-| `E_CP_UNINFERABLE`、`E_CP_MID_NO_EFFECT`、`E_CP_CROSS_ACT` | `R0` |
+| `E_CP_UNINFERABLE`、`E_CP_MID_NO_EFFECT`、`E_CP_CROSS_ACT`、`E_CP_FINAL_NO_EFFECT` | `R0` |
+| `E_CP_FINAL_BYPASS` | 从全部合法开局检查真结局路径（第 6.5 节） |
 | 冗余度（只统计出发状态 ∈ `R0` 的转移） | `R0` |
-| `clock_pressure`、`luck_dependency`、`safe_min_turns` | `c0` |
+| `clock_pressure`、`luck_dependency`、`safe_min_turns` 的报告值 | `c0`（菜单保底另对全部开局求安全回合数） |
 | `meaningful_ratio`：分子只统计 `R0` 中的转移，分母为全剧非展示行为数 | `R0` |
 | `timeout_silent_turns` | `R∪`，取最坏值 |
 | 文本门禁（`text_usage`、死变体、`E_SPOILER_TERM`） | `R∪`；场景首访文本对每个开局的起始场景都计入 |
@@ -482,6 +485,10 @@ DispositionQuery  { var, direction, intensity, actor, source, disp_class, benefi
 ### 6.3 性质算法的修改
 
 - **安全终点**：见第 2.3 节。验收：唯一确定出口是 hidden 且 outcome 为 dead 的剧本，报 `E_NO_SAFE_ENDING`。
+- **菜单保底**（发行硬门）。M2 在 G6 后用最终菜单验证，菜单改动后重验。`safe_win` 允许按隐藏状态选动作。另构造一份只依赖**第几个耗时回合、当前有序菜单的文字与可选性**的策略。它证明熟悉剧本的玩家能照菜单保命，不保证初见就能识别生路，也不要求一定到达 `survive`。
+  1. 取全部合法开局为第一轮前沿。每轮把相同菜单的状态分到同组，不看行动 ID、开局来源或隐藏变量。对组内所有状态，找共同可选的菜单位置，要求每处都是非展示行为且所有答案叶均无故障、后继均在 `safe_win` 中。
+  2. 在共同位置中选最坏剩余回合数最小者（组内各状态、各分支后继的 C0 `safe_min_turns` 递推值取最大，安全终点为 0），并列取最靠前的位置。只沿选定位置的全部分支推进，移去安全终点，按逻辑键去重得到下一轮前沿。前沿为空即通过。
+  3. 任一组没有共同位置即报 `E_NO_MENU_PLAN`，给出回合、菜单与冲突路径。只复用真实图，轮数受第 12.2 节限制。这是充分条件，可能拒绝需要记住先前叙述或换一种走法才能保底的剧本，不做策略回溯搜索。
 - **距离**：`dist_true`、`dist_safe`、`dist_act_true` 不可达时为 None（第 1 节 F13）。凡对 None 的运算一律不发生：取最小值时跳过无值的候选，全部无值则结果为 None；None 不写入报告的数值字段（转为缺值原因）。
 - **`dist_act_true`**（写死）：true_end 终止状态为 0；其他终止状态无值。对非终止状态 s 的每条边 (a, 分支, s′)，按以下顺序判断边的类别：①终止于 true_end → `time_cost(a)`；②终止于其他结局 → 跳过；③换幕边：若 `dist_true(s′)` 有值取 `time_cost(a)`，否则跳过；④同幕边：若 `dist_act_true(s′)` 有值取 `time_cost(a) + dist_act_true(s′)`，否则跳过。取最小值；无候选则为 None。
 - **注定转移分类**（修改 C0 第 12.2 节），对边 `s → s′`（s ∉ doomed，s′ ∈ doomed）：
@@ -525,9 +532,13 @@ class Analysis(Protocol):
 - 插件、M3、M12a 改用这些方法；原 `s0` 由 `entry_keys[0][1]` 取代。
 - **测试导出**（仅测试用）：`export_proof_details(analysis) -> ProofDetails`，按逻辑键给出 `safe_win`、`doomed`、注定转移分类、`luck`、`maxturns`，供第 10 节对照测试使用。
 
-### 6.5 抉择点的跨幕要求（V4）
+### 6.5 调查型抉择点的后果（V4，补充 C0 第 8.9 节）
 
-中档（`requires_cross_act_cp = True`）：存在一个 mid 抉择点、`R0` 中某个它的两个候选 a、b 同时可见且可选的状态 s，使 a 与 b 在 s 下**全部非故障分支**后继的 `reach_scenes` 之并的**对称差**含有属于后续幕的场景。只有事件差异不算跨幕差异。否则报 V4 `E_CP_CROSS_ACT`（跨幕要求一律用此码，`E_CP_COUNT` 只管 V3 的数量）。以换幕结束的候选仍须满足 `E_CP_CONSUME`。
+称 s 为某题的**可推理状态**，当且仅当 s 在 `R0` 中，满足 C0 `E_CP_UNINFERABLE` 所需的同场、全部候选可见可选、全部 `infer_from` 可推出三项条件。
+
+- **终局题**。对每个 final，要求从基线开局出发至少有一条通往真结局的路径，途经该题的可推理状态并在此答对，且在此答错无法通往真结局。即在同一见证状态下，正确候选至少一个非故障后继的 `dist_true` 有值，错误候选所有非故障后继的 `dist_true` 都无值，否则报 `E_CP_FINAL_NO_EFFECT`。允许答对后还要行动或检定，答错仍可生还。
+- **真结局路径**。在真实图中临时跳过所有 final 正确候选的边，从全部合法开局做一次可达搜索。若仍能到达任一 `true_end`，报 `E_CP_FINAL_BYPASS` 并给出绕过路径。只约束获胜路径至少答对一道终局题，允许盲猜、记忆与不同终局路线。第 6.2 节的真结局可达性仍只在开局检查。
+- **中档跨幕题**（`requires_cross_act_cp = True`）。至少有一个 mid 在同一可推理状态下，正确候选与某个错误候选分别能到达后续幕中**非终止且不在 doomed 中**的场景，两边这样的场景集合都非空且不同。对每个候选，从全部非故障后继出发沿真实边取并，可倒序按状态合并场景位集。只有事件差异、提前死亡或必死支线的专属场景不算。否则报 `E_CP_CROSS_ACT`。`E_CP_COUNT` 只管 V3 数量，以换幕结束的候选仍须满足 `E_CP_CONSUME`。
 
 ### 6.6 错误码汇总
 
@@ -545,7 +556,9 @@ class Analysis(Protocol):
 | `E_CATALOG_DEF` | 目录校验 | 第 5.5 节 |
 | `E_EVENT_AT_INIT` | V3 | 改为对每个开局 |
 | `E_EVENT_AT_ENTRY` / `E_CP_CROSS_ACT` / `E_BRANCH_BUDGET` / `E_EDGE_BUDGET` | V4 | 第 4.2、6.5、6.1 节 |
+| `E_CP_FINAL_NO_EFFECT` / `E_CP_FINAL_BYPASS` | V4 | 第 6.5 节 |
 | `W_HOOK_EXCLUSIVE` / `W_ACT_STATES` | V4 | 第 6.2 节；每幕状态超过设计目标 |
+| `E_NO_MENU_PLAN` | 发行汇总（RELEASE） | 第 6.3 节 |
 | `E_METRIC_MISSING` | 汇总 | 第 12.1 节 |
 | `E_METRIC_UNKNOWN` / `E_REPLAY_DIVERGED` / `E_VERSION_LOCK` | LOAD | 第 12.1、8.3 节 |
 | `E_TEXT_LENGTH` | TEXT | 第 7 节 |
@@ -568,7 +581,7 @@ class Analysis(Protocol):
 | 笔记本条目 `<K>/journal` | 只限 `F(K)` | — |
 | 第 k 幕的场景、选项、行为结果、局部事件、全局条件事件、tick 事件文本 | `F(vis(k))` | 叠加 C0 原 `min_knowledge` 规则 |
 | tier_cross 事件文本 | `F(vis(tier_cross))`（全部幕的交集） | 同上 |
-| 抉择点候选的选项文字 | 同场景文本（**不再有**编译器设计 B 455 的"候选结论用语豁免"） | 候选对称规则（`E_CP_ASYMMETRIC`）改为可机检的长度条件：同一状态下同时显示的候选文字，`10 × 最长 ≤ 13 × 最短`（按 7.2 口径计字）；句式对称移到人工检查 |
+| 抉择点候选的选项文字 | 同场景文本（候选用语无豁免） | 候选对称规则（`E_CP_ASYMMETRIC`）改为可机检的长度条件：同一状态下同时显示的候选文字，`10 × 最长 ≤ 13 × 最短`（按 7.2 口径计字）；句式对称移到人工检查 |
 | 叠加段落 | 按所属场景 | 同场景文本 |
 | 结局文本 | 全部事实（C0 原例外） | — |
 | 档案条目 | 只限其 `fact_refs` | 只在真结局后展示 |
@@ -600,6 +613,7 @@ Catalog     { version: str, items: list[CatalogItem] }
 ```
 
 - 目录冻结为 `catalog/<version>.frozen.json`。只增不删；停止投放改 `price = None`；任何改动（含改价）都发新版本，已发布版本的内容不可变。玩家已拥有的停发道具保留使用权，可以携带并满足钩子；但钩子的见证仍按第 6.2 节要求目录中有可购道具。
+- 新版只能在原有顺序末尾追加道具，既有 ID 的标签、类型、次数、数值修正和稀有度不变。玩法改变须用新 ID。停发禁止兑换，不撤销剧本中已经声明的带出来源。
 - 各字段的合法域（ID 唯一、标签去重、同类修正去重、实例 `uses_left` 与 kind 一致等）见〔验收 B1〕。
 
 ### 8.2 持久状态（单文件世界存档）
@@ -615,9 +629,10 @@ Profile { profile_id, created_at, name, background: BackgroundId | None,
 SettlementSummary { run_id, profile_id, scenario_id, package_sha256, ending: EndingId | "ABANDON",
                     outcome, points_delta, erosion_delta, items_lost, items_gained, xp_gained, settled_at }
 World { schema_version, rules_version: str,          # MetaConfig 版本
+        catalog_version: str, library_sha256: str,  # 当前目录及在用发行包清单
         profiles: list[Profile],
         main_arc: int, main_arc_scenarios: list[str],        # 推进过主线的 Meta.id，有序
-        codex: list[{scenario_id, codex_id}],                # 世界级档案
+        codex: list[{scenario_id, codex_id, title, text, world_anchors}],  # 首次解锁时的展示快照
         first_clears: list[{scenario_id, reward_key}],
         xp_claimed: list[{scenario_id, xp_key}],
         rest_claimed: list[str],                             # 用过免费休整的 Meta.id
@@ -626,10 +641,10 @@ World { schema_version, rules_version: str,          # MetaConfig 版本
 ```
 
 - **世界存档是一个文件** `world.json`，每次写入都是"整份写同目录临时文件、刷盘、`os.replace`"。结算、训练、治疗、兑换、创角、退场都是对 `World` 的纯函数转换，一次提交。程序是单进程，所有世界变更串行执行，每次都基于内存中最新的 World。
-- **一个角色同时至多一个进行中的副本**（`active_run`）。有进行中副本的角色不能训练、治疗、换装、转出、改模式，携带的实例不能出售、兑换或用于另一局。
+- **角色锁**。只有 `status == active` 且 `active_run` 为空的角色可以开局或办理训练、治疗、兑换、换装。登记后该角色整份档案锁定到本局结算，其他角色可正常游玩。世界级一次性收益按结算提交顺序领取，以提交时最新的账本为准。
 - **写入顺序**（写死，保证任何时刻断电都可恢复）：
   1. 开局：先写局存档（含不可变的开局快照与空动作表），再提交登记了 `active_run` 的 World。
-  2. 启动时：`active_run` 指向的局存档不存在 → 清除该锁（开局未完成，未消耗任何资源）；局存档存在但没有任何 World 指向它、且 `history` 中无此 `run_id` → 删除该孤立局存档。
+  2. 启动时：`active_run` 已登记却找不到局存档 → 视为存档缺失，保留锁并只读诊断，恢复匹配的局存档后再继续（第 1 条已先写局存档）；局存档存在但没有任何 World 指向它、且 `history` 中无此 `run_id` → 删除该孤立局存档。
   3. 结算：先提交含新 `history` 记录的 World，再删除局存档。启动时发现局存档的 `run_id` 已在 `history` 中 → 视为已结算，只读，随后删除。
   4. 终止步已写入局存档但尚未结算时中断：下次启动重放到终局，**正常结算**，不得改为放弃。
 - 各字段合法域、主键唯一与引用一致性见〔验收 B2〕。
@@ -649,9 +664,9 @@ RunSave { schema_version, run_id, profile_id,
 - **开局**：
   1. 由携带实例推出开局上下文：钩子 h 满足，当且仅当某个携带实例的目录道具含 `requires_tag`。
   2. `hook_instance`：在匹配的实例中，优先 `kind == consumable` 且 `uses_left ≥ 1` 的，同类按槽位顺序取第一个；没有消耗型时取被动型。分配给钩子的消耗型实例 `reserved = 1`（`consume_on_use = false` 时同样预留，终局返还）；被动实例 `reserved = 0`。
-  3. `ActorProfile` 与 `EntryContext` 都只从这一份有序携带快照推出，不接受另外传入的值。
+  3. 唯一输入是从 `profile_at_entry` 取得的角色快照（八项熟练度、按第 8.5 节换算的侵蚀分段、按 `carry` 槽序取出的实例）。结合剧本和锁定目录按上两步推导钩子及预留，再构造 `ActorProfile` 与第 4.3 节的 `EntryContext`。未启用侵蚀绑定时只有后者的 `erosion_band` 为 None。局存档中重复存放的派生值只供核对。
   4. `run_id` 与 `oracle_seed` 的取法实现自定（之后只从存档读取）。
-- **读档**（写死）：版本锁中任一项与当前运行环境不同 → `E_VERSION_LOCK`，拒绝继续（提示：用同版本执行器继续，或放弃该局）。否则用 `oracle_factory(oracle_seed, ActorProfile, catalog)` 从 `initial_state(entry_context)` 重放 `actions`，逐步比对 trace 与 `oracle_answers`，结束时比对 `final_logical_key` 与 `numeric_state`。任一不符 → `E_REPLAY_DIVERGED`。
+- **读档**（写死）：版本锁中任一项与当前运行环境不同 → `E_VERSION_LOCK`，只读诊断，恢复匹配环境后才可继续或放弃。否则用 `oracle_factory(oracle_seed, ActorProfile, catalog)` 从 `initial_state(entry_context)` 重放 `actions`，逐步比对 trace 与 `oracle_answers`，结束时比对 `final_logical_key` 与 `numeric_state`。任一不符 → `E_REPLAY_DIVERGED`。
 - **一局只有一条存档线**：局存档按回合追加，读档只能从该局最新的检查点继续，不提供回到早期回合的分叉存档位（单人作品不需要"读旧档重来"；这样每局有唯一的动作序列与结算）。
 - 每个检查点另存 `SHA256(logical_key_bytes(idx, s))` 的小写十六进制值与显示字段摘要，供重放核对〔验收 E1〕。
 - 正式加载入口只接受 `PlayPackage`（第 9 节）；开发与测试用的裸剧本入口与之隔离。
@@ -664,7 +679,7 @@ settle(world, run_save, package, catalog, config, *, abandon: bool, settled_at: 
 HeirSpec { profile_id, name, created_at, proficiency: tuple[int, ...], background: BackgroundId | None }
 ```
 
-确定性纯函数。`settle` 自己从 `run_save` 重放得到全部 `StepLog`、终局状态与 `numeric_state`，调用方不能另给终局或结局；`abandon` 只在重放未到终局时允许。`settled_at` 与 `heir`（仅在本局会触发退场时必填，配点须合法）由调用方提供并在结算前持久化。`run_id` 已在 `history` 中时返回 `(world, 原记录)`（幂等）；否则先核对 `active_run`、开局快照、包与版本一致，任一不符拒绝。按以下顺序执行（写死）：
+确定性纯函数。`settle` 自己从 `run_save` 重放得到全部 `StepLog`、终局状态与 `numeric_state`，调用方不能另给终局或结局；`abandon` 只在重放未到终局时允许。`settled_at` 与 `heir`（仅在本局会触发退场时必填，配点须合法）由调用方提供并在结算前持久化。`run_id` 已在 `history` 中时返回 `(world, 原记录)`（幂等）；否则要求当前角色的 `active_run == run_id`，开局快照的 `active_run` 为空，其余角色字段逐项相同。角色、包或版本不符均拒绝。按以下顺序执行（写死）：
 
 **第 1 步：确定下场**。正常结局取 `ending.meta`；放弃视为 `outcome = lost, reward = none`，没有结局 ID，不做任何与结局 ID 相关的登记。
 
@@ -673,21 +688,21 @@ HeirSpec { profile_id, name, created_at, proficiency: tuple[int, ...], backgroun
 - **消耗型实例**：设开局次数 u、预留 r、数值层剩余可用 v（`0 ≤ v ≤ u − r`）。新次数 = `v + r − [r == 1 且该钩子 consume_on_use 且 hook_spent]`，因此落在 `[0, u]` 且钩子只扣一次。
 - 新次数为 0 的实例从 `inventory` 与 `carry` **同时**移除。
 
-**第 3 步：收益**。`k = |seen_knowledge ∩ key_knowledge_ids| / |key_knowledge_ids|`，`contrib = k > 0`。下表之外的项为 0：
+**第 3 步：收益**。计分集合 Q 默认取本局 `seen_knowledge`。对 `survive` 和安全 `hidden`，Q 取**终局耗时回合开始前**的已获集合，即从终态 `seen_knowledge` 扣去该步 `knowledge_granted`。该步行为和事件新授的知识仍记入笔记，不能用来给本次撤离取得贡献资格或提高积分。令 `k = |Q ∩ key_knowledge_ids| / |key_knowledge_ids|`，`contrib = k > 0`。结算和 M3 的 `key_seen` 均取该分子。下表之外的项为 0。
 
 | 下场 | 积分 | 首通登记 | 经验 | 带出 | 档案 | 主线 | 休整 |
 |---|---|---|---|---|---|---|---|
 | dead、lost（含隐藏死亡、放弃） | 0 | 无 | 0 | 无 | 无 | 无 | 无 |
-| type `survive` 且 `contrib` 为假 | 0 | 无 | 0 | 无 | 无 | 无 | 无 |
+| 安全的 `survive` 或 `hidden`，且 `contrib` 为假 | 0 | 无 | 0 | 无 | 无 | 无 | 无 |
 | type `survive` 且 `contrib` 为真 | 按公式 | 有 | 按规则 | 仅 common | 无 | 无 | 按资格 |
-| type `hidden` 且 outcome 安全 | 按公式 | 有 | 按规则 | 全部 | **无** | 无 | 按资格 |
+| 安全的 `hidden` 且 `contrib` 为真 | 按公式 | 有 | 按规则 | 全部 | **无** | 无 | 按资格 |
 | type `true_end` | 按公式 | 有 | 按规则 | 全部 | 解锁 | 按规则 | 按资格 |
 
 - **积分**：唯一导出的纯评分函数 `score(ending_type, meta, key_seen, key_total, difficulty, first, config) -> int`，M3 与结算共用。表中积分为 0 的行直接返回 0；否则 `k = key_seen / key_total`，`raw = BASE_R[reward] × DIFF_MULT_PCT[difficulty]/100 × (30 + 70k)/100`，`first` 为假时再乘 `REPEAT_RATIO_PCT/100`，全程有理数计算，最后**四舍五入（半数进位）**为整数（例：65 × 10% = 6.5 → 7）。`first = (scenario_id, reward_key) ∉ first_clears`；"首通登记"为"有"的行在 `first` 为真时登记。
 - **入账封顶**：`points` 加上本局积分后超过 10⁹ 时截到 10⁹，`SettlementSummary` 同时记录应得与实际到账。
 - **经验**：按 `StepLog` 顺序：有检定、结果为 success、`action_granted` 非空的回合，取该行为的 `xp_key`（`ActionDef.xp_key`，缺省为行为 ID；副本升级时同一行为必须保持同一 `xp_key`，不同行为不得共用）。`(scenario_id, xp_key) ∉ xp_claimed` → 该标签 +1 并登记；同一 `xp_key` 在一局中只算第一次。每标签每局最多 `XP_CAP_PER_RUN`；**超出上限的那几次不登记**（以后的局仍可领取）。已在 `PROF_MAX` 的标签跳过且不登记；每次升档后按新档重新判断。经验达到 `XP_PER_LEVEL[当前档]` 时升一档，余量清零。`xp_claimed` 是世界级的，多个角色共享一次领取权。
 - **带出**：每个 `exportable` 物品的数量 = `export_bank` 值 + 结局状态中的数量；每 1 个生成一个实例，`instance_id = hex(stable_hash(run_id, "export", 物品ID, 序号))`（序号按该物品从 0 起，`hex` 为小写、无前缀），`uses_left` 取目录 `uses`；新实例只进仓库，不进携带。**relic 去重**：`(scenario_id, reward_key, 目录道具)` 已在 `relics_claimed` 中时不再生成该 relic；首次生成时登记。common、rare 可重复获得。
-- **档案**：`codex_entries` 中 `unlock_on` 含本结局的，登记进 `World.codex`。
+- **档案**。对 `unlock_on` 含本结局的条目，按 `(scenario_id, codex_id)` 首次解锁时复制发行包中的展示内容。升级、停用和再次解锁都不覆盖，新增条目使用新 ID。
 - **主线**：type `true_end` 且 `scenario_id ∉ main_arc_scenarios` → `main_arc += 1` 并登记。
 - **休整资格**：outcome 为 `escaped`（不含带伤）、`contrib` 为真、`difficulty` 序号 ≥ `rating(profile_at_entry)`，且 `scenario_id ∉ rest_claimed` → 本局**可以**休整。是否实际使用、登记 `rest_claimed` 在第 5 步决定。
 
@@ -702,6 +717,8 @@ HeirSpec { profile_id, name, created_at, proficiency: tuple[int, ...], backgroun
 - `rating(p) = clamp(1 + (Σ proficiency − 8) // 4, 1, 4)`。
 - **训练**：花 `TRAIN_COST[当前档]` 升一档，该标签经验余量清零；已在 `PROF_MAX` 拒绝。**治疗**：每点费用 `min(HEAL_CAP, HEAL_BASE + HEAL_STEP × 当前侵蚀)`，逐点计算；侵蚀为 0 拒绝。所有消费先校验余额、目标与角色状态，任何一项不满足则整份 World 不变。
 - **创角**：熟练度全 1，再分配 `NEW_CHARACTER_POINTS` 点（单项不超过 `NEW_CHARACTER_SINGLE_MAX`），或选一个背景预设（同样点数的固定分配，可再微调）。背景**只是配点预设**，不额外赠送修正或道具。
+- **资产边界**。普通新角色积分、经验、侵蚀为 0，仓库和携带为空。模式在创角时选定，退场角色只读。高压传承依第 6 步覆盖初始资产，除此以外不在角色间转移资产。
+- **兑换**。只允许兑换当前目录中有标价的道具。扣除相应积分，生成一个新实例放入该角色仓库，次数取目录初值，不自动携带。不提供回售。
 
 ### 8.5 MetaConfig
 
@@ -722,6 +739,8 @@ Background { id: BackgroundId, name, description, proficiency_delta: tuple[int, 
 单人单机，没有必要支持"带着进行中的副本升级"：
 - **升级前置条件**：World 中所有角色的 `active_run` 都为空。升级规则版本（MetaConfig）、目录版本、执行器版本或发行包时，若存在进行中的副本，拒绝升级（LOAD `E_ACTIVE_RUN_UPGRADE`），提示先用当前版本完成或放弃。
 - 因此局存档的版本锁在正常使用中总是一致；`E_VERSION_LOCK` 只用于文件被手工替换的情形，此时给出只读诊断，不尝试结算。
+- **目录兼容**（仅变更目录时）。世界当前目录用于兑换、实际装备、钩子匹配和结算，`RunSave.catalog_version` 锁住该版本。发行包记录的是冻结校验所用目录（无目录引用时可空）。切换目录时逐包核对，旧 ID 语义保持、所有引用仍有效且各钩子的首个可购见证不变时，原包可继续上架。见证变化时须按新目录重验并重新发行，未通过或无见证就停用。新增道具只可能落入已验证的开局集合（第 4.3 节），数值变化不改变分支支撑集。
+- 在用发行包清单按稳定副本 ID 指向唯一包摘要，随目录版本一起由 World 选定。`library_sha256` 取该清单的 JCS SHA-256。旧包保留只读，不允许从旧清单开局。
 - World 的升级是一次原子提交：目录、新包等不可变对象先写入，最后一次 `os.replace` 切换到新 World。
 
 ---
@@ -736,6 +755,7 @@ PlayPackage { play: PlayScenario, key_knowledge_ids: tuple[KnowledgeId, ...],
 project_for_play(frozen: FrozenScenario) -> PlayPackage
 ```
 
+- `catalog_version` 取冻结来源的 `Provenance.catalog_version`，与世界当前目录的兼容条件见第 8.6 节。
 - `sha256` = SHA-256(JCS(PlayPackage 去掉 `sha256` 字段后的全部内容))。加载时先按原版本规则校验再使用。
 - 派生关系（写死，`project_for_play` 构造，正式加载时复核本地可查的部分）：`source_sha256 = frozen.sha256`；`key_knowledge_ids = tuple(k for k in index.knowledge_ids if k in key_knowledge(source) and k 不是摘要知识)`，必须非空、无重复、都是包内知识。
 - `codex_entries` 保留（去掉 `fact_refs`），运行时只在解锁后展示。`PlayScenario` 各子模型的字段白名单见〔验收 E2〕。本地哈希只防损坏与误用，不防玩家查看文件。
@@ -748,18 +768,19 @@ project_for_play(frozen: FrozenScenario) -> PlayPackage
 
 **归一化映射 π**：对参照语义下的状态 h，π(h) = 以 h 的当前幕为准做投影：只保留 `vis(当前幕)` 中的非档位变量，其余重置为初值；`used`、`fired` 只保留当前幕行为与事件的位；`edge_prev` 只保留当前幕事件的位。
 
-**比较项**（逐开局）：
+**比较项**（逐开局，开局来源和合验项按第 8、9 项归并）：
 1. 状态对应：参照图中每个可达状态 h，π(h) 在投影图中可达；投影图中每个状态都是某个 π(h)。
 2. 菜单：h 与 π(h) 的菜单（标签、可选性）相同。
 3. 转移：同一行为与同一 trace，两边要么产生同一故障码，要么 `π(参照后继) == 投影后继`（逻辑部分）且 `rendered` 相同。
-4. 性质：在对应键上，`safe_win`、注定、注定转移分类、`dist_true`、`dist_safe`、`luck`、`maxturns`、`reach_scenes`、`reach_events` 相同（用 `export_proof_details`）。
+4. 性质：注定转移分类按实际拥有该边的开局逐一比较。在对应键上，`safe_win`、注定、`dist_true`、`dist_safe`、`luck`、`maxturns`、`reach_scenes`、`reach_events` 相同（用 `export_proof_details`）。
 5. 文本：比较 `text_usage` 的 `min_knowledge` 之前，**两侧**都先把每次取样的知识快照限制到取样时实际所在幕的 `vis` 上，再按 (slot, 变体) 求交。（只裁参照侧会误拒：结局对象的 vis 是多幕交集，比取样时的可见域小。）
 6. 同路径量：固定种子跑同一组模拟，逐局比较 `visited`、`knowledge_granted` 序列、`hook_spent`、可带出物**总量**（`export_bank + items` 合计，而非分别相等）与 `settle` 的结果。
 7. 故障见证：一边报出的故障路径，在另一边按开局、动作与**答案**前缀重放，必须产生同一故障码；不要求两边选中同一条见证。
-8. 补充比较：`dist_act_true`、开局来源位、`path_usage`、`timeout_silent_turns`、`clock_pressure`、撤离集合与 `w`。不要求两图规模、首次见证、合成缓存命中数或内存相同；参照侧只在有上界的测试夹具上运行，正式剧本不跑参照图。
+8. 开局来源按投影键比较。`src_proj(k) = ⋃{src_ref(h) | π(h) = k}`，即逐开局比较是否属于该集合。不能要求每个参照历史单独带齐全部来源，也不能让一个开局借用另一个开局的早到证据。同路径量仍按第 6 项比较。
+9. 补充比较 `dist_act_true`、`path_usage`、`timeout_silent_turns`、`clock_pressure`、撤离集合与 `w`、菜单保底和第 6.5 节判决。不要求两图规模、首次见证、合成缓存命中数或内存相同。参照侧只在有上界的测试夹具上运行，正式剧本不跑参照图。
 
 **夹具**（`fixtures/acts/`，`acts_test` 规模档）：
-- 正例：**三幕接力**（A→B→C，两次换幕）；多入口合流；接口传递与不传递；入口偏移三档；空装与带钩两个开局，带钩开局分别覆盖钩子使用与未使用的路线；"带钩早到、空装迟到"的跨幕注定（第 6.3 节逐开局判定）；打断场景中换幕；once 行为；on_edge 事件（含"接口 flag 首步翻转"与"先点纯展示"）；tier_cross 事件；跨幕可带出物（接力两幕、提前结局、获得后部分使用）；隐藏死亡但另有稳定生路；两件互斥装备映射到同一开局。
+- 正例：**三幕接力**（A→B→C，两次换幕）；多入口合流；接口传递与不传递；入口偏移三档；空装与带钩两个开局，带钩开局分别覆盖钩子使用与未使用的路线，另测未使用且不传钩子物品时与空装在后幕合流、再走一步仍有两个来源；"带钩早到、空装迟到"的跨幕注定（第 6.3 节逐开局判定）；打断场景中换幕；once 行为；on_edge 事件（含"接口 flag 首步翻转"与"先点纯展示"）；tier_cross 事件；跨幕可带出物（接力两幕、提前结局、获得后部分使用）；隐藏死亡但另有稳定生路；两件互斥装备映射到同一开局。
 - 负例（断言预期错误码与见证可重放）：只有隐藏死亡作保底；越域结局变体；无征兆的跨幕长必败；入口存在待触发事件；分支超预算（单独测试，含恰等上限通过、多 1 拒绝）；授予最后一份摘要材料的行为同时换幕（`E_SUMMARY_UNDELIVERED`）；跨幕 `move_to` 的 V3 拒绝与绕过静态层后的 `F_ACT_SCOPE`。
 - 正例跑完 M2、M3 与 `settle`；全部比较项一致才算通过。
 
@@ -808,7 +829,7 @@ ScaleConfig {
 
 ### 12.1 指标注册表
 
-每项指标登记：名称、生产者、角色、开局、hard / soft、阈值。`MetricsConfig` 中出现未注册的名称 → LOAD `E_METRIC_UNKNOWN`。**发行注册表**由档位、`Meta.difficulty` 与规则版本唯一生成（下表加难度覆盖），含本批 `sim_runs` 与种子；正式发行不读调用方提供的阈值表，空表、重复项、把 hard 改为 soft、非有限阈值一律拒绝。只有技术夹具允许空表。**发行验收汇总器**（M10；Phase 1 之前由 `sim check` 代行）合并 M2、M3、M12a 的产出，检查注册表中每个 hard 指标都有值，缺失报 `E_METRIC_MISSING`。soft 指标缺值时记录原因（`Report.stats_missing: list[(name, reason)]`），不报错；`Report.stats` 中禁止 NaN 与无穷。纯 M2 入口（只校验）不做发行验收。报告的键含角色、策略与开局，避免同名覆盖〔验收 F1〕。
+每项指标登记：名称、生产者、角色、开局、hard / soft、阈值。`MetricsConfig` 中出现未注册的名称 → LOAD `E_METRIC_UNKNOWN`。**发行注册表**由档位、`Meta.difficulty` 与规则版本唯一生成（下表加难度覆盖），含本批 `sim_runs` 与种子；正式发行不读调用方提供的阈值表，空表、重复项、把 hard 改为 soft、非有限阈值一律拒绝。只有技术夹具允许空表。**发行验收汇总器**（M10；Phase 1 之前由 `sim check` 代行）合并 M2、M3、M12a 的产出，检查注册表中每个 hard 指标都有值，缺失报 `E_METRIC_MISSING`。soft 指标缺值时记录原因（`Report.stats_missing: list[(name, reason)]`），不报错；`Report.stats` 中禁止 NaN 与无穷。发行还须有第 6.3 节最终菜单保底的通过判决，缺失不得发行。纯 M2 入口（只校验）不做发行验收。报告的键含角色、策略与开局，避免同名覆盖〔验收 F1〕。
 
 **精确比较**（写死）：比例类指标一律保留整数分子与分母，阈值按十进制精确解析为有理数，hard 判定用整数交叉相乘，不用浮点。例：`knowledge_gap` 在两组局数相同为 N 时判定 `100 × (wins_informed − wins_greedy) ≥ pct × N`；两组局数不同 → 报"矩阵不完整"并拒绝。分位数用整数最近秩。报告中的小数只用于显示，在判定之后生成。
 
@@ -819,26 +840,29 @@ ScaleConfig {
 | `cost_dilemmas` | M2（按剧本静态计算一次，C0 原口径） | — | C0 原表 | C0 原表 |
 | `option_density`、`info_drought_p90`、`knowledge_gap`、`informed_true_rate`、`ending_diversity` | M3 | 基线 / c0 | C0 原表 | C0 原表；难度覆盖见下 |
 | `weak_informed_true_rate` | M3 | 弱 / c0 | hard | ≥ 0.30 |
-| `strong_knowledge_gap` | M3 | 强 / 见证开局 | hard | ≥ 0.25 |
+| `strong_knowledge_gap` | M3 | 强 / c0 空装 | hard | ≥ 0.25 |
+| `hook_knowledge_gap` | M3 | 强 / 见证开局 | soft | 只报告，无钩子时记“不适用（无钩子）” |
 | `turn_chars_p95` | M3（G6 之后） | 基线 / c0 | hard | ≤ 350 |
 | `survive_floor_ratio` | M3 | 基线 / c0 | soft | 只报告 |
 | `route_diversity`、`mid_divergence` | M3 | 基线 / c0 | soft | 未定义时记缺值原因（路线少于两局记"样本不足"，不得写 0） |
 
-- **难度覆盖**：元层第 13 节的难度表是**生成目标**，同时作为 `informed_true_rate` 下限与 `luck_dependency` 上限的**显式覆盖**（取代 C0 原表的 0.50 与 3）。每个剧本按冻结的 `Meta.difficulty` 取阈值；实测难度只用于剧本库归档，不回改结算。
+- **难度覆盖**：元层第 13 节的难度表是**生成目标**，同时作为 `informed_true_rate` 下限与 `luck_dependency` 上限的**显式覆盖**（取代 C0 原表的 0.50 与 3）。每个剧本按冻结的 `Meta.difficulty` 取阈值；模拟实测值只归档，推荐与结算均按冻结难度。
 - 技术夹具（F1）的 metrics 阈值可以为空，不作发行校准。
 
 ### 12.2 角色与策略
 
-- **角色**：基线 `BASELINE_PROFILE`、空携带、开局 c0；弱：熟练度全 0、band 2、空携带、开局 c0；强：熟练度全 3、band 0、携带 `witness(h)`（第 6.2 节，同一谓词）的一个满次数实例，放在槽 0，开局按第 8.3 节从携带推出（无钩子时空携带、c0）。
-- **角色只有一个来源**：`simulate` 只接收角色的有序携带快照（loadout），`ActorProfile` 与 `EntryContext` 都由它推出，不再分别传入 `profile`、`carried`、`entry_context`。
-- 运行矩阵：角色 × 策略各 `sim_runs` 局；同一局序号在不同角色之间使用相同种子（配对）；结果按 `(角色, 策略)` 分键。原四种策略的多样性指标不混入撤离型记录。
+- **同开局对照**。基线取 `BASELINE_PROFILE`，弱角色熟练度全 0、band 2，强角色熟练度全 3、band 0。三者都空装、开局 c0。另有钩子时，加跑一组强角色带钩样本，槽 0 放 `witness(h)` 的一个满次数实例，按第 8.3 节推导开局。各项 gap 均取本组知情型真结局率减贪心型真结局率。
+- **角色来源**。模拟的 `loadout` 是第 8.3 节同形的角色快照（熟练度、侵蚀分段、有序携带实例），按本节各组设置构造。与实玩共用推导规则，禁止另传 `profile` 或指定开局。
+- **配对**。三个空装角色各跑全部策略，带钩样本只跑知情与贪心。每格 `sim_runs` 局。按（角色、开局、策略）分组，原四策略的多样性指标不混入撤离型或带钩记录。各角色同局号同策略共用种子。知情与贪心还共用 C0 第 13.5 节的两路种子，均以 `"informed"` 代入 `policy.name`。两者作答都先抽一次均匀盲选，知情型有可推答案时再覆盖。两路随机流仍彼此独立，首次决策分歧后轨迹可分开。
+- `knowledge_gap` 衡量这对策略在给定样本中的胜率差。强角色硬门只检验提高熟练度后差距是否保留。带钩结果受菜单变化影响，单列观察。这些值都不能证明真人推理能力或覆盖所有装备组合。
 - **`due(cp)`**：只考虑 `cp.scene` 属于当前幕的抉择点；条件 (b) 为 `total_steps(cur) − s.step ≤ dist_act_true(s) + steps_per_tick(cur)`；`dist_act_true(s)` 为 None 时取 `completed_ticks(s) ≥ ticks(cur) − 1`。
 - **静态场景图**只含本幕 normal 场景与本幕 `move_to` 边；`seek` 不跨幕。"就地停留"的候选须排除任一结果含 `move_to`、`enter_interrupt`、`exit_interrupt`、`advance_act` 或 `end_scenario` 的行为；候选为空时回到探索选择。
 - **每局步数上限**：`Σ_k total_steps(k) + 幕数` 个耗时回合。
 - **撤离型**（`evacuate`）：目标为 type `survive` 的安全终点。逆序计算 `w(s)`：survive 安全终点为 0，其他终止状态与故障为 ∞；非终止状态 `w(s) = min over 可选非展示行为 a ( time_cost(a) + max over 分支 w(s′) )`。`EV = {s : w(s) 有限}`，即存在一个行为其全部分支都保证撤离。`s ∈ EV` 时选达到最小值的行为（平局按声明顺序）；`s ∉ EV` 时按速通型选择，并记一次"回退"。
 - **`survive_floor_ratio`**：只在 `initial_state(c0) ∈ EV` 时发布，= 撤离型全部局（失败计 0）的积分总和 ÷ 知情型全部局的积分总和（两组局数相同，积分都按首通用 `score` 计算）。初态不在 EV → 缺值原因"无保证撤离"；分母为 0 → 缺值原因"知情型零收益"。
-- `RunRecord` 新增：`profile`、`entry_context`、`final_seen_knowledge`、`final_export_bank`、`turn_chars: list[int]`、`guaranteed_at_entry: bool`、`fallback_count: int`。
-- `simulate(sc, idx, policy, oracle_factory, n, seed, analysis, plugin, *, loadout, catalog)`；`sim_metrics` 按 `(角色, 策略)` 接收记录，另接收 `MetaConfig` 与计分所需的 `key_knowledge_ids`。种子派生沿用 C0 的两个域，不含角色名，同策略同局序号在不同角色之间配对。
+- 撤离型使用完整状态，以上比值只比较两种策略的首通积分。另按角色、开局、策略及结局类型附重复积分总和与耗时回合总数（同批轨迹按 `first = false` 重新计分，失败计零，含安全隐藏结局）。这些明细不计入指标注册表。两者都不能证明不存在更赚钱的路线。
+- `RunRecord` 新增：`profile`、`entry_context`、第 8.4 节的计分集合 Q、`final_seen_knowledge`、`final_export_bank`、`turn_chars: list[int]`、`guaranteed_at_entry: bool`、`fallback_count: int`。
+- `simulate(sc, idx, policy, oracle_factory, n, seed, analysis, plugin, *, loadout, catalog)`；`sim_metrics` 按 `(角色, 开局, 策略)` 接收记录，另接收 `MetaConfig` 与计分所需的 `key_knowledge_ids`。种子派生按本节配对规则，不含角色名或开局。
 
 ---
 
@@ -862,10 +886,12 @@ ScaleConfig {
 | M1 | 代价类别、态度类别与极性、是否饱和 | `TieredDef` + 实时档位 |
 | M2 | 开局集合、目录见证 | `entry_contexts(sc, catalog)`、`initial_state`、冻结目录 |
 | M2 | 换幕转移、终止来源 | `StepLog.act_advanced`、`terminated_by` |
-| 插件 | 基线可达集、图访问 | `Analysis.keys/state/menu/edges/in_baseline` |
-| M3 | 角色参数、装备 | `ActorProfile`、`oracle_factory(seed, profile, catalog)` |
+| 发行汇总 | 菜单保底判决 | M2 对最终菜单复用真实图与保底回合数递推（第 6.3 节） |
+| 插件 | 开局、基线、抉择后果 | `Analysis.entry_keys/keys/state/menu/edges/in_baseline/dist_true/dist_safe` |
+| M3 | 角色参数、装备、开局 | 第 8.3、12.2 节的角色快照与推导规则、`oracle_factory(seed, profile, catalog)` |
 | M3 | 本幕距离、评分 | `Analysis.dist_act_true`；`score`（meta.py） |
 | M3 | 单回合字数 | `render_turn`、`resolve_text`（M1） |
+| M12a | 编译期盲测题 | M2 的可推理状态见证路径（第 6.5 节）经 M1 重放的笔记本与该状态候选文字，见编译器设计第 4.3 节 |
 | 汇总器 | 各指标 | M2 `Report.stats`、M3 `sim_metrics`、M12a |
 | M11 | 发行包 | `PlayPackage`、`project_for_play` |
 | M11 | 笔记本 | `State.seen_knowledge` + `KnowledgeDef.journal`，顺序取各步 `knowledge_granted` |
@@ -878,14 +904,14 @@ ScaleConfig {
 
 ---
 
-## 15. rc6 实现验收（增补 C0 第 15 节；细项见 rc6-acceptance-backlog.md）
+## 15. rc7 实现验收（增补 C0 第 15 节；细项见 rc6-acceptance-backlog.md）
 
 1. 第 1 节 C1–C6 与 F13 各有"修复前失败、修复后通过"的回归测试（复现脚本见 `gpt-review.md`、`gpt-final-review.md` 附录）。C6 另测"只保留索引时剧本存活、释放索引并回收后为 0"。
 2. 第 0.1 节迁移：两份补录可完成迁移；回归按五层执行。
 3. 第 5.6 节数值层契约测试（整数断言）。
 4. 第 4.2 节纯展示引理测试覆盖多开局与换幕入口。
 5. 第 10 节分幕对照测试通过（正例全部一致、负例按预期报错）。
-6. `settle` 单元测试：第 8.4 节每一步与表中每一行；首通与重复；放弃；死亡遗失不丢遗物；带出稀有度限制与 relic 去重；被动携带不报错；钩子只扣一次；经验上限与"超出不登记"；改行为 ID 但保留 `xp_key` 不重领；主线去重；休整只在实际减免时消耗资格；退场后的传承（遗物只转一次）；幂等返回原记录。
+6. `settle` 单元测试：第 8.4 节每一步与表中每一行；首通与重复；零贡献安全隐藏结局、终局回合赠线索（同块结束、后续事件结束两种）与前一回合取得线索；放弃；死亡遗失不丢遗物；带出稀有度限制与 relic 去重；被动携带不报错；钩子只扣一次；经验上限与"超出不登记"；改行为 ID 但保留 `xp_key` 不重领；主线去重；休整只在实际减免时消耗资格；退场后的传承（遗物只转一次）；幂等返回原记录。
 7. 世界存档：在第 8.2 节每个写入点注入中断后恢复，文件要么是旧快照、要么是新快照，绝不混合；开局与结算中断后能继续或结清。
 8. 局存档：每个存档点读档后重放到下一次检定与终局，菜单、结果、次数、净资产与不中断的连续运行一致。
 9. 字节金样：剧本、发行包、世界存档、局存档的跨进程序列化一致（第 1.1 节），含 U+E000 与 U+10000 混排的排序金样。
@@ -970,3 +996,21 @@ ScaleConfig {
 | N30 | 简化 + 验收 | 一局只有一条存档线（不提供早期回合分叉存档）；局头带来源摘要；日志字段与重放不重复追加 | 8.3、14；〔E1、E3〕 |
 
 **经济建议的处理**：安全 hidden 重复刷遗物 → relic 按 `(副本, 奖励键, 道具)` 去重；多个摘要虚增 k → 摘要不计入 `key_knowledge_ids`，且同材料集合的摘要禁止重复；休整资格白白耗掉 → 只在实际减免至少 1 点时消耗。零知识重复真结局的收益保留（记忆优势是玩法的一部分），M3 另报重复局收益供观察。
+
+## 18. rc7 修订
+
+本节按 [rc7 复审报告](gpt-rc7-design-review.md) 的编号列出改动。页首与第 15 节的版本从 rc6 改为 rc7 待审，拟冻结范围补齐第 17、18 节。第 13 节仍单独审签。第 16、17 节只记录当时的处理。
+
+| 编号 | 本文位置 | rc6 | rc7 |
+|---|---|---|---|
+| D01 | 0.1、6.2–6.3、6.6、10、12.1、14 | 全状态策略可获救即通过 | 另验按耗时回合与实际菜单能执行的保底策略。两份迁移样板单验新增性质 |
+| D02 | 0.1、6.2、6.5–6.6、10、14 | 终局题只须可推，后幕场景有差即算分歧 | 终局题须有可推且答对才可通往真结局的状态，真结局路径至少答对一题。跨幕两边均有可生还的后幕场景且集合有别 |
+| D03 | 3.7–3.8 | 摘要事实范围及条件一侧的展开未定 | 事实限于材料，防门控双向展开，推理仍在摘要处停止 |
+| D04 | 7.1、14 | 盲测按依赖汇集线索 | 从一条真实前缀还原笔记和候选，与仅候选组对照。同步编译器的文字规则 |
+| D05 | 8.4、12.2、15 | 安全隐藏结局零调查也能积累，终局赠线索可计贡献 | 普通生还和安全隐藏结局按终局回合前的贡献发奖，另报重复积分和耗时 |
+| D06 | 8.3、12.2、14 | 仅凭携带推导角色 | 熟练度、侵蚀分段、有序实例共同作为唯一输入，统一推导角色和开局 |
+| D07 | 6.2、12.1–12.2 | 强角色硬门混入钩子菜单，两策略独立抽样 | 空装同开局硬门，带钩另报，知情与贪心配对。难度推荐按冻结目标 |
+| D08 | 8.2–8.4，联动 4.2、8.6 | 角色锁范围不清，缺档自动解锁，版本错配仍提示放弃 | 锁定整份角色，结算单验局号，缺档保留锁，错版只读。元层同步唯一存档线、升级禁令和首个终止效果 |
+| D09 | 8.1–8.2、8.4、8.6、9 | 目录追加后旧包适用范围未定，档案只记 ID | 世界选定目录与在用包，区分冻结版本和实玩版本，见证变更须重验，档案保留首获正文 |
+| D10 | 10 | 开局来源未写明多对一归并口径 | 对同一投影键取来源并集，逐开局比分类，同路径比资产 |
+| D11 | 8.2、8.4 | 创角资产、兑换与角色间转移边界未定 | 普通新角色空仓零余额，按价单件兑换，除传承外资产独立 |

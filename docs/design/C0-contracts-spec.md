@@ -1,6 +1,6 @@
 # C0 契约规格（contracts/）
 
-> **rc6 修订（2026-12-12，契约 2.0，待增量复审后冻结）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)（文件名沿用 rc4，内容已是 rc6；标注中的"rc5"节号在 rc6 中不变），与本文冲突时以它为准。被修改的章节已在标题后标注〔rc4：见第 X 节〕或〔rc5：…〕，节号均指该文件。
+> **rc7 修订（2026-12-12，契约 2.0，待 L1 审签）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)（文件名沿用 rc4）。与本文冲突时以它为准。历版标注的修订节号仍指该文件。
 
 > 状态：**v1.0-rc3**（已整合两轮独立审核（Claude 31 条、Gemini 13 条；审核原文已删除，可从 git 历史查阅）；第 17 节为生产与消费对照表；rc3 为 T-C0 实现反馈的裁定，见第 18 节）
 > 依据：`docs/design/L1-scenario-compiler.md` v0.4。C0 对设计文档的修订汇总在第 16 节。
@@ -480,10 +480,11 @@ ArchetypeData   = InvestigationData
 | 所有候选行为都属于 `scene`；它们的 `visible_when`、`enabled_when`、`repeat`、`time_cost`、`check` 结构完全相同；`visible_when` 是 `all`，其直接子项中含 `flag(consume_flag) == false` | V3 | `E_CP_UNIFORM` |
 | `consume_flag` 不可逆，并且在全部抉择点之间唯一；每个候选行为的每个结果都含 `set_flag(consume_flag, true)` 或 `end_scenario` | V3 | `E_CP_CONSUME` |
 | 一个行为至多属于一个抉择点 | V3 | `E_CP_SHARED` |
-| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识（记为 Kcp）；并且，候选条件中引用的每个 flag / progress / item 变量，凡是有效果写入它的行为或事件（**本抉择点的候选行为自身除外**），都不得授予 Kcp 中的知识（防止"看得到候选就一定知道答案的一部分"这种变相门控） | V3 | `E_CP_GATED` |
+| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识（记为 Kcp，含摘要时依赖、读取与授予三处均按 rc7 第 3.8 节展开）；并且，候选条件中引用的每个 flag / progress / item 变量，凡是有效果写入它的行为或事件（**本抉择点的候选行为自身除外**），都不得授予 Kcp 中的知识（防止"看得到候选就一定知道答案的一部分"这种变相门控） | V3 | `E_CP_GATED` |
 | 存在可达状态 s：玩家在 `cp.scene`；cp 的候选在 s 中可见且可选；并且 `infer_from ⊆ derivable(knowledge_set(s))`。用 `Analysis.states`、`menus` 计算 | V4 | `E_CP_UNINFERABLE` |
 | 抉择点数量 ≥ `min_choice_points`；至少 1 个 mid、至少 1 个 final | V3 | `E_CP_COUNT` |
 | `stage == mid`：存在某个可达状态 s（cp 的候选在 s 中可见且可选）和两个候选 a、b，使得 a 在 s 下全部后继出发可达的场景集合之并（或会执行的事件集合之并），与 b 的对应并集不同。场景集合 = 各分支 `reach_scenes[target]` 之并；事件集合 = 各分支 `Edge.events_fired` 与 `reach_events[target]` 之并 | V4 | `E_CP_MID_NO_EFFECT` |
+| 调查型 final 的正确候选与真结局路径、中档 mid 的跨幕后果 | V4 | rc7 第 6.5 节 |
 
 **候选顺序**：G5.5 合并时，按 `stable_hash(meta.seed, cp.id)` 作为种子，确定性地打乱候选行为在 `actions` 中的相对位置，避免"正确项总在第一个"。
 
@@ -793,7 +794,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 
 错误码以常量形式集中定义在 `issues.py`，任何模块不得使用字面字符串。
 
-### 12.1 错误码目录 〔rc4：见第 6.5 节〕
+### 12.1 错误码目录 〔rc7：见第 6.6 节〕
 
 **V1 字段级**
 
@@ -888,7 +889,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 - 纯展示行为是自环（第 9.2 节的引理），不计入。
 - 非展示行为严格推进 `step`（含提前结束的情况，见第 11.1 节第 4 步），所以每条边都满足 `s′.step > s.step`，G 是 DAG。所有倒序动态规划按 `step` 从大到小处理结点即为合法的拓扑序。
 
-**保底可达（`safe_win`）**：最小不动点。
+**保底可达（`safe_win`）**按完整状态求最小不动点。面向玩家的发行保证还须通过 rc7 第 6.3 节的菜单保底检查。
 - 初始：非失败终止状态。
 - 迭代：非终止状态 s 加入集合，当且仅当存在行为 a，使得 a 的**全部**分支的后继都已在集合中。
 - `E_NO_SAFE_ENDING` ⇔ s0 ∉ `safe_win`。
@@ -1041,7 +1042,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
 **随机流**：第 i 局（从 0 开始）使用两个独立的随机流：
 - 策略：`Random(H(sim_seed, policy.name, i, "p"))`
 - oracle：种子为 `H(sim_seed, policy.name, i, "o")`
-- 其中 `H` 即 `stable_hash`（第 1.2 节）。
+- 其中 `H` 即 `stable_hash`（第 1.2 节）。契约 2.0 的知情型与贪心型共用种子域，见 rc7 第 12.2 节。
 
 **记号**：
 - A = 菜单中可选、且非纯展示的行为。
@@ -1073,7 +1074,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
   3. 否则，在 `{a ∈ A \ CP : a ∉ tried}` 中按菜单顺序取第一个。
   4. 否则，在 A \ CP 中均匀随机。
 - **知情型**：与贪心探索型逐条相同，只有 `seek` 第 1 步不同：调用 `plugin.informed_choice`，返回非 None 就选它，否则在候选中均匀随机。
-  - 两种策略**何时去找抉择点、何时作答完全相同**，差异只在选哪个候选。所以 `knowledge_gap` 只衡量推理能力。
+  - 契约 2.0 下两者作答先抽同一口径的盲选，知情型在能推理时以正确候选覆盖。差值衡量这对模拟策略的胜率差，真人推理另测。
 - 所有"均匀随机"都对按**菜单顺序**排列的列表调用 `rng.choice`。
 - **速通型**：从 `analysis.edges[logical_key(s)]` 读出各行为的分支，选使 `min over 分支 (time_cost(a) + dist_true(s′))` 最小的行为，平局取声明顺序。所有行为都不可达 true_end 时，改用 `dist_safe`；仍然都不可达时，按声明顺序取第一个。
 
