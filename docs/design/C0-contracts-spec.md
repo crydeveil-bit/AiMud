@@ -478,7 +478,7 @@ ArchetypeData   = InvestigationData
 | 所有候选行为都属于 `scene`；它们的 `visible_when`、`enabled_when`、`repeat`、`time_cost`、`check` 结构完全相同；`visible_when` 是 `all`，其直接子项中含 `flag(consume_flag) == false` | V3 | `E_CP_UNIFORM` |
 | `consume_flag` 不可逆，并且在全部抉择点之间唯一；每个候选行为的每个结果都含 `set_flag(consume_flag, true)` 或 `end_scenario` | V3 | `E_CP_CONSUME` |
 | 一个行为至多属于一个抉择点 | V3 | `E_CP_SHARED` |
-| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识（记为 Kcp）；并且，候选条件中引用的每个 flag / progress / item 变量，凡是有效果写入它的行为或事件，都不得授予 Kcp 中的知识（防止"看得到候选就一定知道答案的一部分"这种变相门控） | V3 | `E_CP_GATED` |
+| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识（记为 Kcp）；并且，候选条件中引用的每个 flag / progress / item 变量，凡是有效果写入它的行为或事件（**本抉择点的候选行为自身除外**），都不得授予 Kcp 中的知识（防止"看得到候选就一定知道答案的一部分"这种变相门控） | V3 | `E_CP_GATED` |
 | 存在可达状态 s：玩家在 `cp.scene`；cp 的候选在 s 中可见且可选；并且 `infer_from ⊆ derivable(knowledge_set(s))`。用 `Analysis.states`、`menus` 计算 | V4 | `E_CP_UNINFERABLE` |
 | 抉择点数量 ≥ `min_choice_points`；至少 1 个 mid、至少 1 个 final | V3 | `E_CP_COUNT` |
 | `stage == mid`：存在某个可达状态 s（cp 的候选在 s 中可见且可选）和两个候选 a、b，使得 a 在 s 下全部后继出发可达的场景集合之并（或会执行的事件集合之并），与 b 的对应并集不同。场景集合 = 各分支 `reach_scenes[target]` 之并；事件集合 = 各分支 `Edge.events_fired` 与 `reach_events[target]` 之并 | V4 | `E_CP_MID_NO_EFFECT` |
@@ -498,6 +498,7 @@ class ArchetypePlugin(Protocol):
         # 知情型策略的抉择逻辑：可推出时返回正确候选，否则返回 None（由策略自行盲猜）
 ```
 
+- **阈值来源**：插件以构造参数接收 `ScaleConfig`，并暴露只读属性 `scale`。`validate` 检查 `plugin.scale == scale`，不一致时抛 `ValueError`。
 - **Phase 0**：由 M2 子会话按此 Protocol 实现调查插件，放在 M2 的目录下。
 - **Phase 1**：整体迁移给 M6。
 - M2 与 M3 都只能通过插件和 `derivable` 访问"可推出"判定，不得各自另写一套。
@@ -938,7 +939,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 ```
 ScaleConfig {
   tier; scenes: (int, int); actions: (int, int); ticks: (int, int); max_total_steps: int
-  max_tiered_vars; max_irreversible_flags; max_effectful_once; max_knowledge
+  max_tiered_vars; max_irreversible_flags; max_reversible_flags; max_effectful_once; max_knowledge
   state_budget; redundancy_key; redundancy_final; min_choice_points
 }
 ```
@@ -948,9 +949,10 @@ ScaleConfig {
 | scenes | (8, 12) | (20, 30) | (50, 80) |
 | actions | (60, 100) | (200, 300) | (500, 800) |
 | ticks | (4, 6) | (6, 8) | (8, 12) |
-| max_total_steps | 30 | 60 | 120 |
+| max_total_steps | 24 | 60 | 120 |
 | max_tiered_vars | 2 | 3 | 4 |
 | max_irreversible_flags | 8 | 8（每幕） | 8（每幕） |
+| max_reversible_flags | 4 | 4（每幕） | 4（每幕） |
 | max_effectful_once | 12 | 12（每幕） | 12（每幕） |
 | max_knowledge（**含局部知识**） | 25 | 60 | 120 |
 | state_budget | 1,000,000 | 1,000,000（每幕） | 1,000,000（每幕） |
@@ -1278,3 +1280,29 @@ T-C0 报告第 4 节的 21 项解释性选择全部认可。
 - `info_drought_p90` 的「新信息」从只看新知识，扩大为新知识、本局首次进入的场景、条件事件或跨档事件（第 13.2 节）。原口径会把「线索已集齐、正在赶往终局」的回合全部算作干旱，并迫使剧本靠增加知识位来过关，与状态预算直接冲突。
 
 **T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
+
+---
+
+## 19. Phase 0 校准（依据 T-M2 实测与《沉钟镇》）
+
+**实测**（纯 Python，单进程）：
+- F1：41,158 状态，5.6 秒，峰值 84 MB。
+- 《沉钟镇》（10 场景、65 行为、8 知识、24 步）：728,004 状态、275 万转移，110 秒，峰值约 2.2 GB（`Analysis` 约 2.8 KB/状态）。
+- 放大实验：状态数对每个维度都是超线性增长。主因是时间预算与可逆 flag，其次是知识位与跨幕仍有效的 once 位；场景数与行为数本身不是主因。
+
+**小档校准**（已写入第 13.1 节）：
+- `max_total_steps` 30 → 24；
+- 新增 `max_reversible_flags = 4`（V3，`E_DIM_LIMIT`）；
+- `state_budget` 维持 1,000,000 作为硬上限。
+
+**留待 Phase 1 开工前解决**：
+- 性能：合成状态搜索改为后序记忆化（实测占 54–80% 耗时）；文本使用统计改为按需计算；评估按 step 层并行。目标是《沉钟镇》规模的校验 ≤ 30 秒、内存 ≤ 1 GB，以支撑修复循环。
+- 生成约束：G2 / G3 的预算中加入"知识位 ≤ 10、跨幕 once 位 ≤ 3"一类经验上限，并在 G5.5 之前用状态计数做早期检查。
+- 文本：知识条件的文本变体必须同时适合"第一次做"与"重复做"两种情形（T-F2 的发现），写入文本生成提示词与 Critic 检查项。
+
+**T-M2 契约问题的其余裁定**：
+- 从未被选中的文本变体在 `text_usage` 中没有条目；M12a 以"缺席"判定死变体。
+- 含故障分支的行为：不计入 `safe_win`（不算"全部分支都在集合中"）；`luck_dependency` 中故障叶子取 ∞；`maxturns` 与 `dist` 忽略故障分支。这类剧本必然同时报 `E_FAULT_REACHABLE`。
+- `timeout_silent_turns` 不计带征兆的那条转移本身。
+- 抉择点的决策状态不可达时，`E_CP_UNINFERABLE` 与 `E_CP_MID_NO_EFFECT` 同时报出，可以接受。
+- T-M2 报告第 5 节第 7 条的 V3 字面解读全部认可。
