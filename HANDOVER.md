@@ -1,6 +1,6 @@
 # AiMud 项目文档与决策层（L1）交接
 
-> 交接日期：2026-12-13；最近更新：2026-12-12（契约 rc6，等待 GPT 设计复审，见第 8 节"当前状态"）。本文供接手**决策层（L1）**职能的人（或 AI）阅读。先读本文，再按第 3 节的顺序读其他文档。
+> 交接日期：2026-12-13；最近更新：2026-12-13（契约 rc7，L1 已审签，待冻结，见第 8 节"当前状态"）。本文供接手**决策层（L1）**职能的人（或 AI）阅读。先读本文，再按第 3 节的顺序读其他文档。
 > 项目规范 `CLAUDE.md` 是强制约束，本文与它冲突时以 `CLAUDE.md` 为准。
 
 ---
@@ -88,7 +88,8 @@
 | 2.6 | `docs/design/review-prompts.md` | 给 Gemini 审查与 GPT 终审的提示词 |
 | 2.7 | `docs/design/L1-meta-layer-review.md`、`docs/design/gpt-review.md` | Gemini 审查报告；GPT 独立审阅报告（含 Phase 0 代码缺陷 C1–C6 与复现脚本） |
 | 2.8 | `docs/design/L1-review-rulings.md` | **L1 裁定稿**：两份审查的合并裁定、修订后路线图、回写清单；第 7 节为回写时的细化 |
-| 2.9 | `docs/design/C0-rc4-meta-and-acts.md` | **契约修订 rc6（契约 2.0，文件名沿用 rc4）**：元层、分幕、Phase 0 缺陷修复的规范性定义，与 C0 冲突时以它为准。待 GPT 设计复审（分支 `gpt/rc7-design`）、L1 审查合并后冻结 |
+| 2.9 | `docs/design/C0-rc4-meta-and-acts.md` | **契约修订 rc7（契约 2.0，文件名沿用 rc4）**：元层、分幕、Phase 0 缺陷修复的规范性定义，与 C0 冲突时以它为准。GPT 设计复审的修订已由 L1 审签合并，待冻结 |
+| 2.12 | `docs/design/gpt-rc7-design-review.md` | GPT 对 rc6 的设计复审与改动清单（D01–D11）；L1 审签补充见契约第 18 节末 |
 | 2.9a | `docs/design/rc6-acceptance-backlog.md` | rc6 的实现细节验收清单（A–G 组），写任务书时逐条编入 |
 | 2.10 | `docs/design/gpt-final-review.md` | GPT 对 rc4 的最终审查（F1–F30）；处理见 rc6 第 16 节与裁定稿第 8 节 |
 | 2.11 | `docs/design/gpt-full-recheck.md` | GPT 对 rc5 的全面复审（N01–N30）；处理见 rc6 第 17 节 |
@@ -237,9 +238,9 @@
 | Gemini 审查 + GPT 审阅 | 元层 v0.1 | 意见合并 | 裁定稿 `L1-review-rulings.md`（第 1–7 节）→ 元层 v0.2、契约 rc4 |
 | GPT 最终审查 `gpt-final-review.md` | rc4 | F1–F30，不能冻结 | 全部采纳 → rc5、元层 v0.3、编译器 v0.4.2、两份迁移补录（裁定稿第 8 节） |
 | GPT 全面复审 `gpt-full-recheck.md` | rc5 | N01–N30，不能冻结 | 分三类处理 → rc6（契约第 17 节）：改判决的写进契约；两条产品简化；实现细节移入 `rc6-acceptance-backlog.md` |
-| GPT 设计复审（进行中） | rc6 | — | 提示词见 `review-prompts.md` 第五节 |
+| GPT 设计复审 `gpt-rc7-design-review.md` | rc6 | D01–D11，GPT 直接在分支修订 | L1 逐条审签后合并为 rc7，另补两处（契约第 18 节末） |
 
-**正在进行**：GPT 按 `review-prompts.md` 第五节做 rc6 的设计复审。
+**现状**：rc7 已审签合并，等待冻结契约 2.0。审查的工作方式如下，以后的外部审查沿用：
 - 新的工作方式（用户 2026-12-12 决定）：审查重点是方案与设计是否合理，实现细节不是重点，因为编码阶段会暴露。
 - GPT 发现问题直接在分支 `gpt/rc7-design` 上修改文档，顺带发现的实现问题也可一并改，不直接推 main。
 - GPT 交付 `docs/design/gpt-rc7-design-review.md`，内含按"设计 / 实现"分类的改动清单，并在契约文末新增第 18 节"rc7 修订"。
