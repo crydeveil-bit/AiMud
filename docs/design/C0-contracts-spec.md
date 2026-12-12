@@ -478,7 +478,7 @@ ArchetypeData   = InvestigationData
 | 所有候选行为都属于 `scene`；它们的 `visible_when`、`enabled_when`、`repeat`、`time_cost`、`check` 结构完全相同；`visible_when` 是 `all`，其直接子项中含 `flag(consume_flag) == false` | V3 | `E_CP_UNIFORM` |
 | `consume_flag` 不可逆，并且在全部抉择点之间唯一；每个候选行为的每个结果都含 `set_flag(consume_flag, true)` 或 `end_scenario` | V3 | `E_CP_CONSUME` |
 | 一个行为至多属于一个抉择点 | V3 | `E_CP_SHARED` |
-| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识 | V3 | `E_CP_GATED` |
+| 候选行为的条件中，不得引用 `infer_from` 递归展开后的任何知识（记为 Kcp）；并且，候选条件中引用的每个 flag / progress / item 变量，凡是有效果写入它的行为或事件，都不得授予 Kcp 中的知识（防止"看得到候选就一定知道答案的一部分"这种变相门控） | V3 | `E_CP_GATED` |
 | 存在可达状态 s：玩家在 `cp.scene`；cp 的候选在 s 中可见且可选；并且 `infer_from ⊆ derivable(knowledge_set(s))`。用 `Analysis.states`、`menus` 计算 | V4 | `E_CP_UNINFERABLE` |
 | 抉择点数量 ≥ `min_choice_points`；至少 1 个 mid、至少 1 个 final | V3 | `E_CP_COUNT` |
 | `stage == mid`：存在某个可达状态 s（cp 的候选在 s 中可见且可选）和两个候选 a、b，使得 a 在 s 下全部后继出发可达的场景集合之并（或会执行的事件集合之并），与 b 的对应并集不同。场景集合 = 各分支 `reach_scenes[target]` 之并；事件集合 = 各分支 `Edge.events_fired` 与 `reach_events[target]` 之并 | V4 | `E_CP_MID_NO_EFFECT` |
@@ -616,7 +616,8 @@ MenuItem    { action: ActionId, enabled: bool, label: str }
 StepLog     { action: ActionId, outcome: Outcome, trace: ChoiceTrace,
               tier_crossings: list[tuple[str, int, Direction]],
                   # 第 5 步与事件 tags 产生的全部实际跨档（含没有绑定事件的），按产生顺序
-              ticks_crossed: list[int], events_fired: list[EventId],
+              ticks_crossed: list[int],     # 第 6 步实际处理的格；第 4 步提前结束时为空
+              events_fired: list[EventId],
               scene_before: SceneId, scene_after: SceneId,
               entered_new_scene: bool,      # scene_after ≠ scene_before（含进入或离开打断）
               ended: EndingId | None,
@@ -1255,5 +1256,9 @@ L1 已逐行核对本表，rc2 修订中因此补上的缺口：
 | 9 | 第 14 节草案字段 | 维持草案，Phase 1 前复审 |
 
 T-C0 报告第 4 节的 21 项解释性选择全部认可。
+
+**T-M1 反馈**（同属 rc3）：第 4 步提前结束时 `ticks_crossed` 为空；对不可选的行为调用 `successors` 直接抛 `IllegalAction`；oracle 越界故障的 `trace` 包含该越界答案作为最后一项。三项均维持 T-M1 现有实现。
+
+**T-F2 反馈**（同属 rc3）：`E_CP_GATED` 增加变相门控条款（第 8.9 节）。
 
 **T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
