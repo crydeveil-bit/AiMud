@@ -229,7 +229,7 @@
 ## 8. 下一步（按优先级）
 
 > **更新（2026-12-12）**：Gemini 审查（`docs/design/L1-meta-layer-review.md`）与 GPT 审阅（`docs/design/gpt-review.md`）都已完成，L1 已合并成裁定稿 **`docs/design/L1-review-rulings.md`**。下一步以该文第 4 节路线图和第 6 节回写清单为准；下面原列表中与它冲突的地方（第 3 条的流程、第 4.2 条"知识位 ≤ 10"、第 5 条的阶段划分）以裁定稿为准。
-> - **GPT 最终审查已完成并全部采纳（2026-12-12）**：契约修订改为 rc5、元层 v0.3、编译器设计 v0.4.2，补了两份迁移补录（`fixtures/*/migration_v2.json`）。GPT 对 rc5 的全面复审（`gpt-full-recheck.md`）已处理，契约改为 rc6：会改判决的规则写进契约，实现细节移入 `rc6-acceptance-backlog.md`。下一步是 GPT 只审 rc6 改动的增量复审（`review-prompts.md` 第五节），通过后冻结契约 2.0；
+> - **GPT 最终审查已完成并全部采纳（2026-12-12）**：契约修订改为 rc5、元层 v0.3、编译器设计 v0.4.2，补了两份迁移补录（`fixtures/*/migration_v2.json`）。GPT 对 rc5 的全面复审（`gpt-full-recheck.md`）已处理，契约改为 rc6：会改判决的规则写进契约，实现细节移入 `rc6-acceptance-backlog.md`。下一步是 GPT 做设计层面的复审并在分支 `gpt/rc7-design` 上直接修订（`review-prompts.md` 第五节），L1 审查其改动后合并，再冻结契约 2.0；
 > - 冻结后最先做：修 Phase 0 现有缺陷 C1–C4 与 F13（rc6 第 1 节，已复现），再按裁定稿第 8.3 节实现 rc6；
 > - 等用户：试玩《沉钟镇》两遍，以及确认裁定稿第 8.1 节的四条玩法建议值。
 
