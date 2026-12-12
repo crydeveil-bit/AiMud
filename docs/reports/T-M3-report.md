@@ -2,7 +2,7 @@
 
 - 负责：L2（Opus）。编码：三个 Sonnet 子代理，分别负责 A 策略与 `simulate`、B `sim_metrics`、C 一键检查。
 - 日期：2026-12-12。
-- 依据：C0 v1.0-rc3 第 11.3、13.2、13.5、17.4 节；任务书 `docs/tasks/phase0/T-M3-simulation.md`。
+- 依据：C0 v1.0-rc3 第 11.3、13.2、13.5、17.4 节（第 13.5 节按 58ee76f 修订后实现，见第 7 节）；任务书 `docs/tasks/phase0/T-M3-simulation.md`。
 
 ## 1. 交付
 
@@ -13,7 +13,7 @@
 | `src/aimud/sim/runner.py` | `simulate`，签名按 C0 第 11.3 节 |
 | `src/aimud/sim/metrics.py` | `sim_metrics` 与各口径的纯函数（`p90_nearest_rank`、`longest_false_run`、`edit_distance`、`route_sequence`、`mean_pairwise_edit_distance`、`true_end_rate`） |
 | `src/aimud/sim/__main__.py` | `python -m aimud.sim check <scenario> [--scale] [--metrics] [--runs N] [--json]` |
-| `tests/sim/` | `test_policies.py`、`test_simulate.py`、`test_hub.py`、`test_metrics.py`、`test_check_cli.py`、`sim_helpers.py`，共 56 个用例 |
+| `tests/sim/` | `test_policies.py`、`test_simulate.py`、`test_hub.py`、`test_metrics.py`、`test_check_cli.py`、`sim_helpers.py`，共 63 个用例（含 58ee76f 修订后新增的 7 个） |
 
 **贪心与知情共用 seek。** `seek`、`due` 和探索步骤 2–4 都只在 `GreedyExplorerPolicy` 里实现一次。`InformedPolicy` 只重写候选选择这一处：先调 `plugin.informed_choice`，返回 None 时用 `rng.choice(cands)`。因此两者"何时作答"在结构上必然相同。
 
@@ -50,13 +50,13 @@
 
 **第 6 条的命令输出：**
 ```
-uv run pytest tests/sim -q            → 56 passed in 35.50s
+uv run pytest tests/sim -q            → 63 passed in 36.68s（58ee76f 修订后）
 uv run ruff check src/aimud/sim tests/sim        → All checks passed!
 uv run ruff format --check src/aimud/sim tests/sim → 11 files already formatted
 uv run mypy src/aimud/sim             → Success: no issues found in 5 source files（strict）
 ```
 
-## 3. F1 全部指标（`fixtures/micro/` 的 scale 与 metrics，500 局 × 4 策略）
+## 3. 第一轮（C0 修订前）F1 全部指标（`fixtures/micro/` 的 scale 与 metrics，500 局 × 4 策略）
 
 `uv run python -m aimud.sim check fixtures/micro/scenario.json --scale fixtures/micro/scale.json --metrics fixtures/micro/metrics.json` → 退出码 0。F1 的 `metrics.json` 阈值为空，只计算值。
 
@@ -90,7 +90,7 @@ uv run mypy src/aimud/sim             → Success: no issues found in 5 source f
 
 F1 是语义覆盖用的微型夹具，`safe_min_turns = 3`，总共只有 8 步，模拟玩家没有时间感知。不建议为 F1 改策略。
 
-## 4. 《沉钟镇》（`fixtures/handwritten/scenario.json`）全部指标
+## 4. 第一轮（C0 修订前）《沉钟镇》（`fixtures/handwritten/scenario.json`）全部指标
 
 `uv run python -m aimud.sim check fixtures/handwritten/scenario.json`（SMALL_SCALE / SMALL_METRICS，500 局 × 4）→ **退出码 1，2 个 hard error**。
 
@@ -149,6 +149,105 @@ F1 是语义覆盖用的微型夹具，`safe_min_turns = 3`，总共只有 8 步
 
 ## 6. 契约问题
 
-没有阻塞性问题。以下两点建议 L1 知悉：
-- **(建议)** C0 第 11.3 节的 `simulate` 没有 `ScaleConfig` 入参，任务书写的"`max_total_steps + 1`"在 M3 内无从读取。现在按第 5 节第 1 条，用剧本自身的总步数代替。若 L1 认为应以规模档为准，需要改签名。
-- **(观察)** 贪心探索型没有时间感知，只在 `completed_ticks ≥ ticks − 1` 时被迫去作答。在 F1 这类时钟很紧的剧本上，greedy 与 informed 都会因超时而真结局率为 0，这时 `knowledge_gap` 不再衡量推理能力。《沉钟镇》也部分受此影响（274/500 局超时）。这是 C0 第 13.5 节写死的口径，是否调整由 L1 决定（例如把条件 (b) 提前，或按 `dist_safe` 估计剩余时间）。
+没有阻塞性问题。
+- **（已裁定）** `simulate` 没有 `ScaleConfig` 入参的问题：L1 在 58ee76f 中把步数上限改为剧本总步数 + 1，与本实现一致。
+- **（已裁定）** 贪心探索型缺乏时间感知的问题：L1 在 58ee76f 中修订了 `due(b)`，并新增就地停留一步。另外认可第 5 节第 2、3 条（`bind` 注入；只剩候选时在 A 中随机）。
+- **（新，建议 L1 知悉）** `info_drought_p90` 把"知识已收齐之后的终局回合"也算作干旱，见第 7.2 节。在《沉钟镇》上仅终局段就有约 9 回合，超过阈值 5。是改剧本还是改口径，需要 L1 / T-F2 决定。
+- **（观察）** F1 的 `knowledge_gap` 约为 0：终局抉择点所需的知识要到最后一步才可能取得，两种策略都被迫盲猜。这是 F1 夹具的性质，F1 阈值为空，不影响验收。
+
+## 7. C0 第 13.5 节修订（58ee76f）后的实现与重跑
+
+**实现**（`policies.py`）：
+- `due(b)` 改为 `total_steps − s.step ≤ dist_true[logical_key(s)] + steps_per_tick`。状态不在 `dist_true` 中，或没有 Analysis 时，回退到 `completed_ticks ≥ ticks − 1`。Analysis 统一在 `_Base.bind` 保存，贪心、知情、速通共用。
+- `seek` 新增"就地停留"一步 `_stay`：人在 `target.scene`、但候选不在 A 中时，在 A \ CP 里不含 `move_to` / `enter_interrupt` 的行为中选取，顺序为 NEW 且未试 → 未试 → 均匀随机；这类行为不存在时交给探索。贪心与知情共用。
+- 步数上限已是剧本总步数 + 1，只改了 docstring。
+
+**新增测试**（`test_policies.py`）：
+- `test_due_b_uses_dist_true_plus_one_tick`
+- `test_due_b_falls_back_when_state_not_in_dist_true_or_no_analysis`
+- `test_stay_in_place_priority_tiers`
+- `test_stay_excludes_move_and_interrupt_and_returns_none_when_empty`
+- `test_informed_shares_stay_in_place_with_greedy`
+- `test_retry_failed_check_then_answer`：候选需要 `FL_boat`，`hire_boat` 第一次检定失败，玩家留在原场景重试，没有 `back`，flag 置位后作答。
+
+既有测试无需调整。质量门：63 passed；ruff、format、mypy strict 均通过。
+
+### 7.1 F1（500 局 × 4 策略，退出码 0）
+
+| 指标 | 修订前 | 修订后 |
+|---|---|---|
+| option_density | 4.5 | 5 |
+| info_drought_p90 | 2 | 3 |
+| knowledge_gap | 0 | **−0.024** |
+| informed_true_rate | 0 | 0.328 |
+| ending_diversity | 4 | 4 |
+| route_diversity | 0 | 0 |
+
+校验器的指标不变：state_count 41158、meaningful_ratio 0.571、display_ratio 0.045、clock_pressure 0.375、luck_dependency 0、cost_dilemmas 2、safe_min_turns 3、timeout_silent_turns 0。
+
+各策略的真结局率：
+
+| 策略 | 修订前 | 修订后 |
+|---|---|---|
+| random | 0.038 | 0.038 |
+| greedy | 0 | 0.352 |
+| informed | 0 | 0.328 |
+| speedrunner | 1 | 1 |
+
+**知情型作答回合：** `CP_ledger` 全部在第 3 回合，500 次都正确；`CP_well` 全部在第 8 回合，也就是最后一步，正确 164 次、错误 336 次。
+
+贪心型作答回合相同，`CP_ledger` 正确 151 次，`CP_well` 正确 176 次。
+
+**解读：** `CP_well` 依赖的 `KN_well_rope` 要在 `SC_well` 里取得，而玩家到达井边时已是最后一步。`due(b)` 迫使两种策略在最后一步盲猜（约 1/3），所以 knowledge_gap ≈ 0，−0.024 是抽样噪声。中段抉择点答对与否在 F1 中不影响真结局。F1 是语义覆盖夹具，阈值为空，不建议为它调整策略。
+
+**耗时：** random 0.26 s、greedy 0.35 s、informed 0.24 s、speedrunner 0.09 s；validate 5.8 s。
+
+### 7.2 《沉钟镇》（SMALL，500 局 × 4 策略，退出码 1，1 个 hard error）
+
+| 指标 | 修订前 | 修订后 | 阈值 | 结论 |
+|---|---|---|---|---|
+| state_count | 728,004 | 728,004 | 预算 1,000,000 | — |
+| meaningful_ratio | 0.645 | 0.645 | ≥ 0.35 | 达标 |
+| display_ratio | 0.046 | 0.046 | ≤ 0.10 | 达标 |
+| clock_pressure | 0.542 | 0.542 | 0.40–0.75 | 达标 |
+| luck_dependency | 1 | 1 | ≤ 3 | 达标 |
+| option_density | 7 | 7 | 3–7 | 达标（处在上限） |
+| **info_drought_p90** | 8 | **14** | ≤ 5 | **未达标（hard）** |
+| knowledge_gap | 0.412 | 0.768 | ≥ 0.40 | 达标 |
+| informed_true_rate | 0.452 | 0.836 | ≥ 0.50 | 达标 |
+| ending_diversity | 4 | 4 | ≥ 3（soft） | 达标 |
+| route_diversity | 1.474 | 0.577 | 待定 | — |
+| cost_dilemmas | 4 | 4 | ≥ 2（soft） | 达标 |
+| safe_min_turns | 21 | 21 | ≥ 8（soft） | 达标 |
+| timeout_silent_turns | 2 | 2 | 待定 | — |
+
+各策略的真结局率：
+
+| 策略 | 修订前 | 修订后 | 修订后平均回合数 |
+|---|---|---|---|
+| random | 0.012 | 0.012 | 23.4 |
+| greedy | 0.04 | 0.068 | 23.1 |
+| informed | 0.452 | 0.836 | 23.2 |
+| speedrunner | 1 | 1 | 13.6 |
+
+**知情型结局：** `ED_true_settled` 418、`ED_fail_reconciled` 52、`ED_survive_boat` 25、`ED_fail_taken` 5。
+
+| 抉择点 | 作答回合分布 | 正确 / 错误 |
+|---|---|---|
+| `CP_river`（mid） | 第 20 回合 307、第 21 回合 154、第 22 回合 14 | 440 / 35 |
+| `CP_ledger`（final） | 第 23 回合 276、第 24 回合 150 | 418 / 8 |
+
+贪心型的 `CP_river` 作答回合几乎相同（第 20 回合 318、第 21 回合 158、第 22 回合 15），正确 148 / 错误 343。`CP_ledger` 作答 140 次（第 23 回合 90、第 24 回合 50），正确 34。
+
+知情型那 35 + 8 次错答，发生在 `due(b)` 触发时结论尚不可推出、只能盲猜的局。
+
+**耗时：** validate 115.3 s；模拟 random 0.46 s、greedy 3.50 s、informed 0.69 s、speedrunner 0.36 s。
+
+**info_drought_p90 = 14 的诊断**（greedy 500 局）：
+- 最后一次获得新知识的回合：第 15 回合 397 局、第 16 回合 14 局、第 9 回合 79 局、第 20 回合 7 局。
+- 每局最长干旱段：8 回合 357 局、9 回合 48 局、14 回合 71 局，其余零散。14 回合及以上约占 15%，超过 10%，所以 p90 落在 14。
+- 干旱段中出现最多的场景是 `SC_dock`，2245 回合。行为主要是 `AC_dock__hire`、`AC_dock__waterline`、`AC_dock__agen_vanished`，即就地停留时重试雇船与等待，然后是去钟坑的移动和终局行为。
+- **结论：** 绝大多数局在第 15 回合左右拿完全部知识，之后约 9 回合的终局（等船、作答、赶往钟坑）都不产生新知识。只看这一段就已超过阈值 5。另有约 15% 的局在第 9 回合后就再无新知识。修订后的就地停留让终局更集中在码头等待，干旱段比修订前更长。
+- **可能的方向（由 T-F2 / L1 决定）：**
+  - 剧本侧：在码头等待与终局路途上安排授予知识的行为或事件，例如等船时的目击、钟坑前的线索；或缩短"拿完知识 → 终局"的必经步数。
+  - 口径侧：是否把"已能推出全部 infer_from 之后的终局回合"排除在干旱统计之外。这属于 C0 第 13.2 节，由 L1 裁定。

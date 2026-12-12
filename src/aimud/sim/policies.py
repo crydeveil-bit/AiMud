@@ -13,7 +13,7 @@ from random import Random
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes import ArchetypePlugin
 from aimud.contracts.archetypes.investigation import ChoicePoint, derivable
-from aimud.contracts.effects import GrantKnowledge, MoveTo
+from aimud.contracts.effects import EnterInterrupt, GrantKnowledge, MoveTo
 from aimud.contracts.enums import SceneKind
 from aimud.contracts.hashing import stable_hash
 from aimud.contracts.ids import ActionId, KnowledgeId, SceneId
@@ -53,6 +53,7 @@ class SimStatic:
     actions: dict[ActionId, Action]
     grants: dict[ActionId, tuple[KnowledgeId, ...]]  # 行为任一结果授予的知识
     move_targets: dict[ActionId, frozenset[SceneId]]  # 行为任一结果的 move_to 目标
+    enters_interrupt: dict[ActionId, bool]  # 行为任一结果含 enter_interrupt
     scene_order: dict[SceneId, int]
     scene_kind: dict[SceneId, SceneKind]
     graph: dict[SceneId, tuple[SceneId, ...]]  # 静态场景图（邻居按场景声明顺序）
@@ -66,19 +67,24 @@ def build_static(sc: Scenario) -> SimStatic:
     actions: dict[ActionId, Action] = {}
     grants: dict[ActionId, tuple[KnowledgeId, ...]] = {}
     move_targets: dict[ActionId, frozenset[SceneId]] = {}
+    enters_interrupt: dict[ActionId, bool] = {}
     for scene in sc.scenes:
         for a in scene.actions:
             actions[a.id] = a
             gs: list[KnowledgeId] = []
             ms: set[SceneId] = set()
+            ei = False
             for _, block in a.outcomes:
                 for e in block.effects:
                     if isinstance(e, GrantKnowledge):
                         gs.append(e.k)
                     elif isinstance(e, MoveTo):
                         ms.add(e.scene)
+                    elif isinstance(e, EnterInterrupt):
+                        ei = True
             grants[a.id] = tuple(gs)
             move_targets[a.id] = frozenset(ms)
+            enters_interrupt[a.id] = ei
 
     order = {s.id: i for i, s in enumerate(sc.scenes)}
     kind = {s.id: s.kind for s in sc.scenes}
@@ -113,6 +119,7 @@ def build_static(sc: Scenario) -> SimStatic:
         actions=actions,
         grants=grants,
         move_targets=move_targets,
+        enters_interrupt=enters_interrupt,
         scene_order=order,
         scene_kind=kind,
         graph=graph,
@@ -136,6 +143,7 @@ class _Base:
     def __init__(self) -> None:
         self._static: SimStatic | None = None
         self._sc_id: int | None = None
+        self._analysis: Analysis | None = None
 
     def bind(
         self,
@@ -147,6 +155,7 @@ class _Base:
         """开局前由 ``simulate`` 调用：注入静态数据与 analysis / plugin。"""
         self._static = build_static(sc)
         self._sc_id = id(sc)
+        self._analysis = analysis
 
     def _st(self, sc: Scenario) -> SimStatic:
         if self._static is None or self._sc_id != id(sc):
@@ -191,11 +200,21 @@ class GreedyExplorerPolicy(_Base):
         return rng.choice(cands)
 
     # ---- 共用逻辑
+    def _time_pressed(self, idx: ScenarioIndex, s: State) -> bool:
+        """due 的条件 (b)：剩余步数只够走最快路线再加一格余量。
+
+        状态不在 ``dist_true`` 中（或没有 Analysis）时回退到 ``completed_ticks ≥ ticks − 1``。
+        """
+        dist = self._analysis.dist_true.get(logical_key(s)) if self._analysis else None
+        if dist is None:
+            return completed_ticks(idx, s) >= idx.ticks - 1
+        return idx.ticks * idx.steps_per_tick - s.step <= dist + idx.steps_per_tick
+
     def due(self, sc: Scenario, idx: ScenarioIndex, s: State, st: SimStatic) -> int | None:
         """声明顺序最前的 due 抉择点下标；没有则 None。"""
         data = sc.structure.archetype_data
         derived = derivable(data, knowledge_set(idx, s))
-        late = completed_ticks(idx, s) >= idx.ticks - 1
+        late = self._time_pressed(idx, s)
         for i, cp in enumerate(st.choice_points):
             if get_flag(idx, s, cp.consume_flag):
                 continue
@@ -211,8 +230,9 @@ class GreedyExplorerPolicy(_Base):
         a_list: list[ActionId],
         rng: Random,
         st: SimStatic,
+        tried: set[ActionId],
     ) -> ActionId | None:
-        """C0 13.5 的 seek：作答 / 导航 / 放弃（返回 None 交给探索）。"""
+        """C0 13.5 的 seek：作答 / 导航 / 就地停留 / 放弃（返回 None 交给探索）。"""
         ti = self.due(sc, idx, s, st)
         if ti is None:
             return None
@@ -220,7 +240,9 @@ class GreedyExplorerPolicy(_Base):
         cands = [a for a in a_list if a in st.cp_cands[ti]]
         if cands:
             return self.pick_candidate(sc, idx, s, cands, rng)
-        if st.scene_kind[s.scene] == SceneKind.interrupt or cp.scene == s.scene:
+        if cp.scene == s.scene:
+            return self._stay(idx, s, a_list, rng, st, tried)
+        if st.scene_kind[s.scene] == SceneKind.interrupt:
             return None
         dist = st.dist_to[cp.scene]
         d = dist.get(s.scene)
@@ -233,6 +255,31 @@ class GreedyExplorerPolicy(_Base):
             if a not in st.cp_actions and hop in st.move_targets[a]:
                 return a
         return None
+
+    def _stay(
+        self,
+        idx: ScenarioIndex,
+        s: State,
+        a_list: list[ActionId],
+        rng: Random,
+        st: SimStatic,
+        tried: set[ActionId],
+    ) -> ActionId | None:
+        """seek 第 3 步：人在抉择点场景但候选不可选时，留在原场景（重试 / 等待）。"""
+        pool = [
+            a
+            for a in a_list
+            if a not in st.cp_actions and not st.move_targets[a] and not st.enters_interrupt[a]
+        ]
+        if not pool:
+            return None
+        fresh = [a for a in pool if a not in tried]
+        new = [a for a in fresh if any(not has_knowledge(idx, s, k) for k in st.grants[a])]
+        if new:
+            return new[0]
+        if fresh:
+            return fresh[0]
+        return rng.choice(pool)
 
     def choose(
         self,
@@ -247,7 +294,7 @@ class GreedyExplorerPolicy(_Base):
         a_list = available_actions(st, menu)
         if not a_list:
             raise _no_options()
-        picked = self.seek(sc, idx, s, a_list, rng, st)
+        picked = self.seek(sc, idx, s, a_list, rng, st, ctx.tried)
         if picked is not None:
             return picked
         rest = [a for a in a_list if a not in st.cp_actions]
@@ -297,20 +344,6 @@ class SpeedrunnerPolicy(_Base):
     """
 
     name = "speedrunner"
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._analysis: Analysis | None = None
-
-    def bind(
-        self,
-        sc: Scenario,
-        idx: ScenarioIndex,
-        analysis: Analysis | None,
-        plugin: ArchetypePlugin | None,
-    ) -> None:
-        super().bind(sc, idx, analysis, plugin)
-        self._analysis = analysis
 
     def choose(
         self,

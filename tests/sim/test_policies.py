@@ -287,3 +287,148 @@ def test_speedrunner_needs_analysis() -> None:
     pol.bind(sc, idx, None, PLUGIN)
     with pytest.raises(RuntimeError):
         pol.choose(sc, idx, s, interp.menu(sc, idx, s), Random(0), RunContext())
+
+
+# ------------------------------------------------------------------ 13.5 修订：时间紧迫与就地停留
+
+
+def _analysis_with_dist(s: State, dist_true: dict[Any, int]) -> Analysis:
+    return _analysis(s, [], dist_true, {})
+
+
+def _due(analysis: Analysis | None, s: State, idx: ScenarioIndex) -> int | None:
+    p = GreedyExplorerPolicy()
+    p.bind(SC, idx, analysis, PLUGIN)
+    return p.due(SC, idx, s, build_static(SC))
+
+
+def test_due_b_uses_dist_true_plus_one_tick() -> None:
+    # F1：ticks=4, steps_per_tick=2 → total_steps=8；dist_true=3 时阈值 8-step <= 3+2
+    idx, s3 = state_at(SC, "SC_platform", step=3)
+    _, s2 = state_at(SC, "SC_platform", step=2)
+    an = _analysis_with_dist(s3, {logical_key(s3): 3, logical_key(s2): 3})
+    assert _due(an, s3, idx) == 0  # 5 <= 5；旧口径 completed_ticks=1 < 3 不会 due
+    assert _due(an, s2, idx) is None  # 6 > 5：早一步不 due
+
+
+def test_due_b_falls_back_when_state_not_in_dist_true_or_no_analysis() -> None:
+    idx, s6 = state_at(SC, "SC_platform", step=6)
+    _, s5 = state_at(SC, "SC_platform", step=5)
+    an = _analysis_with_dist(s6, {})  # 两个状态都不在 dist_true
+    for analysis in (an, None):
+        assert _due(analysis, s6, idx) == 0  # completed_ticks = 3 >= 3
+        assert _due(analysis, s5, idx) is None  # completed_ticks = 2
+
+
+def _boat_scenario() -> Scenario:
+    """档案室候选需 FL_boat；``hire_boat`` 是检定行为（失败不置位）。
+
+    菜单：answer_voice（enter_interrupt）、read_ledger、find_receipt、hire_boat、
+    burn / shrine / keep（灰）、back（move_to）、look_portrait（展示）。
+    """
+    d = build().model_dump(mode="json")
+    d["qualities"]["flags"].append(
+        {"id": "FL_boat", "reversible": True, "initial": False, "note": "已雇到船"}
+    )
+    platform, archive = scene_dict(d, "SC_platform"), scene_dict(d, "SC_archive")
+    by_id = {a["id"]: a for a in archive["actions"]}
+    for cand in LEDGER_CANDS:
+        by_id[cand]["enabled_when"] = {"op": "flag", "var": "FL_boat", "value": True}
+    voice = copy.deepcopy(next(a for a in platform["actions"] if a["id"].endswith("answer_voice")))
+    voice["id"] = "AC_archive__answer_voice"
+    hire = copy.deepcopy(by_id["AC_archive__read_ledger"])
+    hire.update(id="AC_archive__hire_boat", repeat="repeatable")
+    for outcome, block in hire["outcomes"]:
+        block["cost_tags"] = []
+        block["effects"] = (
+            [{"type": "set_flag", "var": "FL_boat", "value": True}] if outcome == "success" else []
+        )
+    acts = archive["actions"]
+    acts.insert(0, voice)
+    acts.insert(4, hire)
+    return Scenario.model_validate(d)
+
+
+BOAT = _boat_scenario()
+STAY_POOL = ["AC_archive__read_ledger", "AC_archive__find_receipt", "AC_archive__hire_boat"]
+
+
+def _stay(seed: int = 0, tried: set[str] | None = None) -> str:
+    idx, s = state_at(BOAT, "SC_archive", ("KN_ledger_names",))
+    return choose(GreedyExplorerPolicy(), BOAT, idx, s, seed, tried)
+
+
+def test_stay_in_place_priority_tiers() -> None:
+    # 档 1：NEW 且未试过（find_receipt 授予未持有的 KN_well_rope；read_ledger 的知识已持有）
+    assert _stay() == "AC_archive__find_receipt"
+    # 档 2：无 NEW 可取 → 按菜单顺序第一个未试过的
+    assert _stay(tried={"AC_archive__find_receipt"}) == "AC_archive__read_ledger"
+    assert (
+        _stay(tried={"AC_archive__find_receipt", "AC_archive__read_ledger"})
+        == "AC_archive__hire_boat"
+    )
+    # 档 3：全试过 → 在 S 中按菜单顺序均匀随机；move_to / enter_interrupt 行为永不入选
+    for seed in range(10):
+        assert _stay(seed, set(STAY_POOL)) == Random(seed).choice(STAY_POOL)
+
+
+def test_stay_excludes_move_and_interrupt_and_returns_none_when_empty() -> None:
+    idx, s = state_at(BOAT, "SC_archive", ("KN_ledger_names",))
+    st = build_static(BOAT)
+    assert st.enters_interrupt["AC_archive__answer_voice"]
+    assert st.move_targets["AC_archive__back"] == {"SC_platform"}
+    p = GreedyExplorerPolicy()
+    only_leaving = ["AC_archive__answer_voice", "AC_archive__back"]
+    assert p.seek(BOAT, idx, s, only_leaving, Random(0), st, set()) is None
+    # 此时 choose 的探索步骤接手（不抛异常，且不会是候选）
+    menu = [m for m in interp.menu(BOAT, idx, s) if m.action in only_leaving]
+    p.bind(BOAT, idx, None, PLUGIN)
+    assert p.choose(BOAT, idx, s, menu, Random(0), RunContext()) in only_leaving
+
+
+def test_informed_shares_stay_in_place_with_greedy() -> None:
+    idx, s = state_at(BOAT, "SC_archive", ("KN_ledger_names",))
+    for tried in (set(), {"AC_archive__find_receipt"}, set(STAY_POOL)):
+        for seed in range(4):
+            assert choose(InformedPolicy(), BOAT, idx, s, seed, tried) == choose(
+                GreedyExplorerPolicy(), BOAT, idx, s, seed, tried
+            )
+
+
+class _ScriptedOracle:
+    """检定按脚本依次给出结果；代价与态度恒为 0。"""
+
+    def __init__(self, outcomes: list[Outcome]) -> None:
+        self._outcomes = list(outcomes)
+
+    def check(self, q: Any) -> Outcome:
+        return self._outcomes.pop(0)
+
+    def cost(self, q: Any) -> int:
+        return 0
+
+    def disposition(self, q: Any) -> int:
+        return 0
+
+
+@pytest.mark.parametrize("cls", [GreedyExplorerPolicy, InformedPolicy])
+def test_retry_failed_check_then_answer(cls: type[GreedyExplorerPolicy]) -> None:
+    sc = BOAT
+    idx, s = state_at(sc, "SC_archive", ("KN_ledger_names",))
+    pol = cls()
+    pol.bind(sc, idx, None, PLUGIN)
+    oracle = _ScriptedOracle([Outcome.failure, Outcome.success])
+    # 先试过 find_receipt / read_ledger；第 1 回合 hire_boat 是 S 中唯一未试者
+    ctx = RunContext(tried={"AC_archive__find_receipt", "AC_archive__read_ledger"})
+    # 第 2 回合是随机档（第 1 回合不耗随机数）：取一个让随机档选中 hire_boat 的种子
+    seed = next(i for i in range(99) if Random(i).choice(STAY_POOL) == "AC_archive__hire_boat")
+    rng = Random(seed)
+    seq: list[str] = []
+    for _ in range(3):
+        a = pol.choose(sc, idx, s, interp.menu(sc, idx, s), rng, ctx)
+        ctx.tried.add(a)
+        seq.append(a)
+        s = interp.step(sc, idx, s, a, oracle).state
+    assert seq[0] == seq[1] == "AC_archive__hire_boat"  # 失败后留在原场景重试，而非 back
+    assert "AC_archive__back" not in seq
+    assert seq[2] in LEDGER_CANDS  # FL_boat 置位后作答

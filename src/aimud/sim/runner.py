@@ -28,7 +28,8 @@ def simulate(
 ) -> list[RunRecord]:
     """跑 n 局。第 i 局的策略流与 oracle 种子见 ``derive_seed``；局与局、策略与策略互不影响。
 
-    每局回合数上限为 ``ticks * steps_per_tick + 1``（非展示行为至少耗时 1 步），
+    每局回合数上限为 ``ticks * steps_per_tick + 1``（C0 13.5 修订：剧本自身总步数；
+    非展示行为至少耗时 1 步），
     超出抛 ``RuntimeError``。
     """
     bind = getattr(policy, "bind", None)
