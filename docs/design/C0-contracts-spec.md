@@ -1046,7 +1046,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
 - **静态场景图**：结点为 normal 场景；若场景 X 中某行为的某个结果含 `move_to(Y)`，则有边 X → Y。由 M3 在模拟开始前一次算好，不随状态变化。
 - `due(cp)` ⇔ cp 的 `consume_flag` 仍为 false，并且满足以下任一条件：
   - (a) cp 的 `infer_from ⊆ derivable(knowledge_set(s))`；
-  - (b) `completed_ticks(s) ≥ ticks − 1`。
+  - (b) **时间紧迫**：`total_steps − s.step ≤ dist_true[logical_key(s)] + steps_per_tick`，即剩余时间只够走最快路线再加一格余量。`s` 不在 `dist_true` 中（已到不了真结局）时，(b) 取 `completed_ticks(s) ≥ ticks − 1`。
 - `target` = 满足 `due` 的抉择点中，声明顺序最前的那个；没有则为 None。
 
 **抉择与导航步骤**（贪心探索型与知情型共用，记为 `seek`）：
@@ -1054,7 +1054,12 @@ RunRecord  { policy: str, run_index: int, seed: int,
 2. 否则，若 `target` 非 None、当前不在打断场景中、`target.scene ≠ s.scene`，并且静态场景图上存在从 `s.scene` 到 `target.scene` 的路径：
    - 取最短路径上的下一个场景 Y（多条最短路径时，取 Y 的 `scenes` 声明顺序最前者）；
    - 若 A \ CP 中存在某个结果含 `move_to(Y)` 的行为，选其中按菜单顺序的第一个。
-3. 否则，`seek` 不作选择，交给探索步骤。
+3. 否则，若 `target` 非 None 且 `target.scene == s.scene`（人已在抉择点所在场景，但候选还不可选，例如缺少前置 flag 或时间未到）：**就地停留**。在 A \ CP 中、所有结果都不含 `move_to` / `enter_interrupt` 的行为里：
+   - 优先取 `NEW` 且不在 `tried` 中的，按菜单顺序取第一个；
+   - 否则取不在 `tried` 中的，按菜单顺序取第一个；
+   - 否则在其中均匀随机（允许重试失败过的检定，或用恒可用行为等待）。
+   - 这类行为不存在时，`seek` 不作选择。
+4. 否则，`seek` 不作选择，交给探索步骤。
 
 **策略定义**：
 - **随机型**：在 A 中均匀随机。
@@ -1068,7 +1073,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
 - 所有"均匀随机"都对按**菜单顺序**排列的列表调用 `rng.choice`。
 - **速通型**：从 `analysis.edges[logical_key(s)]` 读出各行为的分支，选使 `min over 分支 (time_cost(a) + dist_true(s′))` 最小的行为，平局取声明顺序。所有行为都不可达 true_end 时，改用 `dist_safe`；仍然都不可达时，按声明顺序取第一个。
 
-**每局步数上限**：`max_total_steps + 1` 个耗时回合，超出视为实现错误。
+**每局步数上限**：`ticks × steps_per_tick + 1` 个耗时回合（V3 保证不宽于 `max_total_steps + 1`），超出视为实现错误。
 
 ---
 
@@ -1265,5 +1270,10 @@ T-C0 报告第 4 节的 21 项解释性选择全部认可。
 - 结果文本与事件文本的 `min_knowledge` 改为取"效果执行后"知识的交集（第 11.4 节）。原口径在可重复授予知识的行为上会误报剧透。
 - 纯展示行为的结果文本按菜单单独统计适用状态（第 11.4 节）。
 - **未被任何知识引用的事实**：其 `spoiler_terms` 在除结局文本以外的所有文本中都禁止出现（供 M12a 使用）。
+
+**T-M3 反馈**（同属 rc3）：模拟策略原本有两个缺陷，导致《沉钟镇》的知情型把大量时间耗在往返上。第 13.5 节据此修订：
+- `due` 的时间条件改为按 `dist_true` 估计剩余时间，原口径对"两个抉择点串联"的剧本太晚；
+- `seek` 新增"就地停留"一步：人已在抉择点场景、但候选还不可选时，留在原场景重试或等待，不再被探索步骤带走；
+- 每局步数上限改用剧本自身的总步数。
 
 **T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
