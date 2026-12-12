@@ -1,5 +1,7 @@
 # C0 契约规格（contracts/）
 
+> **rc4 修订（2026-12-12，契约 2.0，待最终审查）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)，与本文冲突时以 rc4 为准。被修改的章节已在标题后标注〔rc4〕。
+
 > 状态：**v1.0-rc3**（已整合两轮独立审核（Claude 31 条、Gemini 13 条；审核原文已删除，可从 git 历史查阅）；第 17 节为生产与消费对照表；rc3 为 T-C0 实现反馈的裁定，见第 18 节）
 > 依据：`docs/design/L1-scenario-compiler.md` v0.4。C0 对设计文档的修订汇总在第 16 节。
 > 地位：`contracts/` 包的唯一实现依据。本文与设计文档冲突时以本文为准；本文没写到的，以设计文档为准。**本文只能由 L1 修改。**
@@ -81,7 +83,7 @@ contracts/
 
 ---
 
-## 2. 常量（`constants.py`）
+## 2. 常量（`constants.py`） 〔rc4：见第 2 节〕
 
 | 名称 | 值 | 含义 |
 |---|---|---|
@@ -95,7 +97,7 @@ contracts/
 
 ---
 
-## 3. ID 规范（`ids.py`）
+## 3. ID 规范（`ids.py`） 〔rc4：见第 2.2 节〕
 
 **格式**：`<前缀>_<slug>`，其中 slug 匹配 `[a-z0-9]+(_[a-z0-9]+)*`，总长 ≤ `ID_MAX_LEN`。
 **场景局部 ID**：`<前缀>_<场景slug>__<slug>`，以双下划线分隔，例如 `KN_ward3__bloodstain`。
@@ -131,7 +133,7 @@ contracts/
 
 ---
 
-## 4. 枚举（`enums.py`）
+## 4. 枚举（`enums.py`） 〔rc4：见第 2.3 节〕
 
 | 枚举 | 取值 |
 |---|---|
@@ -198,7 +200,7 @@ contracts/
 
 ---
 
-## 6. 效果原语（`effects.py`）
+## 6. 效果原语（`effects.py`） 〔rc4：见第 3.5 节〕
 
 | `type` | 字段 | 语义 | 运行时故障（`ScenarioFault`） |
 |---|---|---|---|
@@ -229,7 +231,7 @@ contracts/
 
 ---
 
-## 7. 文本模型（`text.py`）
+## 7. 文本模型（`text.py`） 〔rc4：见第 7 节〕
 
 ```
 TextVariant   { when: Condition | None, text: str }     # when 为 None 表示 default
@@ -287,7 +289,7 @@ Truth      { entities, timeline, facts, laws, agenda: str, twists }
 - 同一 `(entity, attr, time)` 只允许一个 `value`（V3，`E_FACT_CONFLICT`）。
 - 所有引用都存在（V3，`E_REF_MISSING`）。
 
-### 8.2 状态变量（`qualities.py`）
+### 8.2 状态变量（`qualities.py`） 〔rc4：见第 3.1–3.2 节〕
 
 ```
 KnowledgeDef  { id, fact_refs: list[FactId] (≥1), note: str }
@@ -314,7 +316,7 @@ Qualities     { knowledge, progress, items, flags, tiered }
 - 被截断的变化量不产生跨档。
 - 一次跨越多个档位时依次触发：升档由低到高，降档由高到低。
 
-### 8.3 时间与时钟（`scenario.py`）
+### 8.3 时间与时钟（`scenario.py`） 〔rc4：见第 3.3 节〕
 
 ```
 TimeModel   { ticks: int ≥ 1, steps_per_tick: int ≥ 1 }      # total_steps = ticks × steps_per_tick
@@ -358,7 +360,7 @@ Action          { id: ActionId, label: VariantList, visible_when: Condition,
 
 （"可重复的非展示行为必须耗时"已由 `E_DISPLAY_DEF` 蕴含，不再单设错误码。）
 
-### 8.5 场景
+### 8.5 场景 〔rc4：见第 3.5–3.6 节〕
 
 ```
 Scene  { id: SceneId, kind: SceneKind, act: ActId, text: SceneText, actions: list[Action] }
@@ -375,7 +377,7 @@ Scene  { id: SceneId, kind: SceneKind, act: ActId, text: SceneText, actions: lis
 
 - 菜单顺序 = `actions` 的声明顺序。
 
-### 8.6 事件
+### 8.6 事件 〔rc4：见第 3.1、4.2 节〕
 
 ```
 Event  { id: EventId, kind: EventKind, when: Condition | None, trigger_mode: TriggerMode | None,
@@ -399,7 +401,7 @@ Event  { id: EventId, kind: EventKind, when: Condition | None, trigger_mode: Tri
 
 开场叙事一律写进起始场景的 `first_visit` 文本，因此有 `E_EVENT_AT_INIT` 这条规则。
 
-### 8.7 幕、结构与结局
+### 8.7 幕、结构与结局 〔rc4：见第 3.4–3.6 节〕
 
 ```
 Act        { id: ActId, order: int, interface_vars: list[str] }
@@ -413,7 +415,7 @@ Ending     { id: EndingId, type: EndingType, text: VariantList }
 - `acts.order` = 0..n-1 连续。
 - 至少一个 `true_end`、至少一个 `fail`、至少一个 `survive` 结局。
 
-### 8.8 剧本顶层与冻结封装
+### 8.8 剧本顶层与冻结封装 〔rc4：见第 3.7、0 节〕
 
 ```
 Meta       { id: str, title: str, schema_version: str, seed: int, archetype: Archetype,
@@ -433,7 +435,7 @@ FrozenScenario { scenario: Scenario, sha256: str, provenance: Provenance }
   - `freeze(sc, provenance) -> FrozenScenario`
   - `load_frozen(json_text: str) -> FrozenScenario`：哈希不符抛 `ScenarioLoadError(code=E_HASH_MISMATCH)`
 
-### 8.9 调查原型数据（`archetypes/investigation.py`）
+### 8.9 调查原型数据（`archetypes/investigation.py`） 〔rc4：见第 1（C1）、3.6 节〕
 
 ```
 Conclusion      { id: ConclusionId, statement: str, fact_refs: list[FactId] (≥1),
@@ -507,7 +509,7 @@ class ArchetypePlugin(Protocol):
 
 ## 9. 状态（`state.py`）
 
-### 9.1 索引与状态结构
+### 9.1 索引与状态结构 〔rc4：见第 4.1 节〕
 
 ```
 ScenarioIndex     # 由 Scenario 构造，C0 实现
@@ -550,7 +552,7 @@ class State:
 - `visited` 不进逻辑状态。
 - M1 在单步内部可以使用可变的工作副本，只在返回时构造冻结的 `State`。
 
-### 9.2 初始状态
+### 9.2 初始状态 〔rc4：见第 4.3 节〕
 
 `initial_state(sc)`：
 - `scene = start_scene`，`return_scene = None`，`step = 0`。
@@ -561,7 +563,7 @@ class State:
 
 **引理**（M1 必须有单元测试覆盖）：在满足 `E_EVENT_AT_INIT` 的剧本中，纯展示行为的后继状态与原状态的 `logical_key` 相同。
 
-### 9.3 派生量
+### 9.3 派生量 〔rc4：见第 4.1 节〕
 
 均定义在 `state.py`，由 C0 实现：
 - `completed_ticks(idx, s) = min(s.step // steps_per_tick, ticks)`（`ScenarioIndex` 保存 `ticks` 与 `steps_per_tick`）
@@ -570,7 +572,7 @@ class State:
 
 ---
 
-## 10. 数值层接口（`oracle.py`）
+## 10. 数值层接口（`oracle.py`） 〔rc4：见第 5 节〕
 
 ```
 ActorState        { tiers: tuple[int, ...] }        # MVP：按 index.tiered_ids 排列的档位
@@ -608,7 +610,7 @@ ChoiceTrace  = tuple[tuple[QueryKey, OracleAnswer], ...]       # 按询问顺序
 
 ---
 
-## 11. 解释器接口（`interpreter_api.py`，M1 实现）
+## 11. 解释器接口（`interpreter_api.py`，M1 实现） 〔rc4：见第 1（C5）、4.2、4.4 节〕
 
 ```
 MenuItem    { action: ActionId, enabled: bool, label: str }
@@ -660,7 +662,7 @@ resolve_text(sc, ref: TextRef) -> str
   - **不合并**后继状态相同的分支；状态去重由调用方按 `logical_key` 完成。
   - 分支顺序：按 trace 的字典序；Outcome 按规范顺序，整数升序。
 
-### 11.1 `step` 执行顺序（写死）
+### 11.1 `step` 执行顺序（写死） 〔rc4：见第 4.2 节〕
 
 1. **可选性**：`s.ended is None`；`action` 属于 `s.scene`；`visible_when` 成立；`enabled_when` 为 None 或成立；若为 once，则不在 `used` 中。任一不满足 → `IllegalAction`。
 2. 若为 once：`used += {action}`。
@@ -711,7 +713,7 @@ resolve_text(sc, ref: TextRef) -> str
 
 菜单由调用方另行调用 `menu` 获取。
 
-### 11.3 模拟与分析的入口签名
+### 11.3 模拟与分析的入口签名 〔rc4：见第 5.1 节〕
 
 ```
 simulate(sc, idx, policy, oracle_factory: Callable[[int], Oracle], n: int, seed: int,
@@ -725,7 +727,7 @@ validate(sc, scale: ScaleConfig, metrics: MetricsConfig,
     # 有 V3 error 时不做搜索；触发 E_STATE_BUDGET 时中止。这两种情况 Analysis 为 None
 ```
 
-### 11.4 分析产物（`analysis.py`，M2 产出，M3 / M12a 使用）
+### 11.4 分析产物（`analysis.py`，M2 产出，M3 / M12a 使用） 〔rc4：见第 6.4 节〕
 
 `Analysis` 是 M2 在内存中交给下游的只读对象，**不序列化**，因此可以用 Mapping 和 State。
 
@@ -791,7 +793,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 
 错误码以常量形式集中定义在 `issues.py`，任何模块不得使用字面字符串。
 
-### 12.1 错误码目录
+### 12.1 错误码目录 〔rc4：见第 6.5 节〕
 
 **V1 字段级**
 
@@ -878,7 +880,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 
 **运行时故障码**（由 `ScenarioFault` 携带）：`F_PROGRESS_RANGE`、`F_ITEM_RANGE`、`F_FLAG_IRREVERSIBLE`、`F_MOVE_TO_INTERRUPT`、`F_ACT_BACKWARD`、`F_NOT_INTERRUPT`、`F_NESTED_INTERRUPT`、`F_NOT_IN_INTERRUPT`、`F_CASCADE_DEPTH`、`F_ORACLE_CONTRACT`。
 
-### 12.2 性质的判定算法（M2，写死）
+### 12.2 性质的判定算法（M2，写死） 〔rc4：见第 6 节〕
 
 **状态图 G**：
 - 结点 = 可达逻辑状态。
@@ -934,7 +936,7 @@ Report    { scenario_id: str, issues: list[Issue], stats: list[tuple[str, float]
 
 ## 13. 配置（`config.py`）
 
-### 13.1 规模档配置
+### 13.1 规模档配置 〔rc4：见第 11 节〕
 
 ```
 ScaleConfig {
@@ -963,7 +965,7 @@ ScaleConfig {
 - **有效果的 once 行为**：`repeat == once`，且至少一个结果的 effects 或 tags 非空。
 - small 的数值在 Phase 0 实测后由 L1 校准；medium、large 在 Phase 3 校准。
 
-### 13.2 指标阈值与口径
+### 13.2 指标阈值与口径 〔rc4：见第 7、12 节〕
 
 ```
 MetricThreshold { name: str, kind: "hard" | "soft", min: float | None, max: float | None }
@@ -1006,7 +1008,7 @@ RequirementTag { id: RequirementTagId, name: str, description: str }
 | `RQ_finesse` | 灵巧 | 手上功夫：开锁、摸取、精细操作 |
 | `RQ_intuition` | 直觉 | 凭直觉判断人与局势 |
 
-### 13.4 参考数值层（M13 实现，概率表属于契约）
+### 13.4 参考数值层（M13 实现，概率表属于契约） 〔rc4：见第 5.3 节〕
 
 **检定**：
 - `|allowed| = 1`：直接返回该结果，**不消耗随机数**。
@@ -1022,7 +1024,7 @@ RequirementTag { id: RequirementTagId, name: str, description: str }
 - 每次询问恰好消耗一次 `rng.random()`：值 < p 时返回 1，否则返回 0。
 - 档位已饱和时同样询问、同样消耗随机数。
 
-### 13.5 模拟策略（`simulation.py`，M3 实现，写死）
+### 13.5 模拟策略（`simulation.py`，M3 实现，写死） 〔rc4：见第 1（C2）、12 节〕
 
 ```
 class Policy(Protocol):
@@ -1079,7 +1081,7 @@ RunRecord  { policy: str, run_index: int, seed: int,
 
 ---
 
-## 14. C0-pipeline（**草案**，Phase 1 开工前复审）
+## 14. C0-pipeline（**草案**，Phase 1 开工前复审） 〔rc4：见第 13 节〕
 
 本节只保留结构草案。L1 在 Phase 1 开工前复审并补全（包括 G2 的跨档事件规划等），之后才冻结。
 
@@ -1131,7 +1133,7 @@ CriticIssue { dimension: str, severity: Severity, refs: list[str] (≥1), messag
 
 ---
 
-## 15. 契约自身的验收（C0 实现子会话的验收标准）
+## 15. 契约自身的验收（C0 实现子会话的验收标准） 〔rc4：见第 15 节〕
 
 1. 第 1–13 节的全部模型、常量、枚举、ID 类型、Protocol 与签名都已实现。I/O 模型为 `frozen=True` 且 `extra="forbid"`；`State` 为冻结的 slots dataclass。
 2. 每条 V1、V2 约束都有正例测试和反例测试，并且**断言错误码**（`PydanticCustomError.type`）。
@@ -1167,7 +1169,7 @@ CriticIssue { dimension: str, severity: Severity, refs: list[str] (≥1), messag
 
 ---
 
-## 17. 生产与消费对照表
+## 17. 生产与消费对照表 〔rc4：见第 14 节〕
 
 每一行是一项"某模块要读取的数据"，并写明由谁、通过哪个字段或函数提供。**新增或修改任何读取需求时，必须先在本表登记并确认有提供方。** 表中出现空的"提供方"即为契约缺口。
 
