@@ -2,7 +2,7 @@
 
 > 用法：两份提示词互相独立，直接复制粘贴即可。提示词里已写明要看哪些文件，不用再单独说明。
 > 仓库：https://github.com/crydeveil-bit/AiMud （私有）
-> 顺序：先给 Gemini；把 Gemini 的回答保存为 `docs/design/gemini-review.md` 并推送到仓库；再给 GPT（它直接拉取仓库，会读到这份报告）。
+> 顺序：先给 Gemini；把 Gemini 的回答保存为 `docs/design/L1-meta-layer-review.md` 并推送到仓库；再给 GPT（它直接拉取仓库，会读到这份报告）。
 
 ---
 
@@ -70,11 +70,11 @@ F. 请逐条回答本文第 18 节的 9 个开放问题，并给出你的推荐�
 6. docs/design/C0-contracts-spec.md（较长，作为参考查阅）
 7. docs/reports/phase0-summary.md
 8. fixtures/handwritten/design.md
-9. docs/design/gemini-review.md（Gemini 的审查报告，第 1 节要逐条复核它）
+9. docs/design/L1-meta-layer-review.md（Gemini 的审查报告，第 1 节要逐条复核它）
 需要核对实现细节时，可以查阅 src/aimud/ 下的代码。
 
 【项目背景】
-AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡秘画风"菜单式文字 MUD。编译期用 LLM 生成副本剧本，由代码校验（含全状态穷举的博弈性质证明）后冻结；运行时零 LLM，玩家只从编号菜单中选择。单副本编译器与 Phase 0 已完成；《L1-meta-layer-and-product.md》补全了跨副本元层与产品化设计，并已由 Gemini 审查（见 docs/design/gemini-review.md）。
+AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡秘画风"菜单式文字 MUD。编译期用 LLM 生成副本剧本，由代码校验（含全状态穷举的博弈性质证明）后冻结；运行时零 LLM，玩家只从编号菜单中选择。单副本编译器与 Phase 0 已完成；《L1-meta-layer-and-product.md》补全了跨副本元层与产品化设计，并已由 Gemini 审查（见 docs/design/L1-meta-layer-review.md）。
 
 【方向红线：不可质疑，你的建议也不得违反】
 菜单式而非自由跑团；运行时零 LLM；剧本层与数值层解耦且数值层必须严格实现剧本声明的状态；不依赖 SillyTavern；只做单人游戏；目标规模至少中档。
