@@ -15,6 +15,7 @@
  "max_total_steps": 8,
  "max_tiered_vars": 2,
  "max_irreversible_flags": 200,
+ "max_reversible_flags": 200,
  "max_effectful_once": 500,
  "max_knowledge": 500,
  "state_budget": 1000000,

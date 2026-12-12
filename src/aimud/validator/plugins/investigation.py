@@ -243,6 +243,11 @@ class InvestigationPlugin:
     def __init__(self, scale: ScaleConfig) -> None:
         self._scale = scale
 
+    @property
+    def scale(self) -> ScaleConfig:
+        """构造时传入的规模档（只读）；``validate`` 用它核对与校验所用 scale 一致。"""
+        return self._scale
+
     # ------------------------------------------------------------------ V3
 
     def static_checks(self, sc: Scenario) -> list[Issue]:
@@ -500,8 +505,11 @@ class InvestigationPlugin:
                                 )
                         elif id_prefix(rid) in ("FL", "PG", "IT"):
                             cond_vars.setdefault(rid, None)
+            own = {c.action for c in cp.candidates}  # 本抉择点候选自身不算变相门控
             for var in cond_vars:
                 for w in writers:
+                    if w.src in own:
+                        continue
                     hit = [k for k in kcp_list if k in w.grants]
                     if var in w.writes and hit:
                         out.append(

@@ -379,6 +379,11 @@ def dim_irreversible_flags(d: D) -> tuple[D, str]:
     return _identity(d), I.E_DIM_LIMIT
 
 
+@operator(scale=lambda s: s.model_copy(update={"max_reversible_flags": 1}))
+def dim_reversible_flags(d: D) -> tuple[D, str]:
+    return _identity(d), I.E_DIM_LIMIT
+
+
 @operator(scale=lambda s: s.model_copy(update={"max_effectful_once": 3}))
 def dim_effectful_once(d: D) -> tuple[D, str]:
     return _identity(d), I.E_DIM_LIMIT

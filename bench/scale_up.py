@@ -280,6 +280,7 @@ def build(name: str, k: int = 1, ticks_mult: int = 1, extra_flags: int = 0) -> t
         ticks=[1, max(4, ticks)],
         max_total_steps=ticks * d["time"]["steps_per_tick"],
         max_irreversible_flags=200,
+        max_reversible_flags=200,
         max_effectful_once=500,
         max_knowledge=500,
     )

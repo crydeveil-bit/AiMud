@@ -1066,6 +1066,18 @@ def test_dim_limit_irreversible_flags_only_counts_irreversible() -> None:
     assert "E_DIM_LIMIT" in codes_of(d, _scale(max_irreversible_flags=0))
 
 
+def test_dim_limit_reversible_flags_only_counts_reversible() -> None:
+    d = base()  # 3 个 flag，其中 2 个可逆
+    assert "E_DIM_LIMIT" not in codes_of(d, _scale(max_reversible_flags=2))
+    assert "E_DIM_LIMIT" in codes_of(d, _scale(max_reversible_flags=1))
+
+
+def test_dim_limit_reversible_flags_issue_refs() -> None:
+    d = base()
+    issues = [i for i in run(d, _scale(max_reversible_flags=0)) if i.code == "E_DIM_LIMIT"]
+    assert [i.refs for i in issues] == [["reversible_flags"]]
+
+
 def test_dim_limit_effectful_once() -> None:
     d = base()  # AC_a__go 是有效果的 once 行为
     assert "E_DIM_LIMIT" not in codes_of(d, _scale(max_effectful_once=1))

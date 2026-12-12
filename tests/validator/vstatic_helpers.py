@@ -28,6 +28,7 @@ SCALE = ScaleConfig(
     max_total_steps=100,
     max_tiered_vars=5,
     max_irreversible_flags=5,
+    max_reversible_flags=5,
     max_effectful_once=5,
     max_knowledge=30,
     state_budget=1000,

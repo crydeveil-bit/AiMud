@@ -36,6 +36,7 @@ PERMISSIVE_SCALE = ScaleConfig(
     max_total_steps=10_000,
     max_tiered_vars=10,
     max_irreversible_flags=10,
+    max_reversible_flags=10,
     max_effectful_once=100,
     max_knowledge=100,
     state_budget=1_000_000,
@@ -50,6 +51,13 @@ class NullPlugin:
     """满足 ``ArchetypePlugin`` 的空插件。"""
 
     archetype = Archetype.investigation
+
+    def __init__(self, scale: ScaleConfig = PERMISSIVE_SCALE) -> None:
+        self._scale = scale
+
+    @property
+    def scale(self) -> ScaleConfig:
+        return self._scale
 
     def static_checks(self, sc: Scenario) -> list[Issue]:
         return []
@@ -296,4 +304,4 @@ def f1_validated() -> tuple[Report, Analysis | None]:
     from aimud.validator.core import validate
 
     sc, scale, mets = load_f1()
-    return validate(sc, scale, mets, NULL_PLUGIN)
+    return validate(sc, scale, mets, NullPlugin(scale))

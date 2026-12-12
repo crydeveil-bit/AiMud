@@ -2,7 +2,7 @@
 
 由 `test_mutations.py` 自动生成（`UPDATE_COVERAGE=1` 重写），不要手改。
 
-算子 68 个；目标码 47 个（V3 25、V4 15、M2 指标 7）。
+算子 69 个；目标码 47 个（V3 25、V4 15、M2 指标 7）。
 
 | 错误码 | 层 | 杀死它的算子 |
 |---|---|---|
@@ -15,7 +15,7 @@
 | `E_CP_GATED` | V3 | `cp_gated_by_flag_written_with_knowledge`, `cp_gated_by_inferred_knowledge` |
 | `E_CP_SHARED` | V3 | `cp_shared_candidate` |
 | `E_CP_UNIFORM` | V3 | `cp_consume_flag_shared`, `cp_shared_candidate`, `cp_uniform_time_cost`, `cp_uniform_visible_without_flag` |
-| `E_DIM_LIMIT` | V3 | `dim_actions_too_many`, `dim_effectful_once`, `dim_irreversible_flags`, `dim_knowledge`, `dim_scenes_too_few`, `dim_ticks_out_of_range`, `dim_tiered_vars`, `dim_total_steps` |
+| `E_DIM_LIMIT` | V3 | `dim_actions_too_many`, `dim_effectful_once`, `dim_irreversible_flags`, `dim_knowledge`, `dim_reversible_flags`, `dim_scenes_too_few`, `dim_ticks_out_of_range`, `dim_tiered_vars`, `dim_total_steps` |
 | `E_EVENT_AT_INIT` | V3 | `event_at_init` |
 | `E_FACT_CONFLICT` | V3 | `fact_conflict` |
 | `E_ID_DUP` | V3 | `id_dup_action_across_scenes`, `id_dup_flag` |

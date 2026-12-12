@@ -139,6 +139,12 @@ def validate(
 
     ``timings`` 若给出则写入各阶段耗时（秒），仅供基准脚本使用，不进入报告。
     """
+    plugin_scale = getattr(plugin, "scale", None)
+    if plugin_scale != scale:
+        raise ValueError(
+            "插件的 scale 属性与传入 validate 的 scale 不一致"
+            "（插件缺少 scale 属性或阈值来源不同），拒绝校验以免阈值错位"
+        )
     tm = timings if timings is not None else {}
     sid = sc.meta.id
     t0 = time.perf_counter()

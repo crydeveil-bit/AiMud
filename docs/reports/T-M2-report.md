@@ -165,3 +165,26 @@ uv run mypy --strict src/aimud/validator               → Success: no issues fo
   - 若 L1 按第 11.4 节决定精简字段，首选去掉 `states` 中可由 key 还原的部分，或改为按需重放。
 - **`validate` 多了一个关键字参数**：可选的 `timings` 字典，只供基准脚本收集阶段耗时，不进入报告，不影响确定性。
 - **全仓测试**：本报告只复跑了 `tests/validator`。目录中有其他会话进行中的 `src/aimud/sim/`、`tests/sim/`，未纳入。
+
+## 7. 第二轮：落实 C0 5832e4d 的裁定（契约包 fb2d86a）
+
+| # | 裁定 | 落实 |
+|---|---|---|
+| 1 | `ScaleConfig` 新增必填字段 `max_reversible_flags` | 测试辅助 `vstatic_helpers.SCALE`、`vcore_helpers.PERMISSIVE_SCALE` 补上该字段；`bench/scale_up.py` 与 `bench/generated/*.scale.json` 补宽松值，没有重跑基准；`bench/results/_small_scale.json` 用新的 `SMALL_SCALE` 重新生成 |
+| 2 | `E_DIM_LIMIT` 增加可逆 flag 上限 | `static.py` 新增维度 `reversible_flags`：只数 `reversible == True` 的 flag（含局部），只查上限。补正反例；新增变异算子 `dim_reversible_flags`；`coverage.md` 已重新生成 |
+| 3 | 插件以构造参数接收 scale，暴露只读属性 `scale` | `InvestigationPlugin.scale` 为只读 property。`validate` 开头检查 `plugin.scale == scale`，不一致或缺少该属性时抛 `ValueError`。补了一致、不一致、缺属性、只读四个测试 |
+| 4 | `E_CP_GATED` 变相门控排除本抉择点的候选行为 | 只排除本 cp 的候选。补了三个测试：本 cp 候选写变量并授予知识，不报；其他 cp 的候选这样做，仍报；非候选写入者，仍报 |
+| 5 | 其余裁定（缺席即死变体、故障分支口径、`timeout_silent_turns`、两码同报、V3 字面解读） | 维持现有实现，未改动 |
+
+**验收**（L2 复跑）：
+
+```
+uv run pytest -q                                → 1162 passed in 158s（全仓库，含变异测试）
+uv run ruff check src tests bench               → All checks passed!
+uv run ruff format --check src tests bench      → already formatted
+uv run mypy --strict src/aimud/validator        → Success: no issues found in 9 source files
+F1（micro scale / metrics）                      → 0 error，0 warning
+《沉钟镇》（SMALL_SCALE：max_total_steps 24、max_reversible_flags 4） → 0 error，0 warning；728,004 状态，约 109 s
+```
+
+按 L1 安排，性能优化（合成状态后序记忆化等）留到 Phase 1 准备阶段。

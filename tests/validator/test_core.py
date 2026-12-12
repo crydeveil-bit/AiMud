@@ -47,7 +47,7 @@ from aimud.validator.core import issues_from_validation_error, load_and_validate
 @pytest.fixture
 def no_static(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(core, "static_checks", lambda sc, scale: [])
-    monkeypatch.setattr(core, "_make_plugin", lambda sc, scale: h.NULL_PLUGIN)
+    monkeypatch.setattr(core, "_make_plugin", lambda sc, scale: h.NullPlugin(scale))
 
 
 def codes(report: object) -> list[str]:
@@ -64,7 +64,7 @@ def pcodes(report: object) -> list[str]:
 
 def run(d: h.D, metrics: MetricsConfig = h.NO_METRICS, scale: ScaleConfig = h.PERMISSIVE_SCALE):  # type: ignore[no-untyped-def]
     sc, _ = h.build(d)
-    return validate(sc, scale, metrics, h.NULL_PLUGIN)
+    return validate(sc, scale, metrics, h.NullPlugin(scale))
 
 
 # ---------------------------------------------------------------- 小剧本：S4 / S2 / S5 的复刻
@@ -144,7 +144,7 @@ def two_gambles() -> h.D:
 def test_validate_deterministic_on_f1() -> None:
     sc, scale, mets = h.load_f1()
     first, _ = h.f1_validated()
-    second, _ = validate(sc, scale, mets, h.NULL_PLUGIN)
+    second, _ = validate(sc, scale, mets, h.NullPlugin(scale))
     assert first.model_dump_json() == second.model_dump_json()
 
 
@@ -699,3 +699,38 @@ def test_cli_module_entry_subprocess(tmp_path: Path) -> None:
     )
     assert r.returncode == 1
     assert E_SCHEMA in r.stdout
+
+
+# ---------------------------------------------------------------- 插件 scale 一致性
+
+
+def test_validate_plugin_scale_match_ok(no_static: None) -> None:
+    sc, _ = h.build(tight_s4())
+    scale = h.PERMISSIVE_SCALE
+    report, _ = validate(sc, scale, h.NO_METRICS, h.NullPlugin(scale))
+    assert report is not None
+
+
+def test_validate_plugin_scale_mismatch_raises(no_static: None) -> None:
+    sc, _ = h.build(tight_s4())
+    other = h.PERMISSIVE_SCALE.model_copy(update={"redundancy_key": 3})
+    with pytest.raises(ValueError, match="scale"):
+        validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, h.NullPlugin(other))
+
+
+def test_validate_plugin_without_scale_attribute_raises(no_static: None) -> None:
+    class Bare:
+        archetype = h.NullPlugin.archetype
+
+        def static_checks(self, sc: Scenario) -> list[Issue]:
+            return []
+
+        def graph_checks(self, sc, idx, analysis):  # type: ignore[no-untyped-def]
+            return []
+
+        def informed_choice(self, sc, idx, s, candidates):  # type: ignore[no-untyped-def]
+            return None
+
+    sc, _ = h.build(tight_s4())
+    with pytest.raises(ValueError, match="scale"):
+        validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, Bare())  # type: ignore[arg-type]

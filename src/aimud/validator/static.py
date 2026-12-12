@@ -725,6 +725,11 @@ def _check_dim_limit(sc: Scenario, scale: ScaleConfig) -> list[Issue]:
         sum(1 for f in q.flags if not f.reversible),
         scale.max_irreversible_flags,
     )
+    cap(
+        "reversible_flags",
+        sum(1 for f in q.flags if f.reversible),
+        scale.max_reversible_flags,
+    )
     effectful_once = sum(
         1
         for a in actions

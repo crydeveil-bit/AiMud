@@ -399,6 +399,45 @@ def test_cp_gated_indirect_unrelated_writer_ok() -> None:
     assert E_CP_GATED not in run(m)
 
 
+def test_cp_gated_own_candidate_writer_excluded() -> None:
+    # 本抉择点候选 burn_ledger 本就写 FL_ledger_settled（候选条件里用到），再授予 Kcp 知识：不报
+    def m(d: D) -> None:
+        _gate_ledger_candidates(d, has_cond("KN_well_rope"))
+        effects_of(action(d, "AC_archive__burn_ledger")).append(
+            {"type": "grant_knowledge", "k": "KN_ledger_names"}
+        )
+
+    assert E_CP_GATED not in run(m)
+
+
+def test_cp_gated_other_cp_candidate_writer_still_reported() -> None:
+    # 另一抉择点（CP_well）的候选写条件变量并授予 CP_ledger 的 Kcp 知识：仍报
+    def m(d: D) -> None:
+        _gate_ledger_candidates(d, flag_cond("FL_lamp_lit", False))
+        effs = effects_of(action(d, "AC_well__call_child"))
+        effs[:0] = [
+            {"type": "set_flag", "var": "FL_lamp_lit", "value": True},
+            {"type": "grant_knowledge", "k": "KN_ledger_names"},
+        ]
+
+    gated = of(static(m), E_CP_GATED)
+    assert any("AC_well__call_child" in i.refs and "FL_lamp_lit" in i.refs for i in gated)
+
+
+def test_cp_gated_non_candidate_writer_still_reported_with_own_candidate_writer() -> None:
+    def m(d: D) -> None:
+        _gate_ledger_candidates(d, has_cond("KN_well_rope"))
+        effects_of(action(d, "AC_archive__burn_ledger")).append(
+            {"type": "grant_knowledge", "k": "KN_ledger_names"}
+        )
+        effs = effects_of(action(d, "AC_platform__light_lamp"))
+        effs.append({"type": "set_flag", "var": "FL_ledger_settled", "value": True})
+        effs.append({"type": "grant_knowledge", "k": "KN_ledger_names"})
+
+    gated = of(static(m), E_CP_GATED)
+    assert [i.refs[2] for i in gated] == ["AC_platform__light_lamp"]
+
+
 # ---- E_CP_COUNT
 
 
@@ -896,3 +935,13 @@ def test_informed_choice_candidates_spanning_two_cps_returns_none() -> None:
         sc, idx, s, ["AC_well__call_stationmaster", "AC_archive__shrine_ledger"]
     )
     assert got is None
+
+
+# ---- scale 只读属性
+
+
+def test_scale_property_readonly() -> None:
+    plugin = InvestigationPlugin(F1_SCALE)
+    assert plugin.scale == F1_SCALE
+    with pytest.raises(AttributeError):
+        plugin.scale = scale(redundancy_key=0)  # type: ignore[misc]
