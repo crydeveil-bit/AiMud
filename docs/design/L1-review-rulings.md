@@ -2,8 +2,8 @@
 
 > 状态：**L1 裁定 v1（2026-12-12）**。标注「待用户确认」的条目是玩法口味问题，先按默认值推进，用户或接手的 L1 可以改。
 > 输入：
-> - Gemini 审查：[`L1-meta-layer-review.md`](L1-meta-layer-review.md)，编号 G1–G15；
-> - GPT 审阅：[`gpt-review.md`](gpt-review.md)，编号 C1–C6（现有代码缺陷）、D1–D6（设计问题）。GPT 基于 `7a80886`，当时仓库里还没有 Gemini 报告，两份是独立审阅。
+> - Gemini 审查：`L1-meta-layer-review.md`，编号 G1–G15；
+> - GPT 审阅：`gpt-review.md`，编号 C1–C6（现有代码缺陷）、D1–D6（设计问题）。GPT 基于 `7a80886`，当时仓库里还没有 Gemini 报告，两份是独立审阅。
 >
 > 被审对象：[`L1-meta-layer-and-product.md`](L1-meta-layer-and-product.md) v0.1。本文的裁定要回写到该文（升为 v0.2）、`L1-scenario-compiler.md` 和 `C0-contracts-spec.md`，见第 6 节。
 
@@ -150,7 +150,7 @@
 | `L1-scenario-compiler.md` | 第 5.3 节按幕分解改为引用 C0 的正式定义；性能路线；Phase 划分与本文第 4 节一致 |
 | `HANDOVER.md` | 第 8 节下一步改为指向本文 |
 
-> **回写状态（2026-12-12）**：上表已全部回写，产物为 `L1-meta-layer-and-product.md` v0.2、`C0-rc4-meta-and-acts.md`（契约 2.0）、`L1-scenario-compiler.md` v0.4.1，`C0-contracts-spec.md` 被修改的章节已加注〔rc4〕。
+> **回写状态（2026-12-12）**：上表已全部回写，产物为 `L1-meta-layer-and-product.md` v0.2、`C0-v2-meta-and-acts.md`（契约 2.0）、`L1-scenario-compiler.md` v0.4.1，`C0-contracts-spec.md` 被修改的章节已加注〔rc4〕。
 
 ## 7. 回写时对本裁定的细化与改动
 
@@ -174,7 +174,7 @@
 
 ## 8. GPT 最终审查（F1–F30）的处理（2026-12-12）
 
-GPT 最终审查（[`gpt-final-review.md`](gpt-final-review.md)，基于 `bb1ac9b`）结论为"不能定稿"：11 项阻塞、18 项重要、1 项建议。L1 核对后**全部采纳**，其中 F13（距离用有限哨兵导致误报真结局不可达）与 F12（概率浮点直译低于下限）已在本机复现。逐项处理见 rc5（`C0-rc4-meta-and-acts.md`）第 16 节。
+GPT 最终审查（`gpt-final-review.md`，基于 `bb1ac9b`）结论为"不能定稿"：11 项阻塞、18 项重要、1 项建议。L1 核对后**全部采纳**，其中 F13（距离用有限哨兵导致误报真结局不可达）与 F12（概率浮点直译低于下限）已在本机复现。逐项处理见 rc5（`C0-v2-meta-and-acts.md`）第 16 节。
 
 ### 8.1 对第 2.8 节四条玩法的修订（用户 2026-12-13 确认：按建议值冻结，试玩后可调）
 
@@ -194,7 +194,7 @@ GPT 最终审查（[`gpt-final-review.md`](gpt-final-review.md)，基于 `bb1ac9
 ### 8.3 路线图的调整（取代第 4 节的对应行）
 
 - **Phase 0 收尾**：C1–C4 与 F13 各有"修复前失败、修复后通过"的证据；C5、C6 可并行，但须先于生成批次。用户试玩两遍，记录菜单、线索推断、节奏与中断点。
-- **P1-pre 契约**：分为"规则审签"（rc5 经 GPT 复核后冻结）、"接口与 Schema 验收"（生成模型、错误码正反例、两份迁移、Protocol 类型检查、数值契约测试）两步；流水线（rc6 第 13 节）在 Phase 1A 前单独冻结。rc6 起，契约只写改变判决的规则，实现细节进 `rc6-acceptance-backlog.md` 并编入任务书。
+- **P1-pre 契约**：分为"规则审签"（rc5 经 GPT 复核后冻结）、"接口与 Schema 验收"（生成模型、错误码正反例、两份迁移、Protocol 类型检查、数值契约测试）两步；流水线（rc6 第 13 节）在 Phase 1A 前单独冻结。rc6 起，契约只写改变判决的规则，实现细节进 `C0-v2-acceptance-backlog.md` 并编入任务书。
 - **P1-pre 分幕原型**：先锁参照结果再换压缩布局；提前做三幕压力样本骨架、双开局、分支极值，以及结算与重放原型。
 - **Phase 1A**：G0–G7 模型先冻结；M4 先于 M12a 与 M9；M9（Critic）与 M12a 在 G7 前就绪；测试目录、入口见证、发行投影与评分在 1A 提供。小档端到端 ≥ 90%（按 8.2 口径）与手写中档过分幕门分别出报告。
 - **Phase 1B**：固定独立中档批次，覆盖 3 幕、4 幕、有无钩子；逐幕报资源，硬上限与每幕 15 万软目标分列。

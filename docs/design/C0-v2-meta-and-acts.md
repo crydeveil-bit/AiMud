@@ -1,8 +1,8 @@
-# C0 修订 rc7：元层、分幕与 Phase 0 缺陷修复
+# C0 契约 2.0 修订：元层、分幕与 Phase 0 缺陷修复
 
-> 状态：**契约 2.0 已冻结（2026-12-13，git 标签 `contracts-2.0`）**。正文即 rc7（L1 审签版）。文件名沿用 rc4。GPT 的修订见第 18 节与 [rc7 复审报告](gpt-rc7-design-review.md)，L1 审签时的两处补充见第 18 节末；以本版正文为准。
-> 依据：[`L1-review-rulings.md`](L1-review-rulings.md)（裁定稿）；[`gpt-final-review.md`](gpt-final-review.md)（对 rc4 的审查，F1–F30）；[`gpt-full-recheck.md`](gpt-full-recheck.md)（对 rc5 的全面复审，N01–N30）。F 编号的去向见第 16 节，N 编号的去向见第 17 节。设计说明见 [`L1-meta-layer-and-product.md`](L1-meta-layer-and-product.md) v0.3（下称"元层"）。
-> **契约与验收的分工（rc6 起）**：本文只写会改变判决、状态或结算结果的规则。纯实现细节（数据结构、日志字段、错误排序、类型白名单、恢复流程的具体步骤等）写进 [`rc6-acceptance-backlog.md`](rc6-acceptance-backlog.md)，由 L1 编入对应模块任务书作为验收测试；本文只保留一句原则并引用该清单的条目号（形如 〔验收 A3〕）。
+> 状态：**契约 2.0 已冻结（2026-12-13，git 标签 `contracts-2.0`）**，正文为第 7 版草案（rc7）经 L1 审签后的定稿。原文件名为 `C0-v2-meta-and-acts.md`，冻结后改为现名。
+> 依据：[`L1-review-rulings.md`](L1-review-rulings.md)（裁定稿）。本文历经 Gemini 一轮、GPT 四轮外部审查（问题编号 F1–F30、N01–N30、D01–D11），审查报告已在冻结后从仓库删除，可在标签 `contracts-2.0` 中查阅（`git show contracts-2.0:docs/design/<文件名>`）。各轮问题的去向见第 16–18 节。设计说明见 [`L1-meta-layer-and-product.md`](L1-meta-layer-and-product.md) v0.3（下称"元层"）。
+> **契约与验收的分工（rc6 起）**：本文只写会改变判决、状态或结算结果的规则。纯实现细节（数据结构、日志字段、错误排序、类型白名单、恢复流程的具体步骤等）写进 [`C0-v2-acceptance-backlog.md`](C0-v2-acceptance-backlog.md)，由 L1 编入对应模块任务书作为验收测试；本文只保留一句原则并引用该清单的条目号（形如 〔验收 A3〕）。
 > **效力**：本文是 [`C0-contracts-spec.md`](C0-contracts-spec.md)（下称"C0"）的规范性修订。与 C0 冲突时以本文为准；本文未提到的 C0 条款继续有效。C0 中被本文修改的章节已在标题处加注。
 > **冻结范围**为第 0–12、14–18 节；元层数值（MetaConfig 默认值）按裁定稿第 8.1 节建议值冻结，试玩后按规则版本号升级调整。第 13 节（流水线）仍是草案，Phase 1A 开工前单独冻结。
 > 写法：凡是"写死"的规则，两个实现者照着写必须得到同样的结果；有意留给实现的部分会明确写"实现自定"。
@@ -905,9 +905,9 @@ ScaleConfig {
 
 ---
 
-## 15. rc7 实现验收（增补 C0 第 15 节；细项见 rc6-acceptance-backlog.md）
+## 15. rc7 实现验收（增补 C0 第 15 节；细项见 C0-v2-acceptance-backlog.md）
 
-1. 第 1 节 C1–C6 与 F13 各有"修复前失败、修复后通过"的回归测试（复现脚本见 `gpt-review.md`、`gpt-final-review.md` 附录）。C6 另测"只保留索引时剧本存活、释放索引并回收后为 0"。
+1. 第 1 节 C1–C6 与 F13 各有"修复前失败、修复后通过"的回归测试（复现脚本见标签 `contracts-2.0` 中 `docs/design/gpt-review.md` 第 188–386 行与 `docs/design/gpt-final-review.md` 附录）。C6 另测"只保留索引时剧本存活、释放索引并回收后为 0"。
 2. 第 0.1 节迁移：两份补录可完成迁移；回归按五层执行。
 3. 第 5.6 节数值层契约测试（整数断言）。
 4. 第 4.2 节纯展示引理测试覆盖多开局与换幕入口。
@@ -918,7 +918,7 @@ ScaleConfig {
 9. 字节金样：剧本、发行包、世界存档、局存档的跨进程序列化一致（第 1.1 节），含 U+E000 与 U+10000 混排的排序金样。
 10. 精确比较：每个 hard 比例指标测试"恰等阈值、上下各差 1 胜"三种输入（第 12.1 节）。
 11. 修正逐步金样：压线换幕、同一步集齐摘要、被动钩子、部分生效、耗尽与饱和（第 3.7、5.4 节）。
-12. [`rc6-acceptance-backlog.md`](rc6-acceptance-backlog.md) 中分配给各模块的条目。
+12. [`C0-v2-acceptance-backlog.md`](C0-v2-acceptance-backlog.md) 中分配给各模块的条目。
 
 ---
 
@@ -961,7 +961,7 @@ ScaleConfig {
 
 ## 17. 对 GPT 全面复审（N01–N30）的处理
 
-分类：**契约** = 本文写入会改变判决的规则；**简化** = 用一条更强的产品规则让问题不再出现；**验收** = 契约只留原则，细节进 [`rc6-acceptance-backlog.md`](rc6-acceptance-backlog.md)；**延后** = 随第 13 节单独冻结。
+分类：**契约** = 本文写入会改变判决的规则；**简化** = 用一条更强的产品规则让问题不再出现；**验收** = 契约只留原则，细节进 [`C0-v2-acceptance-backlog.md`](C0-v2-acceptance-backlog.md)；**延后** = 随第 13 节单独冻结。
 
 | N | 分类 | 处理 | 位置 |
 |---|---|---|---|
@@ -1000,7 +1000,7 @@ ScaleConfig {
 
 ## 18. rc7 修订
 
-本节按 [rc7 复审报告](gpt-rc7-design-review.md) 的编号列出改动。页首与第 15 节的版本从 rc6 改为 rc7 待审，拟冻结范围补齐第 17、18 节。第 13 节仍单独审签。第 16、17 节只记录当时的处理。
+本节按 rc7 设计复审报告（标签 `contracts-2.0` 中的 `docs/design/gpt-rc7-design-review.md`）的编号列出改动。页首与第 15 节的版本从 rc6 改为 rc7 待审，拟冻结范围补齐第 17、18 节。第 13 节仍单独审签。第 16、17 节只记录当时的处理。
 
 | 编号 | 本文位置 | rc6 | rc7 |
 |---|---|---|---|

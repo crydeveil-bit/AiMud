@@ -53,7 +53,7 @@ AI 无限流文字冒险（MUD）。当前阶段：核心子系统「副本剧�
 | 冻结归档 | RFC 8785 规范化 JSON + SHA-256 |
 | 观测 / 评测 | MVP 用本地 JSONL 调用日志 + pytest 黄金集；以后再接 Langfuse |
 
-设计权威文档：`docs/design/L1-scenario-compiler.md`。与本文件冲突时以本文件的红线为准，其余以设计文档为准。
+设计权威文档：`docs/design/L1-scenario-compiler.md`（总体设计）、`docs/design/L1-meta-layer-and-product.md`（元层）；接口契约为 `docs/design/C0-contracts-spec.md` 加已冻结的 `docs/design/C0-v2-meta-and-acts.md`（契约 2.0，冲突时以后者为准）。与本文件冲突时以本文件的红线为准，其余以设计文档为准。现状与交接见 `HANDOVER.md`。
 
 模型分层：真相圣经生成、Critic 审校用最强档；线索合成、内容绑定、补丁修复用中档；lint、小型一致性判断用轻量档。
 
