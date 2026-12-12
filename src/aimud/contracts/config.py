@@ -16,6 +16,7 @@ class ScaleConfig(ContractModel):
     max_total_steps: NonNegInt
     max_tiered_vars: NonNegInt
     max_irreversible_flags: NonNegInt
+    max_reversible_flags: NonNegInt
     max_effectful_once: NonNegInt
     max_knowledge: NonNegInt
     state_budget: NonNegInt
@@ -49,9 +50,10 @@ SMALL_SCALE = ScaleConfig(
     scenes=(8, 12),
     actions=(60, 100),
     ticks=(4, 6),
-    max_total_steps=30,
+    max_total_steps=24,
     max_tiered_vars=2,
     max_irreversible_flags=8,
+    max_reversible_flags=4,
     max_effectful_once=12,
     max_knowledge=25,
     state_budget=1_000_000,
@@ -68,6 +70,7 @@ MEDIUM_SCALE = ScaleConfig(
     max_total_steps=60,
     max_tiered_vars=3,
     max_irreversible_flags=8,  # 每幕
+    max_reversible_flags=4,  # 每幕（占位）
     max_effectful_once=12,  # 每幕
     max_knowledge=60,
     state_budget=1_000_000,  # 每幕
@@ -84,6 +87,7 @@ LARGE_SCALE = ScaleConfig(
     max_total_steps=120,
     max_tiered_vars=4,
     max_irreversible_flags=8,  # 每幕
+    max_reversible_flags=4,  # 每幕（占位）
     max_effectful_once=12,  # 每幕
     max_knowledge=120,
     state_budget=1_000_000,  # 每幕

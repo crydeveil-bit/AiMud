@@ -140,3 +140,31 @@ uv run ruff check src tests              → All checks passed!
 uv run ruff format --check src tests     → 42 files already formatted
 uv run mypy --strict src/aimud/contracts → Success: no issues found in 24 source files
 ```
+
+## 6. Phase 0 校准更新（C0 提交 5832e4d，第 13.1、19 节）
+
+| 项 | 实现 |
+|---|---|
+| `ScaleConfig.max_reversible_flags: NonNegInt` | 紧跟 `max_irreversible_flags` 声明，无默认值（与同类字段一致） |
+| `SMALL_SCALE` | `max_reversible_flags = 4`；`max_total_steps` 30 → 24 |
+| `MEDIUM_SCALE` / `LARGE_SCALE` | `max_reversible_flags = 4`（占位，"每幕"口径仍待 Phase 3 前补充） |
+| `fixtures/micro/scale.json` | 加 `"max_reversible_flags": 4`（F1 有 3 个可逆 flag：`FL_lamp_lit`、`FL_burned`、`FL_bell_rung`） |
+| 测试 | `test_config.py`：第 13.1 表逐项比对含新字段与 24；缺字段报 `missing`、负数报内建错误、字段位置紧跟 `max_irreversible_flags`。`test_fixture_micro.py`：F1 可逆 flag 数 ≤ scale.json 上限。`ScaleConfig` 快照重写（只新增该属性及 required 中一项） |
+
+**复跑结果**（L2）：
+
+```
+uv run pytest tests/contracts            → 494 passed
+uv run ruff check src tests              → All checks passed!
+uv run ruff format --check src tests     → 101 files already formatted
+uv run mypy --strict src/aimud/contracts → Success: no issues found in 24 source files
+```
+
+**全仓库 `uv run pytest -m "not slow"`：未通过，原因在其他模块的测试辅助代码，按指示未改动**：
+
+- **5 个收集错误**，都是 pydantic `missing`，缺的是 `max_reversible_flags`：
+  - `tests/validator/test_static.py` 经 `tests/validator/vstatic_helpers.py:30` 附近的 `SCALE`；
+  - `tests/validator/test_core.py`、`test_analysis.py`、`test_properties.py`、`test_text_usage.py` 经 `tests/validator/vcore_helpers.py:38` 附近的 `PERMISSIVE_SCALE`。
+  - 两处都是手写 `ScaleConfig(...)`，需由 T-M2 的维护者补上 `max_reversible_flags=...`。
+- **其余测试**：带 `--continue-on-collection-errors` 时 924 passed、0 failed（子代理运行结果）。读取 `fixtures/micro/scale.json` 的测试（sim、validator 的 mutations 与 plugin 辅助、`test_check_cli.py`）不受影响。
+- **bench 产物**：`bench/generated/*.scale.json`、`bench/results/_small_scale.json` 是改动前生成的，缺新字段，再次加载会校验失败；后者的 `max_total_steps` 仍是 30。`bench/scale_up.py` 从 F1 的 scale.json 派生，会自动带上新字段。

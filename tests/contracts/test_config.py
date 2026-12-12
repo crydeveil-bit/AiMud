@@ -24,9 +24,10 @@ from aimud.contracts.enums import ScaleTier
                 scenes=(8, 12),
                 actions=(60, 100),
                 ticks=(4, 6),
-                max_total_steps=30,
+                max_total_steps=24,
                 max_tiered_vars=2,
                 max_irreversible_flags=8,
+                max_reversible_flags=4,
                 max_effectful_once=12,
                 max_knowledge=25,
                 state_budget=1_000_000,
@@ -45,6 +46,7 @@ from aimud.contracts.enums import ScaleTier
                 max_total_steps=60,
                 max_tiered_vars=3,
                 max_irreversible_flags=8,
+                max_reversible_flags=4,
                 max_effectful_once=12,
                 max_knowledge=60,
                 state_budget=1_000_000,
@@ -63,6 +65,7 @@ from aimud.contracts.enums import ScaleTier
                 max_total_steps=120,
                 max_tiered_vars=4,
                 max_irreversible_flags=8,
+                max_reversible_flags=4,
                 max_effectful_once=12,
                 max_knowledge=120,
                 state_budget=1_000_000,
@@ -138,6 +141,23 @@ def test_scale_negative_rejected(update: dict[str, object]) -> None:
         ScaleConfig.model_validate({**SMALL_SCALE.model_dump(), **update})
     assert ei.value.errors()[0]["type"] == "greater_than_equal"
     assert all(e["type"] not in ALL_CODES for e in ei.value.errors())
+
+
+def test_scale_reversible_flags_required_and_nonneg() -> None:
+    from pydantic import ValidationError
+
+    d = SMALL_SCALE.model_dump()
+    del d["max_reversible_flags"]
+    with pytest.raises(ValidationError) as ei:
+        ScaleConfig.model_validate(d)
+    assert [e["type"] for e in ei.value.errors()] == ["missing"]
+    assert (
+        list(ScaleConfig.model_fields).index("max_reversible_flags")
+        == list(ScaleConfig.model_fields).index("max_irreversible_flags") + 1
+    )
+    with pytest.raises(ValidationError) as ei2:
+        ScaleConfig.model_validate({**SMALL_SCALE.model_dump(), "max_reversible_flags": -1})
+    assert ei2.value.errors()[0]["type"] == "greater_than_equal"
 
 
 def test_metrics_negative_rejected() -> None:

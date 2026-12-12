@@ -43,6 +43,11 @@
       "title": "Max Knowledge",
       "type": "integer"
     },
+    "max_reversible_flags": {
+      "minimum": 0,
+      "title": "Max Reversible Flags",
+      "type": "integer"
+    },
     "max_tiered_vars": {
       "minimum": 0,
       "title": "Max Tiered Vars",
@@ -117,6 +122,7 @@
     "max_total_steps",
     "max_tiered_vars",
     "max_irreversible_flags",
+    "max_reversible_flags",
     "max_effectful_once",
     "max_knowledge",
     "state_budget",

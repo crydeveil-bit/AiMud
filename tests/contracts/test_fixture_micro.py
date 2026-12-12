@@ -43,6 +43,11 @@ def test_loads_config() -> None:
     assert metrics.thresholds == []
 
 
+def test_reversible_flags_within_scale(sc: Scenario) -> None:
+    scale = ScaleConfig.model_validate_json((FIX / "scale.json").read_text(encoding="utf-8"))
+    assert sum(1 for f in sc.qualities.flags if f.reversible) <= scale.max_reversible_flags
+
+
 def test_scale_and_time(sc: Scenario) -> None:
     normal = [s for s in sc.scenes if s.kind == "normal"]
     interrupt = [s for s in sc.scenes if s.kind == "interrupt"]
