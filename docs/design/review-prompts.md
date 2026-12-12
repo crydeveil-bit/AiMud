@@ -1,28 +1,29 @@
 # 外部审查提示词（Gemini 审查 → GPT 终审）
 
-> 用法：把下面"需要附上的文件"一并上传给对应的模型，再粘贴提示词全文。两份提示词互相独立，可以直接复制。
-> 仓库：https://github.com/crydeveil-bit/AiMud （私有；如果模型无法访问，就上传文件）
+> 用法：两份提示词互相独立，直接复制粘贴即可。提示词里已写明要看哪些文件，不用再单独说明。
+> 仓库：https://github.com/crydeveil-bit/AiMud （私有）
+> 顺序：先给 Gemini；把 Gemini 的回答保存为 `docs/design/gemini-review.md` 并推送到仓库；再给 GPT（它直接拉取仓库，会读到这份报告）。
 
 ---
 
 ## 一、给 Gemini 的审查提示词
-
-**需要附上的文件**（按重要性排序）：
-1. `docs/design/L1-meta-layer-and-product.md`（**本次审查的主对象**）
-2. `HANDOVER.md`
-3. `CLAUDE.md`
-4. `docs/design/gap-review.md`
-5. `docs/design/L1-scenario-compiler.md`
-6. `docs/design/C0-contracts-spec.md`（较长，作为参考查阅）
-7. `docs/reports/phase0-summary.md`
-8. `fixtures/handwritten/design.md`
 
 **提示词**：
 
 ```
 你是一位资深的游戏系统设计师兼软件架构师，熟悉 roguelite / 无限流类游戏的长期循环设计、互动小说与文字冒险、程序化内容生成，以及形式化验证（状态空间搜索、博弈求解）。
 
-请审查附件中的 AiMud 项目方案，重点是《L1-meta-layer-and-product.md》（跨副本元层与产品化设计 v0.1）。
+请审查 AiMud 项目方案，重点是《L1-meta-layer-and-product.md》（跨副本元层与产品化设计 v0.1）。
+
+需要阅读的文件（仓库 https://github.com/crydeveil-bit/AiMud 的 main 分支，按重要性排序）：
+1. docs/design/L1-meta-layer-and-product.md（本次审查的主对象）
+2. HANDOVER.md
+3. CLAUDE.md
+4. docs/design/gap-review.md
+5. docs/design/L1-scenario-compiler.md
+6. docs/design/C0-contracts-spec.md（较长，作为参考查阅）
+7. docs/reports/phase0-summary.md
+8. fixtures/handwritten/design.md
 
 【项目背景】
 AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡秘画风"菜单式文字 MUD。核心架构：编译期用 LLM 生成副本剧本，由代码校验（含全状态穷举的博弈性质证明）后冻结为只读 JSON；运行时零 LLM，玩家每回合只能从编号菜单中选择。单副本的编译器设计和 Phase 0（解释器、校验器、模拟玩家、命令行运行时、一部手写样板剧本）已经完成。本次补全的是"无限流"所需的跨副本元层，以及让它成为一款可玩游戏的其余部分。
@@ -55,17 +56,25 @@ F. 请逐条回答本文第 18 节的 9 个开放问题，并给出你的推荐�
 
 ## 二、给 GPT 的终审提示词
 
-**需要附上的文件**：
-- 第一部分列出的全部文件；
-- **Gemini 的审查报告**（把它的回答保存为一个文件，例如 `gemini-review.md`，一并上传）。
-
 **提示词**：
 
 ```
-你是这个项目的最终技术评审。请在 Gemini 审查报告的基础上，对 AiMud 的整体方案做最后分析，帮助项目的决策层（接手者）决定下一步。
+你是这个项目的最终技术评审。请拉取仓库 https://github.com/crydeveil-bit/AiMud （main 分支），在 Gemini 审查报告的基础上，对 AiMud 的整体方案做最后分析，帮助项目的决策层（接手者）决定下一步。
+
+需要阅读的文件（按重要性排序）：
+1. docs/design/L1-meta-layer-and-product.md（本次审查的主对象）
+2. HANDOVER.md
+3. CLAUDE.md
+4. docs/design/gap-review.md
+5. docs/design/L1-scenario-compiler.md
+6. docs/design/C0-contracts-spec.md（较长，作为参考查阅）
+7. docs/reports/phase0-summary.md
+8. fixtures/handwritten/design.md
+9. docs/design/gemini-review.md（Gemini 的审查报告，第 1 节要逐条复核它）
+需要核对实现细节时，可以查阅 src/aimud/ 下的代码。
 
 【项目背景】
-AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡秘画风"菜单式文字 MUD。编译期用 LLM 生成副本剧本，由代码校验（含全状态穷举的博弈性质证明）后冻结；运行时零 LLM，玩家只从编号菜单中选择。单副本编译器与 Phase 0 已完成；《L1-meta-layer-and-product.md》补全了跨副本元层与产品化设计，并已由 Gemini 审查（见附件 gemini-review.md）。
+AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡秘画风"菜单式文字 MUD。编译期用 LLM 生成副本剧本，由代码校验（含全状态穷举的博弈性质证明）后冻结；运行时零 LLM，玩家只从编号菜单中选择。单副本编译器与 Phase 0 已完成；《L1-meta-layer-and-product.md》补全了跨副本元层与产品化设计，并已由 Gemini 审查（见 docs/design/gemini-review.md）。
 
 【方向红线：不可质疑，你的建议也不得违反】
 菜单式而非自由跑团；运行时零 LLM；剧本层与数值层解耦且数值层必须严格实现剧本声明的状态；不依赖 SillyTavern；只做单人游戏；目标规模至少中档。
