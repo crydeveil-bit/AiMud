@@ -1,0 +1,8 @@
+{
+  "scenario": "bench\\generated\\f1_flags8.json",
+  "rss_before_mb": 34.33984375,
+  "rss_after_mb": 2417.85546875,
+  "rss_peak_mb": 2605.32421875,
+  "rss_analysis_mb": 2383.515625,
+  "rss_run_total_s": 446.75871929999994
+}

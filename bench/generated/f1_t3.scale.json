@@ -1,0 +1,24 @@
+{
+ "tier": "small",
+ "scenes": [
+  1,
+  6
+ ],
+ "actions": [
+  1,
+  25
+ ],
+ "ticks": [
+  1,
+  12
+ ],
+ "max_total_steps": 24,
+ "max_tiered_vars": 2,
+ "max_irreversible_flags": 200,
+ "max_effectful_once": 500,
+ "max_knowledge": 500,
+ "state_budget": 1000000,
+ "redundancy_key": 2,
+ "redundancy_final": 2,
+ "min_choice_points": 2
+}

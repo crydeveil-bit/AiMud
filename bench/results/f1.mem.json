@@ -1,0 +1,6 @@
+{
+  "scenario": "fixtures\\micro\\scenario.json",
+  "peak_mb": 83.5308485031128,
+  "retained_mb": 65.58652400970459,
+  "analysis_mb": 65.48056983947754
+}

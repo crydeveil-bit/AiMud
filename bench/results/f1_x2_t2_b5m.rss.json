@@ -1,0 +1,8 @@
+{
+  "scenario": "bench\\generated\\f1_x2_t2.json",
+  "rss_before_mb": 34.48046875,
+  "rss_after_mb": 68.90234375,
+  "rss_peak_mb": 9642.125,
+  "rss_analysis_mb": 34.421875,
+  "rss_run_total_s": 377.69117299999925
+}

@@ -1,0 +1,6 @@
+{
+  "scenario": "bench\\generated\\f1_t2.json",
+  "peak_mb": 994.460205078125,
+  "retained_mb": 813.2732887268066,
+  "analysis_mb": 813.1673345565796
+}

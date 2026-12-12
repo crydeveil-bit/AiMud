@@ -1,0 +1,39 @@
+{
+  "scenario": "fixtures\\handwritten\\scenario.json",
+  "sha256_12": "f40ab2a85041",
+  "scenes": 10,
+  "actions": 65,
+  "flags": 4,
+  "knowledge": 8,
+  "events": 14,
+  "ticks": 6,
+  "errors": [],
+  "warnings": [],
+  "state_count": 728004.0,
+  "transition_count": 2749438.0,
+  "synthetic_state_count": 0.0,
+  "total_s": 109.7860978999961,
+  "timings_s": {
+    "v3": 0.004551100006210618,
+    "search": 90.48235589999967,
+    "properties": 19.07285270000284,
+    "properties.dist": 2.6903644999983953,
+    "properties.reach": 3.7280853999982355,
+    "properties.safe_luck": 6.533186000000569,
+    "properties.doom": 6.102508399999351,
+    "plugin_graph": 0.03652000000147382
+  },
+  "stats": {
+    "state_count": 728004.0,
+    "transition_count": 2749438.0,
+    "fault_branch_count": 0.0,
+    "synthetic_state_count": 0.0,
+    "meaningful_ratio": 0.6451612903225806,
+    "display_ratio": 0.046153846153846156,
+    "clock_pressure": 0.5416666666666666,
+    "luck_dependency": 1.0,
+    "cost_dilemmas": 4.0,
+    "safe_min_turns": 21.0,
+    "timeout_silent_turns": 2.0
+  }
+}

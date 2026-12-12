@@ -1,0 +1,39 @@
+{
+  "scenario": "bench\\generated\\f1_x2.json",
+  "sha256_12": "a74855b5575b",
+  "scenes": 6,
+  "actions": 35,
+  "flags": 9,
+  "knowledge": 9,
+  "events": 12,
+  "ticks": 4,
+  "errors": [],
+  "warnings": [],
+  "state_count": 234086.0,
+  "transition_count": 412651.0,
+  "synthetic_state_count": 271088.0,
+  "total_s": 38.40444679999928,
+  "timings_s": {
+    "v3": 0.0031006999997771345,
+    "search": 15.35755380000046,
+    "properties": 22.99954230000003,
+    "properties.dist": 0.3685875000010128,
+    "properties.reach": 0.8210375999988173,
+    "properties.safe_luck": 1.0532061999983853,
+    "properties.doom": 20.752911700001277,
+    "plugin_graph": 0.0006917999999132007
+  },
+  "stats": {
+    "state_count": 234086.0,
+    "transition_count": 412651.0,
+    "fault_branch_count": 0.0,
+    "synthetic_state_count": 271088.0,
+    "meaningful_ratio": 0.6060606060606061,
+    "display_ratio": 0.05714285714285714,
+    "clock_pressure": 0.375,
+    "luck_dependency": 0.0,
+    "cost_dilemmas": 3.0,
+    "safe_min_turns": 3.0,
+    "timeout_silent_turns": 1.0
+  }
+}

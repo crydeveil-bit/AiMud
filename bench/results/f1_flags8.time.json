@@ -1,0 +1,24 @@
+{
+  "scenario": "bench\\generated\\f1_flags8.json",
+  "sha256_12": "8df75ac015a0",
+  "scenes": 4,
+  "actions": 38,
+  "flags": 14,
+  "knowledge": 4,
+  "events": 9,
+  "ticks": 4,
+  "errors": [
+    "E_STATE_BUDGET"
+  ],
+  "warnings": [],
+  "state_count": null,
+  "transition_count": null,
+  "synthetic_state_count": null,
+  "total_s": 114.26535990000411,
+  "timings_s": {
+    "v3": 0.0030584999985876493,
+    "search": 76.69205099999817,
+    "properties": 36.3349057000014
+  },
+  "stats": {}
+}

@@ -1,0 +1,6 @@
+{
+  "scenario": "bench\\generated\\f1_flags4.json",
+  "peak_mb": 520.6831245422363,
+  "retained_mb": 381.33629608154297,
+  "analysis_mb": 381.2302370071411
+}

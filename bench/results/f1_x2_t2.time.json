@@ -1,0 +1,23 @@
+{
+  "scenario": "bench\\generated\\f1_x2_t2.json",
+  "sha256_12": "026fe7479dce",
+  "scenes": 6,
+  "actions": 35,
+  "flags": 9,
+  "knowledge": 9,
+  "events": 12,
+  "ticks": 8,
+  "errors": [
+    "E_STATE_BUDGET"
+  ],
+  "warnings": [],
+  "state_count": null,
+  "transition_count": null,
+  "synthetic_state_count": null,
+  "total_s": 67.67193289999705,
+  "timings_s": {
+    "v3": 0.0029775000002700835,
+    "search": 67.66875679999794
+  },
+  "stats": {}
+}

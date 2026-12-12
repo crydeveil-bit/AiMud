@@ -1,0 +1,8 @@
+{
+  "scenario": "fixtures\\micro\\scenario.json",
+  "rss_before_mb": 34.2109375,
+  "rss_after_mb": 116.35546875,
+  "rss_peak_mb": 123.2265625,
+  "rss_analysis_mb": 82.14453125,
+  "rss_run_total_s": 5.597312799996871
+}
