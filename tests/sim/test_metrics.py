@@ -19,6 +19,7 @@ from aimud.sim.metrics import (
     edit_distance,
     longest_false_run,
     mean_pairwise_edit_distance,
+    new_info_flags,
     p90_nearest_rank,
     route_sequence,
     sim_metrics,
@@ -34,14 +35,18 @@ FAIL = "ED_fail_drowned"
 SURV = "ED_survive_dawn"
 
 
-def _log(scene_after: str, entered: bool) -> StepLog:
+def _log(scene_after: str, entered: bool, events: list[str] | None = None) -> StepLog:
     n: Any = None  # 本模块不读取的字段
     return StepLog(
-        action=n, outcome=n, trace=n, tier_crossings=[], ticks_crossed=[], events_fired=[],
+        action=n, outcome=n, trace=n, tier_crossings=[], ticks_crossed=[],
+        events_fired=list(events or []),
         scene_before=n, scene_after=scene_after, entered_new_scene=entered, ended=None,
         rendered=[], action_changed=False, knowledge_before_action=0, knowledge_after_action=0,
         event_knowledge_before=[], event_knowledge_after=[],
     )  # fmt: skip
+
+
+START = SC.structure.start_scene
 
 
 def rec(
@@ -50,11 +55,16 @@ def rec(
     counts: list[int] | None = None,
     nk: list[bool] | None = None,
     scenes: list[tuple[str, bool]] | None = None,
+    events: list[list[str]] | None = None,
 ) -> RunRecord:
+    """scenes 缺省时，按 nk 的长度生成停留在起始场景的回合；events 按回合给出。"""
+    if scenes is None:
+        scenes = [(START, False)] * len(nk or [])
+    logs = [_log(s, e, events[t] if events else None) for t, (s, e) in enumerate(scenes)]
     return RunRecord(
-        policy=policy, run_index=0, seed=0,
-        logs=[_log(s, e) for s, e in (scenes or [])],
-        option_counts=counts or [], new_knowledge=nk or [], ending=ending,
+        policy=policy, run_index=0, seed=0, logs=logs,
+        option_counts=counts or [], new_knowledge=nk if nk is not None else [False] * len(logs),
+        ending=ending,
     )  # fmt: skip
 
 
@@ -113,6 +123,67 @@ def test_pairwise_hand_calc_and_too_few() -> None:
     assert mean_pairwise_edit_distance([("a",)]) is None
     assert mean_pairwise_edit_distance([]) is None
     assert mean_pairwise_edit_distance([("a",), ("a",)]) == 0.0
+
+
+# ---------------------------------------------------------------- new_info_flags
+
+
+def test_flags_first_entry_counts() -> None:
+    r = rec(scenes=[("SC_archive", True), (START, False)])
+    assert new_info_flags(SC, r) == [True, False]
+
+
+def test_flags_revisit_does_not_count() -> None:
+    r = rec(scenes=[("SC_archive", True), ("SC_well", True), ("SC_archive", True)])
+    assert new_info_flags(SC, r) == [True, True, False]
+
+
+def test_flags_tick_event_does_not_count() -> None:
+    r = rec(scenes=[(START, False)] * 2, events=[["EV_tick_fog"], ["EV_tick_wind", "EV_tick_fog"]])
+    assert new_info_flags(SC, r) == [False, False]
+
+
+def test_flags_tier_cross_event_counts() -> None:
+    r = rec(scenes=[(START, False)] * 2, events=[["EV_dread_peak"], []])
+    assert new_info_flags(SC, r) == [True, False]
+
+
+def test_flags_conditional_event_counts() -> None:
+    r = rec(scenes=[(START, False)] * 2, events=[["EV_tick_fog", "EV_smoke"], []])
+    assert new_info_flags(SC, r) == [True, False]
+
+
+def test_flags_interrupt_scene_first_entry_counts() -> None:
+    r = rec(scenes=[("SC_whisper", True), ("SC_archive", True), ("SC_whisper", True)])
+    assert new_info_flags(SC, r) == [True, True, False]
+
+
+def test_flags_start_scene_previsited() -> None:
+    r = rec(scenes=[("SC_archive", True), (START, True)])
+    assert new_info_flags(SC, r) == [True, False]
+
+
+def test_flags_new_knowledge_counts() -> None:
+    r = rec(nk=[False, True, False])
+    assert new_info_flags(SC, r) == [False, True, False]
+
+
+def test_drought_end_to_end_mixed() -> None:
+    # 局 A：回合 = 新场景(T) / 重访(F) / tick(F) / tier_cross(T) / F / F / F（局末）-> 最长 3
+    a = rec(
+        scenes=[("SC_archive", True), ("SC_archive", True), (START, False), (START, False)]
+        + [(START, False)] * 3,
+        events=[[], [], ["EV_tick_wind"], ["EV_dread_peak"], [], [], []],
+    )
+    # 局 B：start 回访(F) / 新知识(T) / 新场景(T) / conditional(T) / F -> 最长 1
+    b = rec(
+        nk=[False, True, False, False, False],
+        scenes=[(START, True), (START, False), ("SC_well", True), (START, False), (START, False)],
+        events=[[], [], [], ["EV_smoke"], []],
+    )
+    # n=2：ceil(1.8)-1 = 1 -> 排序后的第二个值
+    assert stats({"greedy": [a, b]})["info_drought_p90"] == 3.0
+    assert stats({"greedy": [b]})["info_drought_p90"] == 1.0
 
 
 # ---------------------------------------------------------------- 指标

@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 
 from aimud.contracts.config import MetricsConfig
-from aimud.contracts.enums import EndingType, Severity
+from aimud.contracts.enums import EndingType, EventKind, Severity
 from aimud.contracts.issues import Issue, metric_code
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.simulation import RunRecord
@@ -40,6 +40,26 @@ def longest_false_run(flags: Sequence[bool]) -> int:
         cur = 0 if f else cur + 1
         best = max(best, cur)
     return best
+
+
+def event_kind_map(sc: Scenario) -> dict[str, EventKind]:
+    """事件 id -> 类型（事件只声明在 ``sc.events``）。"""
+    return {e.id: e.kind for e in sc.events}
+
+
+def new_info_flags(sc: Scenario, record: RunRecord) -> list[bool]:
+    """每回合是否有新信息（C0 13.2）：新知识、首次进入的场景、conditional / tier_cross 事件。"""
+    kinds = event_kind_map(sc)
+    visited = {sc.structure.start_scene}
+    flags: list[bool] = []
+    for t, lg in enumerate(record.logs):
+        new_scene = lg.entered_new_scene and lg.scene_after not in visited
+        visited.add(lg.scene_after)
+        ev = any(
+            kinds.get(e) in (EventKind.conditional, EventKind.tier_cross) for e in lg.events_fired
+        )
+        flags.append(record.new_knowledge[t] or new_scene or ev)
+    return flags
 
 
 def edit_distance[T](a: Sequence[T], b: Sequence[T]) -> int:
@@ -96,7 +116,7 @@ def sim_stats(sc: Scenario, records: Mapping[str, list[RunRecord]]) -> list[tupl
         out.append(
             (
                 "info_drought_p90",
-                float(p90_nearest_rank([longest_false_run(r.new_knowledge) for r in greedy])),
+                float(p90_nearest_rank([longest_false_run(new_info_flags(sc, r)) for r in greedy])),
             )
         )
     g_rate = true_end_rate(sc, greedy)

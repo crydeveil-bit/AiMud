@@ -2,7 +2,7 @@
 
 - 负责：L2（Opus）。编码：三个 Sonnet 子代理，分别负责 A 策略与 `simulate`、B `sim_metrics`、C 一键检查。
 - 日期：2026-12-12。
-- 依据：C0 v1.0-rc3 第 11.3、13.2、13.5、17.4 节（第 13.5 节按 58ee76f 修订后实现，见第 7 节）；任务书 `docs/tasks/phase0/T-M3-simulation.md`。
+- 依据：C0 v1.0-rc3 第 11.3、13.2、13.5、17.4 节（第 13.5 节按 58ee76f、第 13.2 节 info_drought 按 f13bcf6 修订后实现，见第 7、8 节）；任务书 `docs/tasks/phase0/T-M3-simulation.md`。
 
 ## 1. 交付
 
@@ -13,7 +13,7 @@
 | `src/aimud/sim/runner.py` | `simulate`，签名按 C0 第 11.3 节 |
 | `src/aimud/sim/metrics.py` | `sim_metrics` 与各口径的纯函数（`p90_nearest_rank`、`longest_false_run`、`edit_distance`、`route_sequence`、`mean_pairwise_edit_distance`、`true_end_rate`） |
 | `src/aimud/sim/__main__.py` | `python -m aimud.sim check <scenario> [--scale] [--metrics] [--runs N] [--json]` |
-| `tests/sim/` | `test_policies.py`、`test_simulate.py`、`test_hub.py`、`test_metrics.py`、`test_check_cli.py`、`sim_helpers.py`，共 63 个用例（含 58ee76f 修订后新增的 7 个） |
+| `tests/sim/` | `test_policies.py`、`test_simulate.py`、`test_hub.py`、`test_metrics.py`、`test_check_cli.py`、`sim_helpers.py`，共 72 个用例（含 58ee76f 修订后新增的 7 个、f13bcf6 修订后新增的 9 个） |
 
 **贪心与知情共用 seek。** `seek`、`due` 和探索步骤 2–4 都只在 `GreedyExplorerPolicy` 里实现一次。`InformedPolicy` 只重写候选选择这一处：先调 `plugin.informed_choice`，返回 None 时用 `rng.choice(cands)`。因此两者"何时作答"在结构上必然相同。
 
@@ -50,7 +50,7 @@
 
 **第 6 条的命令输出：**
 ```
-uv run pytest tests/sim -q            → 63 passed in 36.68s（58ee76f 修订后）
+uv run pytest tests/sim -q            → 72 passed in 35.41s（f13bcf6 修订后）
 uv run ruff check src/aimud/sim tests/sim        → All checks passed!
 uv run ruff format --check src/aimud/sim tests/sim → 11 files already formatted
 uv run mypy src/aimud/sim             → Success: no issues found in 5 source files（strict）
@@ -152,7 +152,7 @@ F1 是语义覆盖用的微型夹具，`safe_min_turns = 3`，总共只有 8 步
 没有阻塞性问题。
 - **（已裁定）** `simulate` 没有 `ScaleConfig` 入参的问题：L1 在 58ee76f 中把步数上限改为剧本总步数 + 1，与本实现一致。
 - **（已裁定）** 贪心探索型缺乏时间感知的问题：L1 在 58ee76f 中修订了 `due(b)`，并新增就地停留一步。另外认可第 5 节第 2、3 条（`bind` 注入；只剩候选时在 A 中随机）。
-- **（新，建议 L1 知悉）** `info_drought_p90` 把"知识已收齐之后的终局回合"也算作干旱，见第 7.2 节。在《沉钟镇》上仅终局段就有约 9 回合，超过阈值 5。是改剧本还是改口径，需要 L1 / T-F2 决定。
+- **（已裁定，f13bcf6）** `info_drought_p90` 把"知识已收齐之后的终局回合"也算作干旱，见第 7.2 节。在《沉钟镇》上仅终局段就有约 9 回合，超过阈值 5。是改剧本还是改口径，需要 L1 / T-F2 决定。
 - **（观察）** F1 的 `knowledge_gap` 约为 0：终局抉择点所需的知识要到最后一步才可能取得，两种策略都被迫盲猜。这是 F1 夹具的性质，F1 阈值为空，不影响验收。
 
 ## 7. C0 第 13.5 节修订（58ee76f）后的实现与重跑
@@ -251,3 +251,48 @@ F1 是语义覆盖用的微型夹具，`safe_min_turns = 3`，总共只有 8 步
 - **可能的方向（由 T-F2 / L1 决定）：**
   - 剧本侧：在码头等待与终局路途上安排授予知识的行为或事件，例如等船时的目击、钟坑前的线索；或缩短"拿完知识 → 终局"的必经步数。
   - 口径侧：是否把"已能推出全部 infer_from 之后的终局回合"排除在干旱统计之外。这属于 C0 第 13.2 节，由 L1 裁定。
+
+## 8. info_drought 口径修订（f13bcf6）后的实现与重跑
+
+**实现**（`metrics.py`）：
+- 新增 `event_kind_map(sc)`。事件只声明在 `sc.events`，所以这张表已覆盖全部事件。
+- 新增 `new_info_flags(sc, record)`。一个回合算作有新信息，满足以下任一即可：
+  - `new_knowledge` 为 True；
+  - `entered_new_scene` 为真，且 `scene_after` 不在本局已到过的场景中。已到过集合初始为 `{start_scene}`，每回合把 `scene_after` 加入。打断场景同样适用；
+  - `events_fired` 中含 conditional 或 tier_cross 事件。
+- `info_drought_p90` 改为对 `longest_false_run(new_info_flags(...))` 取 p90。`RunRecord` 不变。
+
+**新增测试**（`test_metrics.py`）：
+- `test_flags_first_entry_counts`
+- `test_flags_revisit_does_not_count`
+- `test_flags_tick_event_does_not_count`
+- `test_flags_tier_cross_event_counts`
+- `test_flags_conditional_event_counts`
+- `test_flags_interrupt_scene_first_entry_counts`
+- `test_flags_start_scene_previsited`
+- `test_flags_new_knowledge_counts`
+- `test_drought_end_to_end_mixed`
+
+已有用例的断言没有改动，只扩展了测试辅助函数。质量门：72 passed；ruff、format、mypy strict 均通过。
+
+**F1 重跑：** `info_drought_p90 = 2`（上一轮为 3），其余指标与第 7.1 节相同，退出码 0。
+
+**《沉钟镇》重跑：** SMALL，500 局 × 4 策略，**退出码 0，0 error 0 warning**。
+- `info_drought_p90 = 5`，恰好等于阈值 5，达标但没有余量。其余指标与第 7.2 节相同：
+  - option_density 7（上限）
+  - knowledge_gap 0.768
+  - informed_true_rate 0.836
+  - ending_diversity 4
+  - route_diversity 0.577
+- 耗时：validate 112.4 s；模拟 random 0.46 s、greedy 3.48 s、informed 0.67 s、speedrunner 0.34 s。
+
+**greedy 每局最长干旱段的分布：**
+
+| 最长干旱段 | 局数 |
+|---|---|
+| 4 | 263 |
+| 5 | 221 |
+| 6 | 8 |
+| 7 | 8 |
+
+超过 5 的 16 局（3.2%）中，最长段都落在第 15–21 回合，场景是 `SC_dock`（88 回合）与 `SC_midnight`（16 回合）。行为主要是 `AC_dock__hire`、`AC_dock__waterline`、`AC_dock__agen_vanished`、`AC_dock__agen_flood`，即在码头就地停留、等待或重试雇船。若 T-F2 要留出余量，最有效的是在这段码头等待中加一个条件事件或新信息。
