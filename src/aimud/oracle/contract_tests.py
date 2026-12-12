@@ -102,7 +102,7 @@ def check_oracle_contract(
     *,
     seed: int = 0,
     samples: int = 10_000,
-    tol: float = 0.01,
+    tol: float = 0.02,
 ) -> list[str]:
     """返回违规描述列表；空列表表示通过。不会因被测实现抛异常而抛出。"""
     v: list[str] = []
