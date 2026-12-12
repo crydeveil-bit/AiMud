@@ -767,8 +767,9 @@ PathUsage { knowledge: KnowledgeId, src: str, effective: bool }
 | `SC_x/revisit` | 所有 `entered_new_scene` 且 `scene_after == x` 的转移的目标非终止状态 | 交集 |
 | `AC_x/label` | 所有非终止可达状态中，该行为出现在 `menus` 里的（**含灰色项**） | 交集 |
 | `OV_x` | 所有非终止可达状态 s（含 s0）中，`s.scene == overlay.scene` 且 `when` 成立的 | 交集 |
-| `AC_x/outcome/<o>/text` | 所有执行该行为且结果为 o 的转移的**步前**状态 | 交集，再并上 `knowledge_after_action − knowledge_before_action` 在这些转移上的交集 |
-| `EV_x/text` | 所有执行该事件的转移中，该事件**执行前**的知识（`event_knowledge_before`） | 交集，再并上 `event_knowledge_after − event_knowledge_before` 在这些执行上的交集 |
+| `AC_x/outcome/<o>/text`（非展示行为） | 所有执行该行为且结果为 o、并选中该变体的转移（变体按**步前**状态选定） | 这些转移的 `knowledge_after_action` 的交集（文本在效果执行后才显示） |
+| `AC_x/outcome/success/text`（纯展示行为） | 所有非终止可达状态中，该行为在菜单里且可选的（纯展示行为不进状态图，按菜单单独统计；无效果，前后状态相同） | 交集 |
+| `EV_x/text` | 所有执行该事件、并选中该变体的执行（变体按该事件**执行前**状态选定） | 这些执行的 `event_knowledge_after` 的交集 |
 | `ED_x/text` | 所有 `ended == x` 的可达终止状态 | 交集 |
 
 **场景文本的过近似**：对经由 `entered_new_scene` 的转移到达的状态，M2 无法确定 visited（不在逻辑状态中），因此 first_visit 与 revisit 都视为可能适用。
@@ -1259,6 +1260,10 @@ T-C0 报告第 4 节的 21 项解释性选择全部认可。
 
 **T-M1 反馈**（同属 rc3）：第 4 步提前结束时 `ticks_crossed` 为空；对不可选的行为调用 `successors` 直接抛 `IllegalAction`；oracle 越界故障的 `trace` 包含该越界答案作为最后一项。三项均维持 T-M1 现有实现。
 
-**T-F2 反馈**（同属 rc3）：`E_CP_GATED` 增加变相门控条款（第 8.9 节）。
+**T-F2 反馈**（同属 rc3）：
+- `E_CP_GATED` 增加变相门控条款（第 8.9 节）。
+- 结果文本与事件文本的 `min_knowledge` 改为取"效果执行后"知识的交集（第 11.4 节）。原口径在可重复授予知识的行为上会误报剧透。
+- 纯展示行为的结果文本按菜单单独统计适用状态（第 11.4 节）。
+- **未被任何知识引用的事实**：其 `spoiler_terms` 在除结局文本以外的所有文本中都禁止出现（供 M12a 使用）。
 
 **T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
