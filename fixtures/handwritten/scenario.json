@@ -1,0 +1,5533 @@
+{
+ "meta": {
+  "id": "handwritten_chenzhong",
+  "title": "沉钟镇",
+  "schema_version": "1.0",
+  "seed": 1948,
+  "archetype": "investigation",
+  "genre_shell": "民国末年江南水乡·户籍怪谈",
+  "scale": "small",
+  "style_profile": "冷峻白描，诡秘，克制"
+ },
+ "truth": {
+  "entities": [
+   {
+    "id": "EN_you",
+    "name": "你（县民政科文书）",
+    "aliases": [],
+    "anchors": [
+     "外来者；名字只在流寓簿上",
+     "带着秋季副本和县印"
+    ]
+   },
+   {
+    "id": "EN_town",
+    "name": "沉钟镇",
+    "aliases": [],
+    "anchors": [
+     "江南水乡；上镇街户在册",
+     "告示写着“现有一千二百零七口”"
+    ]
+   },
+   {
+    "id": "EN_lower_quay",
+    "name": "下埠",
+    "aliases": [],
+    "anchors": [
+     "镇东低洼的河埠；庚子年后无人居住",
+     "常年被雾和水盖着"
+    ]
+   },
+   {
+    "id": "EN_drowned",
+    "name": "下埠三十九口",
+    "aliases": [],
+    "anchors": [
+     "船户，不入户籍；庚子年八月廿三夜淹死",
+     "无坟、无碑"
+    ]
+   },
+   {
+    "id": "EN_old_bell",
+    "name": "旧钟（沉钟）",
+    "aliases": [],
+    "anchors": [
+     "庚子年敲过第十三响；次年沉入下埠河底",
+     "内壁刻着三十九个名字"
+    ]
+   },
+   {
+    "id": "EN_new_bell",
+    "name": "钟楼的钟",
+    "aliases": [],
+    "anchors": [
+     "宣统元年重铸",
+     "老魏只敲十二下"
+    ]
+   },
+   {
+    "id": "EN_register",
+    "name": "户籍正册",
+    "aliases": [],
+    "anchors": [
+     "在户房",
+     "被取走的名字不留刮痕，户号自动接上"
+    ]
+   },
+   {
+    "id": "EN_appendix",
+    "name": "附册·下埠",
+    "aliases": [],
+    "anchors": [
+     "老周私立；每年腊月重抄，三十九口全写“现存”",
+     "霜降夜被烧"
+    ]
+   },
+   {
+    "id": "EN_county_copy",
+    "name": "秋季副本",
+    "aliases": [],
+    "anchors": [
+     "你带来的县存副本",
+     "霜降前造报，名字比正册多"
+    ]
+   },
+   {
+    "id": "EN_county_order",
+    "name": "清查空户令",
+    "aliases": [],
+    "anchors": [
+     "县里今秋下发",
+     "要求各镇销去“有户无人”的空户"
+    ]
+   },
+   {
+    "id": "EN_zhou_shen",
+    "name": "老周（周慎之）",
+    "aliases": [],
+    "anchors": [
+     "庚子年是户房学徒，第十三响是他敲的",
+     "今秋去世"
+    ]
+   },
+   {
+    "id": "EN_zhou_yan",
+    "name": "周砚",
+    "aliases": [],
+    "anchors": [
+     "现任户房书办；烧了附册",
+     "他的名字是正册末三行的最后一行"
+    ]
+   },
+   {
+    "id": "EN_wei",
+    "name": "老魏",
+    "aliases": [],
+    "anchors": [
+     "钟夫；在册，已经“随众”",
+     "每夜在梁上刻一道，自己说不出为什么"
+    ]
+   },
+   {
+    "id": "EN_agen",
+    "name": "阿根",
+    "aliases": [],
+    "anchors": [
+     "船户，不在册；奶奶是庚子年的幸存者",
+     "记得每一个消失的人"
+    ]
+   },
+   {
+    "id": "EN_aqi",
+    "name": "阿七",
+    "aliases": [],
+    "anchors": [
+     "药铺学徒，船上捡来的孩子，不在册"
+    ]
+   },
+   {
+    "id": "EN_keeper",
+    "name": "济生堂掌柜",
+    "aliases": [],
+    "anchors": [
+     "在册；给老周送过终",
+     "给老魏赊了三十六帖安神药"
+    ]
+   },
+   {
+    "id": "EN_sluice",
+    "name": "东闸",
+    "aliases": [],
+    "anchors": [
+     "下埠上游的老水闸",
+     "闸房墙上留着庚子年的记事"
+    ]
+   },
+   {
+    "id": "EN_wang_xiaoman",
+    "name": "王小满",
+    "aliases": [],
+    "anchors": [
+     "王家满月的女儿；正册倒数第一行",
+     "第一夜（第三十七响）被取走"
+    ]
+   },
+   {
+    "id": "EN_chen_bride",
+    "name": "陈家新妇",
+    "aliases": [],
+    "anchors": [
+     "秋天嫁进来；正册倒数第二行",
+     "第二夜（第三十八响）被取走"
+    ]
+   }
+  ],
+  "timeline": {
+   "points": [
+    {
+     "id": "TM_flood",
+     "label": "光绪二十六年八月廿三子夜"
+    },
+    {
+     "id": "TM_bell_sunk",
+     "label": "光绪二十七年春，旧钟沉入下埠"
+    },
+    {
+     "id": "TM_recast",
+     "label": "宣统元年，重铸新钟"
+    },
+    {
+     "id": "TM_yearly",
+     "label": "此后每年腊月，老周重抄附册"
+    },
+    {
+     "id": "TM_zhou_dies",
+     "label": "民国三十七年秋，老周去世"
+    },
+    {
+     "id": "TM_audit",
+     "label": "同年秋，清查空户令到镇"
+    },
+    {
+     "id": "TM_burn",
+     "label": "霜降夜，周砚烧附册"
+    },
+    {
+     "id": "TM_first_strike",
+     "label": "霜降次夜，第一次第十三响"
+    },
+    {
+     "id": "TM_arrival",
+     "label": "第三十七日午后，你到镇"
+    }
+   ],
+   "before": [
+    [
+     "TM_flood",
+     "TM_bell_sunk"
+    ],
+    [
+     "TM_bell_sunk",
+     "TM_recast"
+    ],
+    [
+     "TM_recast",
+     "TM_yearly"
+    ],
+    [
+     "TM_yearly",
+     "TM_zhou_dies"
+    ],
+    [
+     "TM_zhou_dies",
+     "TM_burn"
+    ],
+    [
+     "TM_audit",
+     "TM_burn"
+    ],
+    [
+     "TM_burn",
+     "TM_first_strike"
+    ],
+    [
+     "TM_first_strike",
+     "TM_arrival"
+    ]
+   ]
+  },
+  "facts": [
+   {
+    "id": "FC_sluice_signal",
+    "entity": "EN_sluice",
+    "attr": "opened_on",
+    "value": "第十三响为号",
+    "time": "TM_flood",
+    "statement": "庚子那夜，士绅以第十三响为号开东闸，水进了下埠",
+    "spoiler_terms": [
+     "开闸的号",
+     "以钟为号"
+    ]
+   },
+   {
+    "id": "FC_zhou_rang",
+    "entity": "EN_zhou_shen",
+    "attr": "role_in_flood",
+    "value": "周慎之敲钟",
+    "time": "TM_flood",
+    "statement": "那一响是学徒周慎之敲的",
+    "spoiler_terms": [
+     "是他敲的"
+    ]
+   },
+   {
+    "id": "FC_drowned_count",
+    "entity": "EN_drowned",
+    "attr": "count",
+    "value": "三十九口",
+    "time": "TM_flood",
+    "statement": "下埠淹死三十九口",
+    "spoiler_terms": [
+     "三十九口",
+     "三十九个名字"
+    ]
+   },
+   {
+    "id": "FC_drowned_unregistered",
+    "entity": "EN_drowned",
+    "attr": "registered",
+    "value": "不入户籍",
+    "time": null,
+    "statement": "船户不入户籍正册，死了也没有一条记录",
+    "spoiler_terms": []
+   },
+   {
+    "id": "FC_bell_sunk",
+    "entity": "EN_old_bell",
+    "attr": "location",
+    "value": "下埠河底",
+    "time": "TM_bell_sunk",
+    "statement": "旧钟沉在下埠河底",
+    "spoiler_terms": [
+     "旧钟沉",
+     "沉在下埠"
+    ]
+   },
+   {
+    "id": "FC_bell_recast",
+    "entity": "EN_new_bell",
+    "attr": "cast_year",
+    "value": "宣统元年",
+    "time": "TM_recast",
+    "statement": "钟楼的钟是宣统元年重铸的",
+    "spoiler_terms": []
+   },
+   {
+    "id": "FC_names_in_bell",
+    "entity": "EN_old_bell",
+    "attr": "inscription",
+    "value": "三十九个名字",
+    "time": "TM_bell_sunk",
+    "statement": "旧钟内壁刻着三十九个名字",
+    "spoiler_terms": [
+     "钟里刻着"
+    ]
+   },
+   {
+    "id": "FC_appendix_living",
+    "entity": "EN_appendix",
+    "attr": "status_listed",
+    "value": "现存",
+    "time": "TM_yearly",
+    "statement": "老周每年腊月把三十九口以“现存”抄进附册",
+    "spoiler_terms": [
+     "附册",
+     "抄作现存"
+    ]
+   },
+   {
+    "id": "FC_appendix_burned",
+    "entity": "EN_appendix",
+    "attr": "fate",
+    "value": "被烧",
+    "time": "TM_burn",
+    "statement": "霜降夜周砚把附册当空户烧了",
+    "spoiler_terms": [
+     "烧了附册"
+    ]
+   },
+   {
+    "id": "FC_audit_cause",
+    "entity": "EN_county_order",
+    "attr": "consequence",
+    "value": "应付清查",
+    "time": "TM_audit",
+    "statement": "烧附册是为了应付县里的清查空户令",
+    "spoiler_terms": [
+     "为了清查空户"
+    ]
+   },
+   {
+    "id": "FC_strike_source",
+    "entity": "EN_old_bell",
+    "attr": "strikes",
+    "value": "河底的钟",
+    "time": "TM_first_strike",
+    "statement": "第十三响不是钟楼敲的，是河底那口钟",
+    "spoiler_terms": [
+     "从河底",
+     "不是这口钟"
+    ]
+   },
+   {
+    "id": "FC_strike_count",
+    "entity": "EN_town",
+    "attr": "thirteenth_count",
+    "value": "三十六夜",
+    "time": "TM_arrival",
+    "statement": "到你来时第十三响已响三十六夜",
+    "spoiler_terms": [
+     "三十六道",
+     "三十六夜"
+    ]
+   },
+   {
+    "id": "FC_vanished_count",
+    "entity": "EN_register",
+    "attr": "missing",
+    "value": "少三十六名",
+    "time": "TM_arrival",
+    "statement": "正册比副本少三十六名，每夜少末行一名",
+    "spoiler_terms": [
+     "少了三十六"
+    ]
+   },
+   {
+    "id": "FC_only_registered",
+    "entity": "EN_register",
+    "attr": "scope",
+    "value": "只限在册者",
+    "time": null,
+    "statement": "被取走的只限正册上的人；不在册的人记得",
+    "spoiler_terms": [
+     "不在册的记得"
+    ]
+   },
+   {
+    "id": "FC_taken_to_quay",
+    "entity": "EN_lower_quay",
+    "attr": "holds",
+    "value": "被取走者在下埠",
+    "time": null,
+    "statement": "被取走的人到了下埠，补进死者的数",
+    "spoiler_terms": [
+     "到了下埠"
+    ]
+   },
+   {
+    "id": "FC_next_names",
+    "entity": "EN_register",
+    "attr": "last_lines",
+    "value": "王小满、陈家新妇、周砚",
+    "time": "TM_arrival",
+    "statement": "正册末三行依次是王小满、陈家新妇、周砚",
+    "spoiler_terms": [
+     "周砚是最后一行"
+    ]
+   },
+   {
+    "id": "FC_settle_condition",
+    "entity": "EN_drowned",
+    "attr": "settles_when",
+    "value": "以现存之名在册",
+    "time": null,
+    "statement": "三十九口以现存之名在册，第十三响就无名可取",
+    "spoiler_terms": []
+   }
+  ],
+  "laws": [
+   {
+    "id": "LW_name_debt",
+    "statement": "不在任何册上的死者，每个子夜借第十三响从正册末行取走一个活人，直到取够自己的数目；被取走的人从册上、从在册者的记忆里一起退去",
+    "cost": "每夜一人",
+    "exploit_hint": "让死者在册上“在”：以现存登记，第十三响就无名可取"
+   },
+   {
+    "id": "LW_outside_remember",
+    "statement": "不在册的人不随之遗忘；外来者在镇上待得越久、越多去数那第十三响，也会慢慢随众",
+    "cost": "失数（代价变量）",
+    "exploit_hint": "去问册外的人"
+   },
+   {
+    "id": "LW_settlement",
+    "statement": "取够的那一夜账就平了：在册者的记忆就此定稿，再没人知道少过谁，见证者也一样",
+    "cost": "时钟耗尽即失败",
+    "exploit_hint": "赶在第三夜之前"
+   }
+  ],
+  "agenda": "下埠的死者要在册上有一个位置；他们不在乎是谁让出来的。",
+  "twists": [
+   {
+    "id": "TW_signal",
+    "statement": "第十三响原本是开闸的号令，现在只是那一响还在",
+    "reinterprets": [
+     "FC_strike_source",
+     "FC_sluice_signal"
+    ]
+   },
+   {
+    "id": "TW_ghost_households",
+    "statement": "附册里的“空户”不是吃空额的假户，是老周替死人留的位置",
+    "reinterprets": [
+     "FC_appendix_living",
+     "FC_appendix_burned"
+    ]
+   },
+   {
+    "id": "TW_your_office",
+    "statement": "这一切由你所在县署的清查空户令开始；你来复核的，正是自己衙门造成的缺口",
+    "reinterprets": [
+     "FC_audit_cause"
+    ]
+   },
+   {
+    "id": "TW_last_name",
+    "statement": "第三十九个名字是周砚，烧附册的人自己排在最后",
+    "reinterprets": [
+     "FC_next_names"
+    ]
+   }
+  ]
+ },
+ "qualities": {
+  "knowledge": [
+   {
+    "id": "KN_tally",
+    "fact_refs": [
+     "FC_strike_count",
+     "FC_vanished_count"
+    ],
+    "note": "第十三响的次数与册上缺的数目"
+   },
+   {
+    "id": "KN_drowned",
+    "fact_refs": [
+     "FC_drowned_count",
+     "FC_drowned_unregistered"
+    ],
+    "note": "下埠淹死的三十九口与他们不在册"
+   },
+   {
+    "id": "KN_bound",
+    "fact_refs": [
+     "FC_only_registered"
+    ],
+    "note": "被取走的只限在册者"
+   },
+   {
+    "id": "KN_appendix",
+    "fact_refs": [
+     "FC_appendix_living",
+     "FC_appendix_burned"
+    ],
+    "note": "老周的附册：现存之名与被烧"
+   },
+   {
+    "id": "KN_strike_river",
+    "fact_refs": [
+     "FC_strike_source"
+    ],
+    "note": "第十三响来自河上"
+   },
+   {
+    "id": "KN_bell_sunk",
+    "fact_refs": [
+     "FC_bell_sunk",
+     "FC_bell_recast"
+    ],
+    "note": "旧钟沉在下埠，钟楼的是重铸的"
+   },
+   {
+    "id": "KN_signal",
+    "fact_refs": [
+     "FC_sluice_signal",
+     "FC_zhou_rang"
+    ],
+    "note": "第十三响原是开闸的号令"
+   },
+   {
+    "id": "KN_where",
+    "fact_refs": [
+     "FC_taken_to_quay"
+    ],
+    "note": "被取走的人去了下埠"
+   }
+  ],
+  "progress": [
+   {
+    "id": "PG_answer",
+    "min": 0,
+    "max": 4,
+    "initial": 0,
+    "note": "终局所选候选：现存1 已故2 补回3 自己4"
+   }
+  ],
+  "items": [],
+  "flags": [
+   {
+    "id": "FL_cp_river",
+    "reversible": false,
+    "initial": false,
+    "note": "中段抉择（往哪里撑船）已作出"
+   },
+   {
+    "id": "FL_cp_ledger",
+    "reversible": false,
+    "initial": false,
+    "note": "终局抉择（副本末页写什么）已作出"
+   },
+   {
+    "id": "FL_boat",
+    "reversible": false,
+    "initial": false,
+    "note": "阿根答应撑船"
+   },
+   {
+    "id": "FL_bell_open",
+    "reversible": false,
+    "initial": false,
+    "note": "钟口淤泥已清开"
+   }
+  ],
+  "tiered": [
+   {
+    "id": "CS_lost",
+    "kind": "cost",
+    "tiers": [
+     {
+      "index": 0,
+      "name": "清楚"
+     },
+     {
+      "index": 1,
+      "name": "恍惚"
+     },
+     {
+      "index": 2,
+      "name": "失数"
+     },
+     {
+      "index": 3,
+      "name": "随众"
+     }
+    ],
+    "initial": 0,
+    "cross_events": [
+     {
+      "tier": 1,
+      "direction": "up",
+      "event": "EV_lost_1"
+     },
+     {
+      "tier": 2,
+      "direction": "up",
+      "event": "EV_lost_2"
+     },
+     {
+      "tier": 3,
+      "direction": "up",
+      "event": "EV_lost_3"
+     }
+    ],
+    "note": "失数：对数目的把握逐渐随众"
+   },
+   {
+    "id": "DP_wary",
+    "kind": "disposition",
+    "tiers": [
+     {
+      "index": 0,
+      "name": "客气"
+     },
+     {
+      "index": 1,
+      "name": "提防"
+     },
+     {
+      "index": 2,
+      "name": "闭门"
+     }
+    ],
+    "initial": 0,
+    "cross_events": [
+     {
+      "tier": 1,
+      "direction": "up",
+      "event": "EV_wary_1"
+     },
+     {
+      "tier": 2,
+      "direction": "up",
+      "event": "EV_wary_2"
+     },
+     {
+      "tier": 0,
+      "direction": "down",
+      "event": "EV_wary_0d"
+     },
+     {
+      "tier": 1,
+      "direction": "down",
+      "event": "EV_wary_1d"
+     }
+    ],
+    "note": "镇民对你的戒心"
+   }
+  ]
+ },
+ "time": {
+  "ticks": 6,
+  "steps_per_tick": 4
+ },
+ "clock": {
+  "ticks": [
+   {
+    "tick": 1,
+    "events": [
+     "EV_tick_dusk1"
+    ]
+   },
+   {
+    "tick": 2,
+    "events": [
+     "EV_tick_night1"
+    ]
+   },
+   {
+    "tick": 3,
+    "events": [
+     "EV_tick_day2"
+    ]
+   },
+   {
+    "tick": 4,
+    "events": [
+     "EV_tick_night2"
+    ]
+   },
+   {
+    "tick": 5,
+    "events": [
+     "EV_tick_dusk3"
+    ]
+   },
+   {
+    "tick": 6,
+    "events": [
+     "EV_tick_night3"
+    ]
+   }
+  ]
+ },
+ "structure": {
+  "start_scene": "SC_bridge",
+  "acts": [
+   {
+    "id": "AT_town",
+    "order": 0,
+    "interface_vars": [
+     "FL_boat",
+     "FL_cp_river",
+     "CS_lost",
+     "DP_wary",
+     "KN_tally",
+     "KN_drowned",
+     "KN_bound",
+     "KN_appendix",
+     "KN_strike_river",
+     "KN_bell_sunk",
+     "KN_signal",
+     "KN_where"
+    ]
+   },
+   {
+    "id": "AT_river",
+    "order": 1,
+    "interface_vars": []
+   }
+  ],
+  "progress_spines": [],
+  "archetype_data": {
+   "archetype": "investigation",
+   "conclusions": [
+    {
+     "id": "CN_source",
+     "statement": "第十三响来自下埠河底的旧钟",
+     "fact_refs": [
+      "FC_strike_source",
+      "FC_bell_sunk"
+     ],
+     "support_sets": [
+      [
+       "KN_strike_river",
+       "KN_bell_sunk"
+      ]
+     ]
+    },
+    {
+     "id": "CN_count",
+     "statement": "第十三响在给下埠的死者计数：已响三十六，死者三十九，还差三夜",
+     "fact_refs": [
+      "FC_strike_count",
+      "FC_vanished_count",
+      "FC_drowned_count"
+     ],
+     "support_sets": [
+      [
+       "KN_tally",
+       "KN_drowned"
+      ]
+     ]
+    },
+    {
+     "id": "CN_debt",
+     "statement": "死者不在任何册上，所以每夜从正册取一个活人补位",
+     "fact_refs": [
+      "FC_drowned_unregistered",
+      "FC_only_registered"
+     ],
+     "support_sets": [
+      [
+       "CN_count",
+       "KN_bound"
+      ]
+     ]
+    },
+    {
+     "id": "CN_settle",
+     "statement": "把三十九口以“现存”登入县册，第十三响就无名可取",
+     "fact_refs": [
+      "FC_appendix_living",
+      "FC_settle_condition"
+     ],
+     "support_sets": [
+      [
+       "CN_debt",
+       "KN_appendix"
+      ]
+     ]
+    }
+   ],
+   "choice_points": [
+    {
+     "id": "CP_river",
+     "scene": "SC_dock",
+     "stage": "mid",
+     "infer_from": [
+      "CN_source"
+     ],
+     "candidates": [
+      {
+       "action": "AC_dock__cp_bend",
+       "value": "钟楼底下的河湾",
+       "is_correct": false
+      },
+      {
+       "action": "AC_dock__cp_quay",
+       "value": "下埠的旧河道",
+       "is_correct": true
+      },
+      {
+       "action": "AC_dock__cp_sluice",
+       "value": "东闸",
+       "is_correct": false
+      }
+     ],
+     "consume_flag": "FL_cp_river"
+    },
+    {
+     "id": "CP_ledger",
+     "scene": "SC_bellpit",
+     "stage": "final",
+     "infer_from": [
+      "CN_settle"
+     ],
+     "candidates": [
+      {
+       "action": "AC_bellpit__cp_dead",
+       "value": "把钟里的名字逐户写上，注“已故”",
+       "is_correct": false
+      },
+      {
+       "action": "AC_bellpit__cp_vanished",
+       "value": "把霜降后不见的名字一个个补回去",
+       "is_correct": false
+      },
+      {
+       "action": "AC_bellpit__cp_living",
+       "value": "把钟里的名字逐户写上，注“现存”",
+       "is_correct": true
+      },
+      {
+       "action": "AC_bellpit__cp_self",
+       "value": "在末行写上你自己的名字",
+       "is_correct": false
+      }
+     ],
+     "consume_flag": "FL_cp_ledger"
+    }
+   ]
+  }
+ },
+ "scenes": [
+  {
+   "id": "SC_bridge",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "班船在石桥下靠了一靠，放你上岸，又撑走了。船夫说，下一班要三天后，傍晚到。\n桥是青石的。桥头一块告示牌，一个馄饨摊，几个坐在矮凳上剥豆的女人。她们抬头看你一眼，又低下头，手上的豆子一颗也没掉。\n你的包里是县里的秋季副本、一盒印泥、一方县印。镇公所在桥北，户房在它的西厢；钟楼在西；祠堂和药铺隔着一条巷；码头在东，再往东是一片不动的雾。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "tier_cmp",
+       "var": "CS_lost",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "石桥。剥豆的女人朝你点头，你也点头。桥上的人和你第一次来时一样多，你觉得这很好。"
+     },
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 5
+      },
+      "text": "石桥。天色往下沉，桥上的人不多，也许和平日一样多。码头那边有人提着行李在等船。"
+     },
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "石桥。馄饨摊照旧摆出来了，剥豆的女人换了一个坐的位置，还是那几个人。"
+     },
+     {
+      "when": null,
+      "text": "石桥。告示牌，馄饨摊，剥豆的女人。北边是镇公所，西边是钟楼，东边是码头。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_bridge__watch",
+     "label": [
+      {
+       "when": {
+        "op": "tier_cmp",
+        "var": "CS_lost",
+        "cmp": "ge",
+        "value": 2
+       },
+       "text": "在桥头站一会儿，人来人往都齐整"
+      },
+      {
+       "when": null,
+       "text": "在桥头站一会儿，看人来往"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "馄饨摊多摆了一副碗筷，摊主说不出为什么（只写文本，不授予知识）",
+        "text": [
+         {
+          "when": {
+           "op": "tier_cmp",
+           "var": "CS_lost",
+           "cmp": "ge",
+           "value": 2
+          },
+          "text": "你数桥上过往的人，数了两遍，两遍都是整数。你说不清这有什么可数的。"
+         },
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 3
+          },
+          "text": "馄饨摊主照旧多摆一副碗筷。今天他往那只空碗里舀了半勺汤，站着看了一会儿，又倒回锅里。"
+         },
+         {
+          "when": null,
+          "text": "馄饨摊的长凳上摆着四副碗筷，坐着三个人。摊主收钱时收了三份，收碗时收了四只，第四只是干的。他拿抹布把它擦了一遍，又摆回原处。你问他给谁留的。他想了想，说：“摆惯了。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bridge__ask_vendor",
+     "label": [
+      {
+       "when": null,
+       "text": "问摊主那副碗是给谁摆的"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "摊主只给了一套整齐的说辞",
+        "text": [
+         {
+          "when": null,
+          "text": "摊主说他家一向摆四副，老规矩。他说得很顺，像说过很多遍。旁边剥豆的女人替他补了半句，一字不差。她们剥豆的手都停了一下，又接着剥。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_bridge__to_registry",
+     "label": [
+      {
+       "when": null,
+       "text": "去镇公所的户房"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_registry"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "去户房",
+        "text": [
+         {
+          "when": null,
+          "text": "你过了桥，往北走。镇公所的门开着，西厢的窗纸是新糊的。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_bridge__to_belltower",
+     "label": [
+      {
+       "when": null,
+       "text": "去钟楼"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_belltower"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "去钟楼",
+        "text": [
+         {
+          "when": null,
+          "text": "你沿着河往西走。钟楼的影子横在路上，你从影子里穿过去。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_bridge__to_dock",
+     "label": [
+      {
+       "when": null,
+       "text": "去河埠码头"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_dock"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "去码头",
+        "text": [
+         {
+          "when": null,
+          "text": "你往东走。石板路越走越湿，空气里有一股煤烟和鱼腥。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_bridge__to_shrine",
+     "label": [
+      {
+       "when": null,
+       "text": "去祠堂"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_shrine"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "去祠堂",
+        "text": [
+         {
+          "when": null,
+          "text": "你拐进巷子。巷子很窄，两边的门都关着，门上贴着褪了色的门神。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_bridge__to_pharmacy",
+     "label": [
+      {
+       "when": null,
+       "text": "去济生堂药铺"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_pharmacy"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "去济生堂",
+        "text": [
+         {
+          "when": null,
+          "text": "你拐进巷子。还没到门口，先闻到一股甘草和陈皮的味道。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_bridge__sign",
+     "label": [
+      {
+       "when": null,
+       "text": "在复核表上签字：户口无误"
+      }
+     ],
+     "visible_when": {
+      "op": "tier_cmp",
+      "var": "CS_lost",
+      "cmp": "ge",
+      "value": 3
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "end_scenario",
+          "ending": "ED_fail_reconciled"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "在复核表上签下“户口无误”，没有钟声",
+        "text": [
+         {
+          "when": null,
+          "text": "你在桥栏上铺开复核表，拧开笔帽，在“复核意见”一栏写下“户口无误”，签名，盖章。字写得很稳。你把表折好，放进公文袋，觉得一件事办完了。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bridge__notice",
+     "label": [
+      {
+       "when": {
+        "op": "tier_cmp",
+        "var": "CS_lost",
+        "cmp": "ge",
+        "value": 2
+       },
+       "text": "读桥头的告示：一千二百零七口，对的"
+      },
+      {
+       "when": null,
+       "text": "读桥头的告示"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 0,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "告示写着“现有一千二百零七口”",
+        "text": [
+         {
+          "when": null,
+          "text": "告示写着：沉钟镇现有一千二百零七口。你翻开副本，秋季造报的总数是一千二百四十三。镇子小，造报出错也是常有的事。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": []
+    }
+   ]
+  },
+  {
+   "id": "SC_registry",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "户房在镇公所西厢：一张长桌，两摞册子，一只铁皮火盆，墙上挂着户房的章。书办周砚三十来岁，袖口套着蓝布套袖，起身给你倒茶。他接过你的公文看了一遍，说：“县里辛苦。册子都在这里，您随便看。”\n火盆是冷的，盆底铺着一层白灰。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 4
+      },
+      "text": "户房。周砚翻到正册最后一页，看了很久，合上。你进来时，他正把册子往桌子那头推，像推开一碗烫手的东西。"
+     },
+     {
+      "when": {
+       "op": "tier_cmp",
+       "var": "CS_lost",
+       "cmp": "ge",
+       "value": 2
+      },
+      "text": "户房。周砚抬头朝你笑了一下。你们好像已经核对过一遍，没什么要再问的。"
+     },
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "户房。周砚在誊册子，听见你进来，笔没停。他今天换了一副新套袖。"
+     },
+     {
+      "when": null,
+      "text": "户房。周砚在长桌那头，火盆在长桌这头。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_registry__compare",
+     "label": [
+      {
+       "when": {
+        "op": "tier_cmp",
+        "var": "CS_lost",
+        "cmp": "ge",
+        "value": 2
+       },
+       "text": "再核一遍副本和正册——大致对得上"
+      },
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_tally"
+       },
+       "text": "再拿副本对一遍正册"
+      },
+      {
+       "when": null,
+       "text": "拿秋季副本逐页对正册"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_tally"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "light"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "副本上的名字在正册里没有刮痕、没有空行，户号自己接上了",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_tally"
+          },
+          "text": "你又对了一遍。数目和上次一样，户号一样接得严丝合缝。周砚在一旁替你翻页，翻得很耐心。"
+         },
+         {
+          "when": null,
+          "text": "你从第一页对起。副本上有、正册上没有的名字，一个一个抄在纸边。正册上没有刮痕，没有空行，户号一个挨一个，像本来就这么排。对到最后，纸边是三十六个名字。\n周砚凑过来看了一眼：“这几户？没听过。”他说每天早上来，册子都比前一天短一行，“打霜降起，一天一行。”他说得很平常，像在说米价。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "risk",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_registry__guestbook",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_bound"
+       },
+       "text": "再翻翻流寓簿"
+      },
+      {
+       "when": null,
+       "text": "翻流寓簿"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bound"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "流寓簿一页没少；少的只是正册",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bound"
+          },
+          "text": "流寓簿还是那样，一页没少。你的名字在最后一行，墨已经干了。"
+         },
+         {
+          "when": null,
+          "text": "流寓簿记的是过路的货郎、走亲戚的、来修船的木匠。从秋天翻到今天，一页没少，一个名字没少。最后一行是你自己，周砚早上替你登的。\n“流寓的不入正册，”他说，“正册写现存，人就算在；写了亡故，就销户。规矩是这样。”\n少的只有正册。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_registry__lastpage",
+     "label": [
+      {
+       "when": null,
+       "text": "看正册最后一页"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "正册末行依次是王小满、陈家新妇、周砚（按时钟变体，不授予知识）",
+        "text": [
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 4
+          },
+          "text": "最后一行是周砚自己：户房书办，民国三十七年秋承户。他看见你在看，伸手把册子合上，又打开，推到你面前：“您看。”"
+         },
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 2
+          },
+          "text": "最后一行现在是陈家新妇，九月登册。再往后，什么也没有。你记得这一页原先长一点，可是说不出长了哪一行。周砚说，陈家的新妇手巧，镇上的鞋面都找她绣。"
+         },
+         {
+          "when": null,
+          "text": "正册最后三行：周砚，户房书办，今秋承户；陈家新妇，九月登册；王家女小满，十月满月登册。最后一行的墨最新。周砚说，王家的满月酒定在后天。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_registry__ashes",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_appendix"
+       },
+       "text": "再扒一遍火盆里的灰"
+      },
+      {
+       "when": null,
+       "text": "扒开火盆里的纸灰"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_finesse",
+      "risk": "low",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_appendix"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "残页：附册·下埠……现存……，数目烧掉了",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_appendix"
+          },
+          "text": "灰里没有别的了。你的指头是白的。"
+         },
+         {
+          "when": null,
+          "text": "灰底下压着半张没烧透的纸，边是焦的。抬头四个字：附册·下埠。下面一栏一栏，名字都烧去了，只剩每栏末尾两个字，栏栏一样：现存。年份那一格写着去年腊月，是老人的字，一笔一画。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "残页：附册·下埠……现存……，数目烧掉了（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "灰是轻的，一碰就散，扬起来落了你一袖子。底下什么也没剩。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_registry__press_zhou",
+     "label": [
+      {
+       "when": null,
+       "text": "追问周砚火盆里烧过什么"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": {
+      "op": "tier_cmp",
+      "var": "DP_wary",
+      "cmp": "lt",
+      "value": 2
+     },
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_persuasion",
+      "risk": "mid",
+      "outcomes_allowed": [
+       "success",
+       "failure",
+       "partial"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_appendix"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "周砚承认烧附册是为了应付清查空户令",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_appendix"
+          },
+          "text": "周砚这次答得很快：“就是那本。爷爷抄了一辈子的那本。”他不再看你。"
+         },
+         {
+          "when": null,
+          "text": "周砚沉默了一阵，说是爷爷留下的一本册子，叫附册，记的是下埠三十几户，年年腊月重抄一遍，户户都写现存。“下埠哪有人？”他说，“县里来了公文，清查空户，查实了是要问罪的。爷爷刚下葬，我就把它烧了。”\n他停了停，又说：“公文是县里发的。”"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "mid"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "周砚承认烧附册是为了应付清查空户令（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "周砚笑了笑，说烧的是旧账，冬天冷，烧来烤手。他起身把火盆端到墙角，回来给你续了茶。"
+         }
+        ]
+       }
+      ],
+      [
+       "partial",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "周砚承认烧附册是为了应付清查空户令（部分）",
+        "text": [
+         {
+          "when": null,
+          "text": "周砚说烧的是些废纸，空户的底子。“县里来了清查空户的公文，”他说，“留着那些，是给您添麻烦。”他从抽屉里取出公文给你看。上面盖的是你们科的章。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_registry__copy_help",
+     "label": [
+      {
+       "when": null,
+       "text": "帮周砚誊一页册子"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "down",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "帮周砚誊册，他的戒备松了一点",
+        "text": [
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 2
+          },
+          "text": "你替他誊了一页。誊到最后一行，你的笔停了一下。周砚把笔接过去，自己写完了。他道了谢，语气比昨天软。"
+         },
+         {
+          "when": null,
+          "text": "你替他誊了一页正册，字写得工整。周砚看了，说县里的人字好。他给你换了一杯热茶。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_registry__county_order",
+     "label": [
+      {
+       "when": null,
+       "text": "翻看随身带来的公文"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 0,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "县里的清查空户令",
+        "text": [
+         {
+          "when": null,
+          "text": "县政府民政科公函：查本县户口，秋季造报与各镇月报不符，着派员赴沉钟镇复核。另附本年清查空户令一份：各镇须于年内销去有户无人之空户，逾期查实，书办问罪。落款是你们科长的章。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": []
+    },
+    {
+     "id": "AC_registry__back",
+     "label": [
+      {
+       "when": null,
+       "text": "回石桥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bridge"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回石桥",
+        "text": [
+         {
+          "when": null,
+          "text": "你出了镇公所。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_belltower",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "钟楼是砖砌的，四层，木梯一层比一层窄。顶上悬着一口钟，钟绳垂到第三层，绳头磨得发黑。钟夫老魏坐在矮凳上补鞋，听见脚步，把鞋放下，问你是不是县里来的。\n他头顶的梁上有一排划痕，刀刻的，一道挨一道，很整齐。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "钟楼。老魏在擦钟。他说夜里敲完钟手发抖，白天擦一擦就好了。"
+     },
+     {
+      "when": null,
+      "text": "钟楼。老魏，矮凳，钟绳。梁上那排划痕。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_belltower__beam",
+     "label": [
+      {
+       "when": {
+        "op": "tier_cmp",
+        "var": "CS_lost",
+        "cmp": "ge",
+        "value": 2
+       },
+       "text": "看梁上那排划痕（木头老了，都这样）"
+      },
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_tally"
+       },
+       "text": "再看看梁上的刻痕"
+      },
+      {
+       "when": null,
+       "text": "看梁上的刻痕"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_tally"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "梁上三十六道刻痕，每夜一道，打霜降起",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_tally"
+          },
+          "text": "你又数了一遍，数目没变。最后一道的木茬还是白的。"
+         },
+         {
+          "when": null,
+          "text": "划痕一道一道，刀口朝着一个方向。你数了两遍：三十六道。最后一道的木茬还是白的。\n老魏说是他刻的，每夜敲完钟刻一道，打霜降起。“手痒，”他说，“记个数。”你问他记的是什么。他张了张嘴，说不上来。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_belltower__ask_ringer",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_strike_river"
+       },
+       "text": "再问老魏那一响"
+      },
+      {
+       "when": null,
+       "text": "问老魏子夜敲几下"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": {
+      "op": "tier_cmp",
+      "var": "DP_wary",
+      "cmp": "lt",
+      "value": 2
+     },
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_strike_river"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "老魏：十二下，那一下不是这口钟",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_strike_river"
+          },
+          "text": "老魏说：“跟您说过了，十二下。”他把钟绳往墙边挪了挪。"
+         },
+         {
+          "when": null,
+          "text": "“十二下，”老魏说，“我敲十二下。”你问那第十三下。他看了钟一眼，又看你：“那一下不是这口钟。”\n他说那一下的声音低，闷，像从水底下上来的。说完他低头补鞋，没再抬头。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_belltower__inscription",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_bell_sunk"
+       },
+       "text": "再看看钟上的铭文"
+      },
+      {
+       "when": null,
+       "text": "擦开钟上的铭文"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_perception",
+      "risk": "low",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bell_sunk"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "宣统元年重铸；旧钟庚子后沉了",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bell_sunk"
+          },
+          "text": "铭文还是那几行。“重铸”两个字刻得比别的深。"
+         },
+         {
+          "when": null,
+          "text": "你用袖子擦开钟腰上的绿锈，铭文露出来：“宣统元年重铸，沉钟镇公立。”\n重铸。你问老魏，原先那口钟呢。“庚子年以后就不在了，”他说，“沉在下埠了。”他说“沉”字的口气，像在说天气。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "宣统元年重铸；旧钟庚子后沉了（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "锈太厚，擦了半天只露出一个“元”字。老魏说别擦了，擦亮了，夜里晃眼。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_belltower__ring",
+     "label": [
+      {
+       "when": null,
+       "text": "自己拉一下钟绳"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_strike_river"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "mid"
+         }
+        ],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "mid"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "音色和那第十三下不同",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_strike_river"
+          },
+          "text": "你又拉了一下。钟声往四面散开，散得很匀。和那一下不一样。镇上有几扇窗推开，又关上了。"
+         },
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 2
+          },
+          "text": "你拉了一下钟绳。钟声又高又亮，往四面散开，半天才收。老魏从凳子上站起来，脸色变了：“白天不能敲。”\n你想起昨夜那第十三下：又低又闷，散不开，像压在很深的水底下。这口钟敲不出那个声音。"
+         },
+         {
+          "when": null,
+          "text": "你拉了一下钟绳。钟声又高又亮，往四面散开，半天才收。老魏从凳子上站起来，脸色变了：“白天不能敲。”他压低声音：“夜里那一下，不是这个声音。那一下是闷的，从河上来。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "risk",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_belltower__drink",
+     "label": [
+      {
+       "when": null,
+       "text": "陪老魏喝两口"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "down",
+          "intensity": "mid"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "陪老魏喝酒，他话多了一点",
+        "text": [
+         {
+          "when": null,
+          "text": "老魏从床底摸出一瓶黄酒，倒在两只茶盅里。他喝得慢，说他敲了三十年钟，没误过一次时辰。说到后来，他问你县里冬天冷不冷，屋里生不生炉子。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_belltower__back",
+     "label": [
+      {
+       "when": null,
+       "text": "回石桥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bridge"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回石桥",
+        "text": [
+         {
+          "when": null,
+          "text": "你扶着墙下了楼梯。木梯每一级都响。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_shrine",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "祠堂在巷底，门楣上的匾写着“沉钟镇公祠”，镇上几姓合祀。天井里立着一块碑，碑脚长了青苔。守祠的周四爷七十多岁，拄着拐，站在廊下看你，不问来意。\n正堂后面有一扇小门，门闩上挂着一把锁，没有锁上。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "祠堂。香炉里换了新灰。周四爷说今天是谁家的生日，说完自己想了想，没想起来是谁家。"
+     },
+     {
+      "when": null,
+      "text": "祠堂。天井里的碑，廊下的周四爷，正堂后那扇小门。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_shrine__stele",
+     "label": [
+      {
+       "when": null,
+       "text": "读天井里的水碑"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 0,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "碑文：赖东闸之力，上镇无一伤亡",
+        "text": [
+         {
+          "when": null,
+          "text": "碑是光绪二十七年立的：“庚子秋，大水，赖东闸之力，上镇无一伤亡。”底下一串捐资人的名字。碑末一行小字：户房学徒周慎之书。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": []
+    },
+    {
+     "id": "AC_shrine__backroom",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_drowned"
+       },
+       "text": "再进后屋看看"
+      },
+      {
+       "when": null,
+       "text": "推开后屋的门"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_stealth",
+      "risk": "low",
+      "outcomes_allowed": [
+       "success",
+       "failure",
+       "partial"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_drowned"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "三十九块无字牌位，每块底下刻一条小船",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_drowned"
+          },
+          "text": "后屋还是那样。牌位底下的小船，有一只的船头刻反了。"
+         },
+         {
+          "when": null,
+          "text": "后屋很窄，没有窗。靠墙一排木架，架上立着牌位，一块挨一块，都是空白的，一个字也没有。你数了：三十九块。每块的底座上刻着一条小船，刀法一样，是一个人刻的。\n香炉里有灰。最上面那层灰，是霜降以前的。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "mid"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "三十九块无字牌位，每块底下刻一条小船（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "门轴响了一声。周四爷在廊下说：“那是堆杂物的。”他一直看着你走回天井。"
+         }
+        ]
+       }
+      ],
+      [
+       "partial",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_drowned"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "三十九块无字牌位，每块底下刻一条小船（部分）",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_drowned"
+          },
+          "text": "你刚进门，周四爷的拐杖就在门框上敲了一下。你退了出来，他没说话。"
+         },
+         {
+          "when": null,
+          "text": "你刚看清架上是一排空白的牌位，三十九块，底座上都刻着小船，周四爷的拐杖就在门框上敲了一下。“后屋没什么好看的，”他说。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_shrine__accounts",
+     "label": [
+      {
+       "when": {
+        "op": "all",
+        "args": [
+         {
+          "op": "has",
+          "k": "KN_bell_sunk"
+         },
+         {
+          "op": "has",
+          "k": "KN_signal"
+         }
+        ]
+       },
+       "text": "再翻翻祠堂的公账"
+      },
+      {
+       "when": null,
+       "text": "翻祠堂的公账"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bell_sunk"
+         },
+         {
+          "type": "grant_knowledge",
+          "k": "KN_signal"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "庚子八月廿三钟夫加敲一响；次年春雇船沉旧钟于下埠",
+        "text": [
+         {
+          "when": {
+           "op": "all",
+           "args": [
+            {
+             "op": "has",
+             "k": "KN_bell_sunk"
+            },
+            {
+             "op": "has",
+             "k": "KN_signal"
+            }
+           ]
+          },
+          "text": "账还是那几页。“加敲一响”那一行旁边，有人用指甲划过一道。"
+         },
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bell_sunk"
+          },
+          "text": "你翻到庚子年那一册。八月廿三：“钟夫加敲一响，赏钱二百文。”同一天：“东闸启闸，工钱一千二百文。”两笔挨着，是一个人记的。那一响和那道闸，隔着一行字。"
+         },
+         {
+          "when": null,
+          "text": "公账一年一册，你翻到庚子年。八月廿三：“钟夫加敲一响，赏钱二百文。”同一天：“东闸启闸，工钱一千二百文。”次年开春：“雇船两只，沉旧钟于下埠，钱八百文。”宣统元年：“重铸新钟。”\n几笔都是一个人的字。整本账里，没有一笔写到下埠的人。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_shrine__elder",
+     "label": [
+      {
+       "when": null,
+       "text": "问周四爷庚子年的事"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_persuasion",
+      "risk": "mid",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "down",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "只得到一致的说辞：下埠从来没住过人",
+        "text": [
+         {
+          "when": null,
+          "text": "周四爷说庚子年他十四岁，水大，上镇一个人也没淹着，全靠东闸。“下埠？”他说，“下埠从来没住过人。”他说得很平和，像在纠正一个记错的日子。说完，他给你倒了一碗茶。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "只得到一致的说辞：下埠从来没住过人（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "周四爷说年纪大了，记不清。他说话时一直看着你的手——你手里拿着副本。他拄着拐回了屋。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_shrine__incense",
+     "label": [
+      {
+       "when": null,
+       "text": "给正堂的牌位上一炷香"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "down",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "上香，守祠人神色缓和",
+        "text": [
+         {
+          "when": null,
+          "text": "你上了香，作了揖。周四爷在廊下看着，点了点头。出巷口时，晒被子的女人朝你笑了一下。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_shrine__back",
+     "label": [
+      {
+       "when": null,
+       "text": "回石桥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bridge"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回石桥",
+        "text": [
+         {
+          "when": null,
+          "text": "你出了祠堂，巷子里没有人。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_pharmacy",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "济生堂门面不大，一排药斗子，柜台上摆着戥子。孙掌柜戴着老花镜在写账；学徒阿七蹲在后门口碾药，碾槽咯吱咯吱地响。阿七抬头看你，看得比镇上别的人久一点。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "济生堂。阿七在门口晒药，看见你，像有话要说。掌柜咳了一声，他又低下头去。"
+     },
+     {
+      "when": null,
+      "text": "济生堂。药斗子，戥子，碾槽的声音。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_pharmacy__ledger",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_tally"
+       },
+       "text": "再翻翻赊账"
+      },
+      {
+       "when": null,
+       "text": "翻柜台上的赊账"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_tally"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "up",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "老魏三十六帖安神药，一夜一帖，从霜降起",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_tally"
+          },
+          "text": "赊账又添了一行：钟楼老魏，安神药一帖。"
+         },
+         {
+          "when": null,
+          "text": "掌柜去后面取药，账本摊在柜台上。赊账里有一户记得最密：钟楼老魏，安神药一帖，一天一行，从霜降那天起。你数了数，三十六行。\n掌柜回来看见你在看，把账本合上：“老魏夜里睡不好。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_pharmacy__apprentice",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_bound"
+       },
+       "text": "再和阿七说说话"
+      },
+      {
+       "when": null,
+       "text": "和碾药的阿七说话"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bound"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿七：王家的满月酒怎么不摆了？全镇只有他问",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bound"
+          },
+          "text": "阿七小声把那些名字又念了一遍，念得很熟，像在背书。"
+         },
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 3
+          },
+          "text": "阿七问你，王家的满月酒怎么不摆了。他去送过红蛋，王家生了个女儿，叫小满。可是今天他去问，王家的人说家里没有小孩。“掌柜也说没有，”他说，“街上的人都说没有。”他把碾轮推了一下：“我是船上捡来的，册上没有我。我记得。”"
+         },
+         {
+          "when": null,
+          "text": "阿七问你，铁匠家的二儿子去哪儿了。上个月还跟他一起摸过螺蛳，现在铁匠说自己只有一个儿子。他一口气说了七八个名字，说镇上的人都说没这些人。\n“我是船上捡来的，册上没有我，”他说，“我记得。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_pharmacy__keeper",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_appendix"
+       },
+       "text": "再问掌柜老周的事"
+      },
+      {
+       "when": null,
+       "text": "问掌柜老周临终的事"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": {
+      "op": "tier_cmp",
+      "var": "DP_wary",
+      "cmp": "lt",
+      "value": 2
+     },
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_persuasion",
+      "risk": "low",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_appendix"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "老周每年腊月来借灯油，说要把“现存”的抄一遍",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_appendix"
+          },
+          "text": "掌柜说该说的都说了。他给你包了一包陈皮，说驱寒。"
+         },
+         {
+          "when": null,
+          "text": "孙掌柜说，老周是他送的终。老周每年腊月来借一壶灯油，说要把“现存”的抄一遍，抄一夜，天亮还壶。“抄的什么，他不说，我也没问。”老周走的那天拉着他的手，念叨今年还没抄。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "老周每年腊月来借灯油，说要把“现存”的抄一遍（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "掌柜说老周走得安稳，没留什么话。他低头写账，写了几个字，又划掉了。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_pharmacy__grind",
+     "label": [
+      {
+       "when": null,
+       "text": "帮阿七碾一会儿药"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [
+         {
+          "var": "DP_wary",
+          "direction": "down",
+          "intensity": "light"
+         }
+        ],
+        "is_doom_omen": false,
+        "narration_seed": "帮着碾药，掌柜的戒备松了一点",
+        "text": [
+         {
+          "when": null,
+          "text": "你接过碾轮，碾了一刻钟。阿七在旁边分药。掌柜从镜片上面看了你一眼，没说什么，给你倒了一碗姜茶。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_pharmacy__back",
+     "label": [
+      {
+       "when": null,
+       "text": "回石桥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bridge"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回石桥",
+        "text": [
+         {
+          "when": null,
+          "text": "你出了药铺，身上一股甘草味。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_dock",
+   "kind": "normal",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "河埠的石阶一级一级伸进水里。几条乌篷船拴在桩上，船户在船头生炉子，烟贴着水面走。往东看，下埠那一片全在雾里，雾不动。\n一条船上坐着个五十来岁的汉子在补网。镇上的人说，码头的人“不是镇上的”。他叫阿根。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 5
+      },
+      "text": "码头。末班船靠在石阶下，船夫在抽烟。阿根的船拴在老地方。东边的雾矮了一截。"
+     },
+     {
+      "when": {
+       "op": "clock_cmp",
+       "cmp": "ge",
+       "value": 3
+      },
+      "text": "码头。阿根在船头生炉子，看见你，把一张矮凳踢了过来。"
+     },
+     {
+      "when": null,
+      "text": "码头。石阶，乌篷船，东边的雾。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_dock__waterline",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_strike_river"
+       },
+       "text": "再看石阶上的水痕"
+      },
+      {
+       "when": null,
+       "text": "看石阶上的水痕"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_strike_river"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "水痕每夜退一指，新痕都在子夜之后",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_strike_river"
+          },
+          "text": "又多了一道。新的那道还湿着。"
+         },
+         {
+          "when": null,
+          "text": "石阶上有一道道水痕，一道比一道低，间隔一样，像拿尺子量过。最低的那道还湿着。\n阿根说河每夜退一指。“子时那一下以后退的，”他说，“你们镇上的人说，河一向这么低。”他朝东边扬了扬下巴：“那一下是从河上来的。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_dock__agen_flood",
+     "label": [
+      {
+       "when": {
+        "op": "all",
+        "args": [
+         {
+          "op": "has",
+          "k": "KN_drowned"
+         },
+         {
+          "op": "has",
+          "k": "KN_bell_sunk"
+         }
+        ]
+       },
+       "text": "再听阿根讲庚子年"
+      },
+      {
+       "when": null,
+       "text": "问阿根庚子年的事"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_persuasion",
+      "risk": "low",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_drowned"
+         },
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bell_sunk"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿根的奶奶数过，三十九口；老钟是他爷爷撑船沉下去的",
+        "text": [
+         {
+          "when": {
+           "op": "all",
+           "args": [
+            {
+             "op": "has",
+             "k": "KN_drowned"
+            },
+            {
+             "op": "has",
+             "k": "KN_bell_sunk"
+            }
+           ]
+          },
+          "text": "阿根说他都讲过了。他把烟锅在船帮上磕了磕。"
+         },
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_drowned"
+          },
+          "text": "阿根说起那口钟。第二年开春，镇上雇了他爷爷的船，把钟楼上那口旧钟沉到下埠去了。“就沉在下埠街口，”他说，“我爷爷说，钟下水的时候，自己响了一声。”"
+         },
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bell_sunk"
+          },
+          "text": "阿根说他奶奶是庚子年那夜活下来的，坐在澡盆里漂到了桑树梢上。她数过，下埠一共淹死三十九口，一个一个数的，数了一辈子。“不在你们册上，”他说，“死了也不算死。”"
+         },
+         {
+          "when": null,
+          "text": "阿根说他奶奶是庚子年那夜活下来的，坐在澡盆里漂到了桑树梢上。她数过，下埠一共淹死三十九口，一个一个数的，数了一辈子。“不在你们册上，”他说，“死了也不算死。”\n他补了一会儿网，又说：第二年开春，镇上雇了他爷爷的船，把钟楼上那口旧钟沉到下埠去了。“就沉在下埠街口，”他说，“我爷爷说，钟下水的时候，自己响了一声。”"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿根的奶奶数过，三十九口；老钟是他爷爷撑船沉下去的（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根说县里的人他见得多了，问完就走。他低头补网，梭子在网眼里穿进穿出。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_dock__agen_vanished",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_bound"
+       },
+       "text": "再听阿根说那些人"
+      },
+      {
+       "when": null,
+       "text": "问阿根认不认得不见的人"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_bound"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "他一个个叫得出名字：你们册上的人，我们记得",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_bound"
+          },
+          "text": "阿根又说了几个名字。你在副本上一个一个找到了。"
+         },
+         {
+          "when": null,
+          "text": "阿根一个一个叫得出来：铁匠家的二儿子，豆腐店的老太太，李家刚过门的那个……他说他们来船上买过鱼，赊过账，有一个还欠他三个铜板。\n“你们册上的人，你们自己不记得，”他说，“我们记得。我们本来就不在册上。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_dock__hire",
+     "label": [
+      {
+       "when": null,
+       "text": "请阿根撑船"
+      }
+     ],
+     "visible_when": {
+      "op": "flag",
+      "var": "FL_boat",
+      "value": false
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_persuasion",
+      "risk": "mid",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_boat",
+          "value": true
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿根答应撑船",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根看了你很久，说：“行。”他把网收进舱里，“去哪里，等你想好了再说。夜里响过一回，水才让路。”"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿根答应撑船（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根说他的船不载县里的人。他往炉子里添了一块炭，不再理你。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "social"
+     ]
+    },
+    {
+     "id": "AC_dock__say_number",
+     "label": [
+      {
+       "when": null,
+       "text": "对阿根说出那个数"
+      }
+     ],
+     "visible_when": {
+      "op": "flag",
+      "var": "FL_boat",
+      "value": false
+     },
+     "enabled_when": {
+      "op": "has",
+      "k": "KN_drowned"
+     },
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_boat",
+          "value": true
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "说出那个数，阿根点头答应撑船",
+        "text": [
+         {
+          "when": null,
+          "text": "你说：三十九口。\n阿根补网的手停了。他把梭子插在网上，站起来解缆绳：“上来吧。往哪里撑，你说。夜里响过一回，水才让路。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_dock__cp_bend",
+     "label": [
+      {
+       "when": null,
+       "text": "让阿根把船撑往钟楼底下的河湾"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_river",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_boat",
+        "value": true
+       },
+       {
+        "op": "clock_cmp",
+        "cmp": "ge",
+        "value": 2
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_cp_river",
+          "value": true
+         },
+         {
+          "type": "move_to",
+          "scene": "SC_sluice"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "mid"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "先在河湾空等了一程，阿根才改道把你放在东闸",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根把船撑到钟楼底下的河湾，停了篙。水是死的，什么也没有。等了不知多久，一声闷响从下游远远地来，水面起了一圈纹。阿根低声骂了一句，掉头往下游撑，一直撑到东闸才停：“剩下的路，你自己走。”\n镇子早就看不见了。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move",
+      "risk"
+     ]
+    },
+    {
+     "id": "AC_dock__cp_quay",
+     "label": [
+      {
+       "when": null,
+       "text": "让阿根把船撑往下埠的旧河道"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_river",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_boat",
+        "value": true
+       },
+       {
+        "op": "clock_cmp",
+        "cmp": "ge",
+        "value": 2
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_cp_river",
+          "value": true
+         },
+         {
+          "type": "move_to",
+          "scene": "SC_oldquay"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "船进下埠的旧河道，停在旧街口",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根没说话，把船头掉向东边。雾合上来，镇子在身后退成一排灰影，再回头，就没有了。水越来越浅，船底擦着什么，一下，一下，像擦着屋瓦。\n阿根停了篙：“到了。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_dock__cp_sluice",
+     "label": [
+      {
+       "when": null,
+       "text": "让阿根把船撑往上游那道东闸"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_river",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_boat",
+        "value": true
+       },
+       {
+        "op": "clock_cmp",
+        "cmp": "ge",
+        "value": 2
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_cp_river",
+          "value": true
+         },
+         {
+          "type": "move_to",
+          "scene": "SC_sluice"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "light"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "船靠东闸",
+        "text": [
+         {
+          "when": null,
+          "text": "阿根把船往上游撑。东闸的石墩从雾里露出来，闸门半开，铁锈一片一片挂着。他把船靠在闸墩下：“从这里往下走，就是下埠。我在这里等。”\n你回头看，镇子已经不在雾外面了。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move",
+      "risk"
+     ]
+    },
+    {
+     "id": "AC_dock__leave",
+     "label": [
+      {
+       "when": null,
+       "text": "搭末班船回县城"
+      }
+     ],
+     "visible_when": {
+      "op": "clock_cmp",
+      "cmp": "ge",
+      "value": 5
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "end_scenario",
+          "ending": "ED_survive_boat"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "搭末班船离开，报告写“户口数有出入，原因待查”",
+        "text": [
+         {
+          "when": null,
+          "text": "你把副本收进包里，上了船。船夫收了你的船钱，数了两遍。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_dock__back",
+     "label": [
+      {
+       "when": null,
+       "text": "回石桥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bridge"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回石桥",
+        "text": [
+         {
+          "when": null,
+          "text": "你踩着湿石阶往回走。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_midnight",
+   "kind": "interrupt",
+   "act": "AT_town",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "钟声把你叫醒——也许你一直没睡。钟楼在敲子时。一下，两下。你数着。\n窗外的镇子没有一盏灯，所有的门都关着，好像每扇门后面都有人在数。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "flag",
+       "var": "FL_cp_river",
+       "value": true
+      },
+      "text": "子时。钟楼的声音隔着雾从很远的地方传过来，一下，两下，薄得像纸。你数着。脚下的泥一紧，像有什么东西在底下翻了个身。"
+     },
+     {
+      "when": {
+       "op": "tier_cmp",
+       "var": "CS_lost",
+       "cmp": "ge",
+       "value": 2
+      },
+      "text": "子时。钟在敲。你数到十二，就不想再数了。"
+     },
+     {
+      "when": {
+       "op": "has",
+       "k": "KN_strike_river"
+      },
+      "text": "又是子时。钟楼敲第一下的时候，你的耳朵已经转向了河那边。"
+     },
+     {
+      "when": null,
+      "text": "又是子时。钟楼开始敲。你知道会有第十三下，还是数着，一下，两下。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_midnight__count",
+     "label": [
+      {
+       "when": {
+        "op": "tier_cmp",
+        "var": "CS_lost",
+        "cmp": "ge",
+        "value": 2
+       },
+       "text": "数钟声：十二下"
+      },
+      {
+       "when": null,
+       "text": "数钟声"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_strike_river"
+         },
+         {
+          "type": "exit_interrupt"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "mid"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "第十三下从低处来，从河上",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_strike_river"
+          },
+          "text": "十二下。停了一拍。第十三下又从那个方向来，低，闷，散不开。你数完了，手心是湿的。"
+         },
+         {
+          "when": null,
+          "text": "……十，十一，十二。钟楼停了。\n停了一拍，第十三下来了——不是从钟楼，是从低处，从河上，从东边那片雾里，又低又闷，像隔着很深的水敲在一口很大的钟上。\n你数完了，发现自己在点头，像在应一声点名。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "risk",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_midnight__window",
+     "label": [
+      {
+       "when": {
+        "op": "flag",
+        "var": "FL_cp_river",
+        "value": true
+       },
+       "text": "抬头往镇子的方向看"
+      },
+      {
+       "when": null,
+       "text": "推开窗往外看"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_perception",
+      "risk": "mid",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "exit_interrupt"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "户房的灯亮着，周砚守着册子看末行一点点淡下去",
+        "text": [
+         {
+          "when": {
+           "op": "flag",
+           "var": "FL_cp_river",
+           "value": true
+          },
+          "text": "雾里看不见镇子，只有一点灯光，在镇公所的方向，亮了很久，后来灭了。"
+         },
+         {
+          "when": {
+           "op": "clock_cmp",
+           "cmp": "ge",
+           "value": 4
+          },
+          "text": "户房的窗还亮着。周砚坐在长桌边，正册摊在面前，他低头看着最后一行，一动不动。灯油快烧干了。"
+         },
+         {
+          "when": null,
+          "text": "整条街只有镇公所西厢亮着灯。隔着窗纸，你看见周砚坐在长桌前，正册摊开，他低头看着最后一页，看着什么一点一点淡下去。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [
+         {
+          "type": "exit_interrupt"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "户房的灯亮着，周砚守着册子看末行一点点淡下去（失败）",
+        "text": [
+         {
+          "when": {
+           "op": "flag",
+           "var": "FL_cp_river",
+           "value": true
+          },
+          "text": "雾太重，什么也看不见。"
+         },
+         {
+          "when": null,
+          "text": "窗外的雾太重，什么也看不见。你关上窗，钟声已经停了。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_midnight__cover",
+     "label": [
+      {
+       "when": null,
+       "text": "捂住耳朵，等它过去"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "exit_interrupt"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "捂住耳朵，等那一响过去",
+        "text": [
+         {
+          "when": null,
+          "text": "你捂住耳朵。钟声从指缝里钻进来，你不去数它。等手放下，四下已经静了。你不知道它敲了几下。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_sluice",
+   "kind": "normal",
+   "act": "AT_river",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "东闸是两座石墩夹着一道木闸门，闸门半开，铁链锈成了一根棍子。闸房在石墩上，没有门，墙上有墨写的字。往下游看，河床干了大半，一条泥路弯进雾里，通向下埠。\n阿根坐在船上抽烟，不肯上岸。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": null,
+      "text": "东闸。闸房，半开的闸门，往下游去的泥路。阿根的烟锅在雾里一明一暗。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_sluice__gearhouse",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_drowned"
+       },
+       "text": "再读闸房墙上的字"
+      },
+      {
+       "when": null,
+       "text": "读闸房墙上的字"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_drowned"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "墙上记着：下埠船户三十九口，未报",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_drowned"
+          },
+          "text": "墙上的字还在。“未报”两个字写得最小。"
+         },
+         {
+          "when": null,
+          "text": "墙上是闸夫的记事，一年一行，多半是“水平”“修链”。庚子年那一行写得很长：“八月廿三，水入下埠。下埠船户三十九口，未报。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_sluice__agen_gate",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_signal"
+       },
+       "text": "再问阿根这道闸"
+      },
+      {
+       "when": null,
+       "text": "问阿根这道闸"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_signal"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "阿根：奶奶说钟敲到十三，闸就开了",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_signal"
+          },
+          "text": "阿根不想再说了。他把烟锅翻过来，在船帮上磕得很响。"
+         },
+         {
+          "when": null,
+          "text": "阿根说，他奶奶讲过：那夜钟楼敲到十二，停了一停，又敲了一下，闸就开了。“那一下是号，”他说，“敲钟的是户房的学徒，姓周，十九岁。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_sluice__wheel",
+     "label": [
+      {
+       "when": null,
+       "text": "扳一扳闸上的绞盘"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": {
+      "tag": "RQ_physique",
+      "risk": "mid",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_signal"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "mid"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "绞盘沉得像压着整条河",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_signal"
+          },
+          "text": "绞盘转了半圈，卡住了。铁锈的味道沾在你手上，洗不掉。"
+         },
+         {
+          "when": null,
+          "text": "你扳动绞盘，铁链哗啦响了一声。木柄上刻着一行小字：“钟鸣十三，启。”刻得很深，是用刀尖一下一下凿出来的。你的手心被铁锈磨破了。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "mid"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "绞盘沉得像压着整条河（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "绞盘纹丝不动。你使劲的时候，耳朵里嗡了一声，像远处有什么敲了一下。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "risk",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_sluice__downstream",
+     "label": [
+      {
+       "when": null,
+       "text": "沿干河床往下埠走"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 2,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_oldquay"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "沿旧河床往下走，到了下埠",
+        "text": [
+         {
+          "when": null,
+          "text": "泥路很软，一脚下去，鞋就不见了。你走了很久，雾里先露出屋脊，再露出门框。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_sluice__shore",
+     "label": [
+      {
+       "when": null,
+       "text": "回到船上，让阿根送你去赶末班船"
+      }
+     ],
+     "visible_when": {
+      "op": "clock_cmp",
+      "cmp": "ge",
+      "value": 5
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "end_scenario",
+          "ending": "ED_survive_boat"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "拉着船绳回岸，赶上末班船",
+        "text": [
+         {
+          "when": null,
+          "text": "你回到闸下。阿根什么也没问，把船掉了头。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_oldquay",
+   "kind": "normal",
+   "act": "AT_river",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "下埠是一条街，两排木板房，泥埋到窗台。门都开着，门框上钉着门牌，一号，二号，三号，一直排进雾里。屋里的东西都还在：灶，碗柜，挂在梁上的竹篮，全是泥。没有一根骨头。\n街口的水面上冒着细小的气泡，一下，一下。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "has",
+       "k": "KN_where"
+      },
+      "text": "下埠。门都开着。你知道现在门后面住着谁，所以不往里看。"
+     },
+     {
+      "when": null,
+      "text": "下埠旧街。门牌，泥，街口冒泡的水面。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_oldquay__doors",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_drowned"
+       },
+       "text": "再沿街数一遍"
+      },
+      {
+       "when": null,
+       "text": "数街两边的门"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_drowned"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "三十九扇门，门牌都在，没有一块写着户主",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_drowned"
+          },
+          "text": "还是那个数。"
+         },
+         {
+          "when": null,
+          "text": "门牌从一号排到十四号。每间屋的门框上用刀刻着人数：二，四，三，一……你一路走一路加，走到街尾，是三十九。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_oldquay__house",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_where"
+       },
+       "text": "再进那间屋看看"
+      },
+      {
+       "when": null,
+       "text": "进门牌一号那间屋"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_where"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "王小满的银锁挂在门后，绳子是新的",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_where"
+          },
+          "text": "银锁还挂在门后。红绳是干的，这间屋里只有它是干的。"
+         },
+         {
+          "when": null,
+          "text": "屋里的灶冷着。泥上有一行小脚印，很新，走到灶边就没有了。门后的钉子上挂着一把银锁，锁片上刻着“长命百岁”，背面刻着“王小满”。绳子是新的红绳。\n被取走的人到了下埠。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_oldquay__call",
+     "label": [
+      {
+       "when": null,
+       "text": "朝雾里喊一个不见了的人的名字"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "once",
+     "check": {
+      "tag": "RQ_will",
+      "risk": "high",
+      "outcomes_allowed": [
+       "success",
+       "failure"
+      ]
+     },
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_where"
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "heavy"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "喊出名字，水声里有东西应了一下",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_where"
+          },
+          "text": "你喊了一个副本上的名字。街尾的一扇门里有人应了一声，应得很轻。接着，别的门里也有人应，一声，又一声，应的都是你喊的那个名字。你没有再喊。"
+         },
+         {
+          "when": null,
+          "text": "你喊了一个副本上的名字。街尾的一扇门里有人应了一声，应得很轻。接着，别的门里也有人应，一声，又一声，应的都是你喊的那个名字。\n被取走的人到了下埠，和这里的人住在一起了。"
+         }
+        ]
+       }
+      ],
+      [
+       "failure",
+       {
+        "effects": [],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "heavy"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "喊出名字，水声里有东西应了一下（失败）",
+        "text": [
+         {
+          "when": null,
+          "text": "你张开嘴，喊出来的是一个你不认识的名字。雾里没有人应。你想不起来刚才要喊的是谁。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "risk",
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_oldquay__to_bellpit",
+     "label": [
+      {
+       "when": null,
+       "text": "往水声低的地方走"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "move_to",
+          "scene": "SC_bellpit"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "往水声低的地方走，找到沉钟",
+        "text": [
+         {
+          "when": null,
+          "text": "你往街口走。泥越来越深，到了膝盖。水面上一圈一圈的纹，都从一个地方散出来。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "move"
+     ]
+    },
+    {
+     "id": "AC_oldquay__shore",
+     "label": [
+      {
+       "when": null,
+       "text": "回到船上，去赶末班船"
+      }
+     ],
+     "visible_when": {
+      "op": "clock_cmp",
+      "cmp": "ge",
+      "value": 5
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "end_scenario",
+          "ending": "ED_survive_boat"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回岸赶上末班船",
+        "text": [
+         {
+          "when": null,
+          "text": "你转身往回走。身后的门一扇一扇开着，没有一扇关上。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SC_bellpit",
+   "kind": "normal",
+   "act": "AT_river",
+   "text": {
+    "first_visit": [
+     {
+      "when": null,
+      "text": "街口的泥里斜插着一口钟，钟口朝下，埋了一大半，露出来的钟顶长满了螺壳。钟身上铸的字被泥糊住了。你把手放上去，铁是温的。\n四周的水面一圈一圈起纹，从钟底下往外散。"
+     }
+    ],
+    "revisit": [
+     {
+      "when": {
+       "op": "flag",
+       "var": "FL_bell_open",
+       "value": true
+      },
+      "text": "沉钟。钟口清开了，内壁上的字在水光里一行一行地晃。"
+     },
+     {
+      "when": null,
+      "text": "沉钟。螺壳，泥，温的铁。"
+     }
+    ]
+   },
+   "actions": [
+    {
+     "id": "AC_bellpit__clear",
+     "label": [
+      {
+       "when": null,
+       "text": "清开钟口的淤泥"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "once",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_flag",
+          "var": "FL_bell_open",
+          "value": true
+         }
+        ],
+        "cost_tags": [
+         {
+          "var": "CS_lost",
+          "intensity": "heavy"
+         }
+        ],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "清开淤泥，钟的内壁刻满了字",
+        "text": [
+         {
+          "when": null,
+          "text": "你跪在泥里，用手把钟口的淤泥一把一把扒开。扒到后来，泥里混着碎螺壳和一些说不清的东西，你不去看。钟口露出一圈，你探进头去：内壁上刻满了字，一行一行，从上到下，密密麻麻。都是名字。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "risk"
+     ]
+    },
+    {
+     "id": "AC_bellpit__read",
+     "label": [
+      {
+       "when": {
+        "op": "has",
+        "k": "KN_appendix"
+       },
+       "text": "再读一遍钟壁上的字"
+      },
+      {
+       "when": null,
+       "text": "借着水光读钟壁上的字"
+      }
+     ],
+     "visible_when": {
+      "op": "flag",
+      "var": "FL_bell_open",
+      "value": true
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "grant_knowledge",
+          "k": "KN_appendix"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "名字底下一行小字：光绪二十七年起，岁岁腊月，现存。慎之",
+        "text": [
+         {
+          "when": {
+           "op": "has",
+           "k": "KN_appendix"
+          },
+          "text": "名字还是那些名字。“现存”两个字，刻得最深。"
+         },
+         {
+          "when": null,
+          "text": "名字是一户一户刻的，户主在前，人口在后。每一户的末尾都刻着两个小字：现存。\n最下面另有一行，字小，刀法生涩：“光绪二十七年起，岁岁腊月，录入附册，现存。慎之。”"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "investigate"
+     ]
+    },
+    {
+     "id": "AC_bellpit__cp_dead",
+     "label": [
+      {
+       "when": null,
+       "text": "在副本末页，照钟壁上的名字逐户登记，注“已故”"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_ledger",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_bell_open",
+        "value": true
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_progress",
+          "var": "PG_answer",
+          "value": 2
+         },
+         {
+          "type": "end_scenario",
+          "ending": "ED_fail_reconciled"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "销籍等于再关一次门，剩下几响一口气敲完",
+        "text": [
+         {
+          "when": null,
+          "text": "你一户一户抄下来，每户末尾写上“已故”。这是该有的规矩，他们本该有一条死亡登记。最后一笔落下，钟身在你掌心里一震。接着又一震，又一震，一下接一下，不再等子时。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bellpit__cp_vanished",
+     "label": [
+      {
+       "when": null,
+       "text": "在副本末页，把霜降后不见的那些人逐户补登回去"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_ledger",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_bell_open",
+        "value": true
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_progress",
+          "var": "PG_answer",
+          "value": 3
+         },
+         {
+          "type": "end_scenario",
+          "ending": "ED_fail_taken"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "补一个，墨迹退一个，最后退到你自己",
+        "text": [
+         {
+          "when": null,
+          "text": "你从霜降那天的名字补起。写下第一个，回头看，前一页上的一个名字淡了。你写得更快，它们淡得也更快。最后，你的笔停在一个很熟的名字上——是你自己的笔迹，写着你自己的名字。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bellpit__cp_living",
+     "label": [
+      {
+       "when": null,
+       "text": "在副本末页，照钟壁上的名字逐户登记，注“现存”"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_ledger",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_bell_open",
+        "value": true
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_progress",
+          "var": "PG_answer",
+          "value": 1
+         },
+         {
+          "type": "end_scenario",
+          "ending": "ED_true_settled"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "按户写下名字，每行注现存，盖骑缝印",
+        "text": [
+         {
+          "when": null,
+          "text": "你翻开副本末页，蘸了印泥，一户一户地抄：户主，人口，每户末尾写上“现存”。写到最后一户，你的手已经不抖了。你在骑缝处盖上县印。\n钟里有什么东西松了一下，像一口憋了很久的气。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bellpit__cp_self",
+     "label": [
+      {
+       "when": null,
+       "text": "在副本末页，把你自己的名字工整地登在最后一行"
+      }
+     ],
+     "visible_when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "flag",
+        "var": "FL_cp_ledger",
+        "value": false
+       },
+       {
+        "op": "flag",
+        "var": "FL_bell_open",
+        "value": true
+       }
+      ]
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "set_progress",
+          "var": "PG_answer",
+          "value": 4
+         },
+         {
+          "type": "end_scenario",
+          "ending": "ED_fail_taken"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "钟收下了你，第十三响照旧",
+        "text": [
+         {
+          "when": null,
+          "text": "你在末行写下自己的名字、籍贯、年岁，写得很工整，像填一张寻常的表格。盖上县印。\n钟里很静。然后，很远的地方，镇子那边的钟楼开始敲，不是子时。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bellpit__wait",
+     "label": [
+      {
+       "when": null,
+       "text": "守在钟边"
+      }
+     ],
+     "visible_when": {
+      "op": "true"
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "守着钟，水声一圈圈荡开",
+        "text": [
+         {
+          "when": {
+           "op": "flag",
+           "var": "FL_bell_open",
+           "value": true
+          },
+          "text": "你守着钟口。水纹一圈一圈地散，散到你脚边就没了。"
+         },
+         {
+          "when": null,
+          "text": "你守在钟边。铁是温的。过一会儿，又温了一点。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    },
+    {
+     "id": "AC_bellpit__shore",
+     "label": [
+      {
+       "when": null,
+       "text": "离开这里，去赶末班船"
+      }
+     ],
+     "visible_when": {
+      "op": "clock_cmp",
+      "cmp": "ge",
+      "value": 5
+     },
+     "enabled_when": null,
+     "repeat": "repeatable",
+     "check": null,
+     "time_cost": 1,
+     "outcomes": [
+      [
+       "success",
+       {
+        "effects": [
+         {
+          "type": "end_scenario",
+          "ending": "ED_survive_boat"
+         }
+        ],
+        "cost_tags": [],
+        "disposition_tags": [],
+        "is_doom_omen": false,
+        "narration_seed": "回岸赶上末班船",
+        "text": [
+         {
+          "when": null,
+          "text": "你把副本合上，夹在腋下往回走。走出很远，水面上的纹还在一圈一圈地散。"
+         }
+        ]
+       }
+      ]
+     ],
+     "tags": [
+      "wait"
+     ]
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": "EV_tick_dusk1",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "第一日黄昏：各家关门前在门口数人，数完说“齐了”",
+   "text": [
+    {
+     "when": null,
+     "text": "天擦黑了。镇上的门一扇一扇关起来。关门前，每家都有人站在门口往里数一遍，数完说一声“齐了”，才落闩。"
+    }
+   ]
+  },
+  {
+   "id": "EV_tick_night1",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [
+    {
+     "type": "enter_interrupt",
+     "scene": "SC_midnight"
+    }
+   ],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "第一夜子时：钟楼开始敲，第十三下从低处来",
+   "text": [
+    {
+     "when": null,
+     "text": "子时到了。"
+    }
+   ]
+  },
+  {
+   "id": "EV_tick_day2",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "第二日：王家门口晾的小衣裳收了，没人记得收给谁",
+   "text": [
+    {
+     "when": {
+      "op": "flag",
+      "var": "FL_cp_river",
+      "value": true
+     },
+     "text": "雾里天亮了。你分不清这是第几天。"
+    },
+    {
+     "when": null,
+     "text": "天亮了。王家门口晾着的那件小红袄收起来了，竹竿空着。王家的女人在门口洗菜。你问她，她说家里没有小孩，竹竿是晾被面的。"
+    }
+   ]
+  },
+  {
+   "id": "EV_tick_night2",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [
+    {
+     "type": "enter_interrupt",
+     "scene": "SC_midnight"
+    }
+   ],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "第二夜子时：钟声再起，第十三下从低处来",
+   "text": [
+    {
+     "when": {
+      "op": "flag",
+      "var": "FL_cp_river",
+      "value": true
+     },
+     "text": "子时快到了。雾里很静，静得能听见镇子那边隔着水传来的第一下钟声。"
+    },
+    {
+     "when": null,
+     "text": "子时到了。钟楼又开始敲。"
+    }
+   ]
+  },
+  {
+   "id": "EV_tick_dusk3",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": true,
+   "narration_seed": "第三日黄昏：末班船靠岸，下埠的水退到屋脊",
+   "text": [
+    {
+     "when": {
+      "op": "flag",
+      "var": "FL_cp_river",
+      "value": true
+     },
+     "text": "又一个黄昏。脚下的水退下去一截，露出来的泥里有一排小船的刻痕。远处有船笛响了两声，是末班船。你在心里数了一遍你还记得的名字，少了一个。你想不起来少的是谁。"
+    },
+    {
+     "when": null,
+     "text": "第三天的黄昏。末班船靠了岸，船笛响了两声。东边的雾矮下去，下埠的屋脊露出了一排。你在本子上写下“一千二百零七”，看了一会儿，划掉了。你不确定自己为什么要划。"
+    }
+   ]
+  },
+  {
+   "id": "EV_tick_night3",
+   "kind": "tick",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [
+    {
+     "type": "end_scenario",
+     "ending": "ED_fail_reconciled"
+    }
+   ],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": true,
+   "narration_seed": "第三夜子时：第十三响之后，你数到十二",
+   "text": [
+    {
+     "when": null,
+     "text": "子时。钟楼敲了十二下。你等着。那一下来了，很轻，像有人在你耳边应了一声：“齐了。”"
+    }
+   ]
+  },
+  {
+   "id": "EV_lost_1",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "你发现自己在笔记本上写的是镇上的数目",
+   "text": [
+    {
+     "when": null,
+     "text": "你低头看笔记，发现自己刚才写下的是镇上的数目。你看着那个数目，觉得它没错。"
+    }
+   ]
+  },
+  {
+   "id": "EV_lost_2",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "回想昨夜的钟声，你记得的是十二下，翻了笔记才知道是十三",
+   "text": [
+    {
+     "when": null,
+     "text": "你想起昨夜的钟声，你记得的是十二下。翻开笔记，上面是你自己的字：十三。"
+    }
+   ]
+  },
+  {
+   "id": "EV_lost_3",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "复核表已经用你的笔迹填好，只差签名",
+   "text": [
+    {
+     "when": null,
+     "text": "你从包里取出复核表，发现它已经填好了，是你的笔迹，各栏工整，只差一个签名。"
+    }
+   ]
+  },
+  {
+   "id": "EV_wary_1",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "街上的人对你笑得很齐",
+   "text": [
+    {
+     "when": null,
+     "text": "街上的人对你笑，笑得很齐。你走过去，身后的说话声停了，等你走远了，才又响起来。"
+    }
+   ]
+  },
+  {
+   "id": "EV_wary_2",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "镇公所和药铺对你落了门闩",
+   "text": [
+    {
+     "when": null,
+     "text": "你转过巷口，听见镇公所落门闩的声音，接着是药铺的。没有人看你，也没有人赶你。"
+    }
+   ]
+  },
+  {
+   "id": "EV_wary_0d",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "有人往你手里塞了一只烤山芋，没说话",
+   "text": [
+    {
+     "when": null,
+     "text": "巷口烤山芋的老头往你手里塞了一只山芋，烫手。他没要钱，也没说话。"
+    }
+   ]
+  },
+  {
+   "id": "EV_wary_1d",
+   "kind": "tier_cross",
+   "when": null,
+   "trigger_mode": null,
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "药铺的侧门又开了",
+   "text": [
+    {
+     "when": null,
+     "text": "药铺的侧门开了一条缝。阿七在门缝里朝你招了招手。"
+    }
+   ]
+  },
+  {
+   "id": "EV_countdown",
+   "kind": "conditional",
+   "when": {
+    "op": "all",
+    "args": [
+     {
+      "op": "has",
+      "k": "KN_tally"
+     },
+     {
+      "op": "has",
+      "k": "KN_drowned"
+     }
+    ]
+   },
+   "trigger_mode": "once",
+   "effects": [],
+   "cost_tags": [],
+   "disposition_tags": [],
+   "is_doom_omen": false,
+   "narration_seed": "你在副本背面写下两个数，一个在上，一个在下",
+   "text": [
+    {
+     "when": null,
+     "text": "你在副本的背面写下两个数，一个在上，一个在下，中间画了一道横线。你没有写出得数。"
+    }
+   ]
+  }
+ ],
+ "endings": [
+  {
+   "id": "ED_true_settled",
+   "type": "true_end",
+   "text": [
+    {
+     "when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "clock_cmp",
+        "cmp": "lt",
+        "value": 4
+       },
+       {
+        "op": "has",
+        "k": "KN_drowned"
+       }
+      ]
+     },
+     "text": "那夜钟楼敲了十二下，就停了。你等到天亮，没有第十三下。\n早上你去户房。正册最后两行还在：陈家新妇，周砚。你把副本摊开给周砚看，末页是三十九个名字，每户末尾写着现存。他看了很久，说：“这些人？没听过。”然后拿起笔，一个一个抄进正册，抄得很慢。\n回县里，你在复核报告里写：沉钟镇户口，实有一千二百四十五口。科长问那三十九口是哪里来的，你说是漏报。没有人再问。\n霜降以后不见的那些人，没有回来。镇上的人都说，本来就是这么多人。"
+    },
+    {
+     "when": {
+      "op": "clock_cmp",
+      "cmp": "lt",
+      "value": 4
+     },
+     "text": "那夜钟楼敲了十二下，就停了。你等到天亮，没有第十三下。\n早上你去户房。正册最后两行还在：陈家新妇，周砚。你把副本摊开给周砚看，末页是一整页名字，每户末尾写着现存。他看了很久，说：“这些人？没听过。”然后拿起笔，一个一个抄进正册，抄得很慢。\n回县里，你在复核报告里写：沉钟镇户口，实有一千二百四十五口。科长问多出来的是哪里来的，你说是漏报。没有人再问。\n霜降以后不见的那些人，没有回来。镇上的人都说，本来就是这么多人。"
+    },
+    {
+     "when": {
+      "op": "has",
+      "k": "KN_drowned"
+     },
+     "text": "第三夜，钟楼敲了十二下，就停了。你等到天亮，没有第十三下。\n早上你去户房。正册最后一行还在：周砚。你把副本摊开给他看，末页是三十九个名字，每户末尾写着现存。他看了很久，说：“这些人？没听过。”然后拿起笔，一个一个抄进正册。抄到一半，他停下来，问你陈家是不是有个新妇。你说不知道。\n回县里，你在复核报告里写：沉钟镇户口，实有一千二百四十四口。科长问那三十九口是哪里来的，你说是漏报。没有人再问。\n霜降以后不见的那些人，没有回来。镇上的人都说，本来就是这么多人。"
+    },
+    {
+     "when": null,
+     "text": "第三夜，钟楼敲了十二下，就停了。你等到天亮，没有第十三下。\n早上你去户房。正册最后一行还在：周砚。你把副本摊开给他看，末页是一整页名字，每户末尾写着现存。他看了很久，说：“这些人？没听过。”然后拿起笔，一个一个抄进正册。\n回县里，你在复核报告里写：沉钟镇户口，实有一千二百四十四口。科长问多出来的是哪里来的，你说是漏报。没有人再问。\n霜降以后不见的那些人，没有回来。镇上的人都说，本来就是这么多人。"
+    }
+   ]
+  },
+  {
+   "id": "ED_survive_boat",
+   "type": "survive",
+   "text": [
+    {
+     "when": {
+      "op": "at_scene",
+      "scene": "SC_dock"
+     },
+     "text": "船离了岸。石桥，钟楼，镇公所的屋脊，一样一样退进暮色里。你没有回头数。\n回到县里，你在复核报告里写：沉钟镇户口数有出入，原因待查。科长看了，在边上批了一个“阅”字。\n几年后县里重绘地图，沉钟镇那一格是空的。你去问绘图的人，他说那里本来就是一片水。"
+    },
+    {
+     "when": null,
+     "text": "阿根把你送到码头，末班船正要离岸。你上船时回头看了一眼，东边的雾里露着一排屋脊。阿根已经把船撑走了。\n回到县里，你在复核报告里写：沉钟镇户口数有出入，原因待查。科长看了，在边上批了一个“阅”字。\n几年后县里重绘地图，沉钟镇那一格是空的。你去问绘图的人，他说那里本来就是一片水。"
+    }
+   ]
+  },
+  {
+   "id": "ED_fail_reconciled",
+   "type": "fail",
+   "text": [
+    {
+     "when": {
+      "op": "progress_cmp",
+      "var": "PG_answer",
+      "cmp": "eq",
+      "value": 2
+     },
+     "text": "钟一下接一下地敲。你数着，数到第三下，停了。水面平了。\n你合上副本，觉得手里的东西很轻。回到镇上，户房里坐着一个你不认识的书办，他说户房一直是他管。你对完了最后一页，副本和正册一字不差。你在复核表上签了：户口无误。"
+    },
+    {
+     "when": {
+      "op": "all",
+      "args": [
+       {
+        "op": "at_scene",
+        "scene": "SC_bridge"
+       },
+       {
+        "op": "clock_cmp",
+        "cmp": "lt",
+        "value": 6
+       }
+      ]
+     },
+     "text": "三天后你搭班船回县里，报告交上去，科长说办得利落。\n你记得沉钟镇的告示上写着一千二百零七口。你记得很清楚，因为它和你的报告一样。"
+    },
+    {
+     "when": null,
+     "text": "你在本子上写下“十二”，看了看，觉得没错。\n第二天早上，你在户房对完了最后一页，副本和正册一字不差。周砚不在，户房里坐着一个你不认识的书办，他说户房一直是他管。你在复核表上签了：户口无误。\n末班船已经走了，下一班要三天后。你不急。"
+    }
+   ]
+  },
+  {
+   "id": "ED_fail_taken",
+   "type": "fail",
+   "text": [
+    {
+     "when": {
+      "op": "progress_cmp",
+      "var": "PG_answer",
+      "cmp": "eq",
+      "value": 4
+     },
+     "text": "镇子那边的钟敲完了。副本末页你的名字墨迹未干，然后一点一点淡下去，像被水洇开。你想站起来，泥已经到了腰。你最后记得的，是阿根在雾里喊了一个名字，你不知道那是谁的名字。\n县里的档案中，没有派员赴沉钟镇复核的记录。第十三响照旧，每夜一下。"
+    },
+    {
+     "when": null,
+     "text": "你写下的名字一个接一个淡去，最后剩下的一行是你自己的。它也淡了。\n县里查不到派员赴沉钟镇复核的记录。镇上的人说，县里从来没有派人来过。"
+    }
+   ]
+  }
+ ],
+ "overlays": [
+  {
+   "id": "OV_bridge__bowls",
+   "scene": "SC_bridge",
+   "when": {
+    "op": "has",
+    "k": "KN_where"
+   },
+   "order": 10,
+   "text": "馄饨摊上那副多出来的碗筷还摆着。你现在知道它是给谁留的，也知道摊主为什么想不起来。"
+  },
+  {
+   "id": "OV_belltower__gap",
+   "scene": "SC_belltower",
+   "when": {
+    "op": "all",
+    "args": [
+     {
+      "op": "has",
+      "k": "KN_tally"
+     },
+     {
+      "op": "has",
+      "k": "KN_drowned"
+     }
+    ]
+   },
+   "order": 10,
+   "text": "梁上最后一道刻痕后面，木头还空着。空出来的地方，刚好够再刻三道。"
+  },
+  {
+   "id": "OV_registry__brazier",
+   "scene": "SC_registry",
+   "when": {
+    "op": "has",
+    "k": "KN_appendix"
+   },
+   "order": 10,
+   "text": "你看着那只火盆。老人一年抄一夜，抄了四十七年；孙子烧掉它，用了一盏茶的工夫。"
+  },
+  {
+   "id": "OV_dock__fog",
+   "scene": "SC_dock",
+   "when": {
+    "op": "has",
+    "k": "KN_bell_sunk"
+   },
+   "order": 10,
+   "text": "东边的雾底下有一口钟。你看着雾，雾一动不动，像盖着什么东西。"
+  },
+  {
+   "id": "OV_bridge__lastboat",
+   "scene": "SC_bridge",
+   "when": {
+    "op": "clock_cmp",
+    "cmp": "ge",
+    "value": 5
+   },
+   "order": 5,
+   "text": "码头那边传来船笛，是末班船。"
+  },
+  {
+   "id": "OV_bridge__lost",
+   "scene": "SC_bridge",
+   "when": {
+    "op": "tier_cmp",
+    "var": "CS_lost",
+    "cmp": "ge",
+    "value": 2
+   },
+   "order": 20,
+   "text": "你在桥上数过往的人。数完了，你觉得数目刚好。你不记得自己为什么要数。"
+  },
+  {
+   "id": "OV_registry__lost",
+   "scene": "SC_registry",
+   "when": {
+    "op": "tier_cmp",
+    "var": "CS_lost",
+    "cmp": "ge",
+    "value": 2
+   },
+   "order": 20,
+   "text": "正册和副本并排摊在桌上，你一时分不清哪一本是你带来的。"
+  },
+  {
+   "id": "OV_oldquay__where",
+   "scene": "SC_oldquay",
+   "when": {
+    "op": "has",
+    "k": "KN_where"
+   },
+   "order": 10,
+   "text": "门里有动静。你知道门后是谁。"
+  },
+  {
+   "id": "OV_bellpit__lost",
+   "scene": "SC_bellpit",
+   "when": {
+    "op": "tier_cmp",
+    "var": "CS_lost",
+    "cmp": "ge",
+    "value": 2
+   },
+   "order": 20,
+   "text": "你看着钟，忽然觉得它就是一口寻常的钟，埋在泥里，没什么可看的。"
+  }
+ ]
+}

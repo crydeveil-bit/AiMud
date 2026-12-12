@@ -1,0 +1,50 @@
+{
+  "scenario_id": "handwritten_chenzhong",
+  "issues": [],
+  "stats": [
+    [
+      "state_count",
+      728004.0
+    ],
+    [
+      "transition_count",
+      2749438.0
+    ],
+    [
+      "fault_branch_count",
+      0.0
+    ],
+    [
+      "synthetic_state_count",
+      0.0
+    ],
+    [
+      "meaningful_ratio",
+      0.6451612903225806
+    ],
+    [
+      "display_ratio",
+      0.046153846153846156
+    ],
+    [
+      "clock_pressure",
+      0.5416666666666666
+    ],
+    [
+      "luck_dependency",
+      1.0
+    ],
+    [
+      "cost_dilemmas",
+      4.0
+    ],
+    [
+      "safe_min_turns",
+      21.0
+    ],
+    [
+      "timeout_silent_turns",
+      2.0
+    ]
+  ]
+}

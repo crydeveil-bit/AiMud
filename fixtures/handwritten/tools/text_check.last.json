@@ -1,0 +1,1993 @@
+{
+  "states": 728004,
+  "edges": 2749438,
+  "capped": false,
+  "elapsed": 79.1289414999992,
+  "spoilers": [],
+  "extra_term_violations": [],
+  "extra_term_info": [
+    {
+      "slot": "AC_registry__guestbook/outcome/success/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_bound"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_registry__ashes/outcome/success/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_registry__press_zhou/outcome/success/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_pharmacy__keeper/outcome/success/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_bellpit__read/outcome/success/text",
+      "variant": 0,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_bellpit__read/outcome/success/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_appendix"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "AC_bellpit__cp_living/label",
+      "variant": 0,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [],
+      "note": "exception"
+    },
+    {
+      "slot": "AC_bellpit__cp_living/outcome/success/text",
+      "variant": 0,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [],
+      "note": "exception"
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 0,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_drowned"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 1,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [],
+      "note": "info"
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 2,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [
+        "KN_drowned"
+      ],
+      "note": "info"
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 3,
+      "term": "现存",
+      "required": null,
+      "min_knowledge": [],
+      "note": "info"
+    }
+  ],
+  "dead_variants": [],
+  "placeholders": [],
+  "stats": {
+    "scene": {
+      "slots": 20,
+      "variants": 36,
+      "chars": 1753
+    },
+    "label": {
+      "slots": 65,
+      "variants": 90,
+      "chars": 779
+    },
+    "outcome": {
+      "slots": 78,
+      "variants": 117,
+      "chars": 6199
+    },
+    "event": {
+      "slots": 14,
+      "variants": 17,
+      "chars": 651
+    },
+    "ending": {
+      "slots": 4,
+      "variants": 11,
+      "chars": 1555
+    },
+    "overlay": {
+      "slots": 9,
+      "variants": 9,
+      "chars": 261
+    }
+  },
+  "usage": [
+    {
+      "slot": "AC_bellpit__clear/label",
+      "variant": 0,
+      "count": 58339,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__clear/outcome/success/text",
+      "variant": 0,
+      "count": 116678,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_dead/label",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_dead/outcome/success/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_living/label",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_living/outcome/success/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_self/label",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_self/outcome/success/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_vanished/label",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__cp_vanished/outcome/success/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__read/label",
+      "variant": 0,
+      "count": 26446,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_bellpit__read/label",
+      "variant": 1,
+      "count": 27814,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__read/outcome/success/text",
+      "variant": 0,
+      "count": 26446,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_bellpit__read/outcome/success/text",
+      "variant": 1,
+      "count": 27814,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_bellpit__shore/label",
+      "variant": 0,
+      "count": 49152,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__shore/outcome/success/text",
+      "variant": 0,
+      "count": 49152,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__wait/label",
+      "variant": 0,
+      "count": 112599,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__wait/outcome/success/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bellpit__wait/outcome/success/text",
+      "variant": 1,
+      "count": 58339,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__ask_ringer/label",
+      "variant": 0,
+      "count": 15537,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_belltower__ask_ringer/label",
+      "variant": 1,
+      "count": 9188,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__ask_ringer/outcome/success/text",
+      "variant": 0,
+      "count": 10455,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_belltower__ask_ringer/outcome/success/text",
+      "variant": 1,
+      "count": 6283,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_belltower__back/label",
+      "variant": 0,
+      "count": 24725,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__back/outcome/success/text",
+      "variant": 0,
+      "count": 24725,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__beam/label",
+      "variant": 0,
+      "count": 10783,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__beam/label",
+      "variant": 1,
+      "count": 7704,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_belltower__beam/label",
+      "variant": 2,
+      "count": 6238,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__beam/outcome/success/text",
+      "variant": 0,
+      "count": 14671,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_belltower__beam/outcome/success/text",
+      "variant": 1,
+      "count": 10054,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_belltower__drink/label",
+      "variant": 0,
+      "count": 24725,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__drink/outcome/success/text",
+      "variant": 0,
+      "count": 49450,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__inscription/label",
+      "variant": 0,
+      "count": 16077,
+      "min_knowledge": [
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_belltower__inscription/label",
+      "variant": 1,
+      "count": 8648,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__inscription/outcome/failure/text",
+      "variant": 0,
+      "count": 24725,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__inscription/outcome/success/text",
+      "variant": 0,
+      "count": 16077,
+      "min_knowledge": [
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_belltower__inscription/outcome/success/text",
+      "variant": 1,
+      "count": 8648,
+      "min_knowledge": [
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_belltower__ring/label",
+      "variant": 0,
+      "count": 24725,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_belltower__ring/outcome/success/text",
+      "variant": 0,
+      "count": 62148,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_belltower__ring/outcome/success/text",
+      "variant": 1,
+      "count": 35336,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_belltower__ring/outcome/success/text",
+      "variant": 2,
+      "count": 1416,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_bridge__ask_vendor/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__ask_vendor/outcome/success/text",
+      "variant": 0,
+      "count": 49670,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__notice/label",
+      "variant": 0,
+      "count": 10716,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__notice/label",
+      "variant": 1,
+      "count": 14119,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__sign/label",
+      "variant": 0,
+      "count": 5181,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__sign/outcome/success/text",
+      "variant": 0,
+      "count": 5181,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_belltower/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_belltower/outcome/success/text",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_dock/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_dock/outcome/success/text",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_pharmacy/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_pharmacy/outcome/success/text",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_registry/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_registry/outcome/success/text",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_shrine/label",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__to_shrine/outcome/success/text",
+      "variant": 0,
+      "count": 24835,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__watch/label",
+      "variant": 0,
+      "count": 10716,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__watch/label",
+      "variant": 1,
+      "count": 14119,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__watch/outcome/success/text",
+      "variant": 0,
+      "count": 10716,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__watch/outcome/success/text",
+      "variant": 1,
+      "count": 11065,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_bridge__watch/outcome/success/text",
+      "variant": 2,
+      "count": 3054,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__agen_flood/label",
+      "variant": 0,
+      "count": 8322,
+      "min_knowledge": [
+        "KN_drowned",
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_flood/label",
+      "variant": 1,
+      "count": 17038,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/failure/text",
+      "variant": 0,
+      "count": 25360,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/success/text",
+      "variant": 0,
+      "count": 8322,
+      "min_knowledge": [
+        "KN_drowned",
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/success/text",
+      "variant": 1,
+      "count": 4098,
+      "min_knowledge": [
+        "KN_drowned",
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/success/text",
+      "variant": 2,
+      "count": 8170,
+      "min_knowledge": [
+        "KN_drowned",
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/success/text",
+      "variant": 3,
+      "count": 4770,
+      "min_knowledge": [
+        "KN_drowned",
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_vanished/label",
+      "variant": 0,
+      "count": 12265,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_vanished/label",
+      "variant": 1,
+      "count": 13095,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__agen_vanished/outcome/success/text",
+      "variant": 0,
+      "count": 12265,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_dock__agen_vanished/outcome/success/text",
+      "variant": 1,
+      "count": 13095,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_dock__back/label",
+      "variant": 0,
+      "count": 25360,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__back/outcome/success/text",
+      "variant": 0,
+      "count": 25360,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_bend/label",
+      "variant": 0,
+      "count": 11957,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_bend/outcome/success/text",
+      "variant": 0,
+      "count": 23914,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_quay/label",
+      "variant": 0,
+      "count": 11957,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_quay/outcome/success/text",
+      "variant": 0,
+      "count": 11957,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_sluice/label",
+      "variant": 0,
+      "count": 11957,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__cp_sluice/outcome/success/text",
+      "variant": 0,
+      "count": 23914,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__hire/label",
+      "variant": 0,
+      "count": 13095,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__hire/outcome/failure/text",
+      "variant": 0,
+      "count": 13095,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__hire/outcome/success/text",
+      "variant": 0,
+      "count": 13095,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__leave/label",
+      "variant": 0,
+      "count": 7488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__leave/outcome/success/text",
+      "variant": 0,
+      "count": 7488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__say_number/label",
+      "variant": 0,
+      "count": 13095,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__say_number/outcome/success/text",
+      "variant": 0,
+      "count": 6415,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_dock__waterline/label",
+      "variant": 0,
+      "count": 15608,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_dock__waterline/label",
+      "variant": 1,
+      "count": 9752,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_dock__waterline/outcome/success/text",
+      "variant": 0,
+      "count": 15608,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_dock__waterline/outcome/success/text",
+      "variant": 1,
+      "count": 9752,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_midnight__count/label",
+      "variant": 0,
+      "count": 16849,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__count/label",
+      "variant": 1,
+      "count": 19724,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__count/outcome/success/text",
+      "variant": 0,
+      "count": 39408,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_midnight__count/outcome/success/text",
+      "variant": 1,
+      "count": 33738,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "AC_midnight__cover/label",
+      "variant": 0,
+      "count": 36573,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__cover/outcome/success/text",
+      "variant": 0,
+      "count": 36573,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/label",
+      "variant": 0,
+      "count": 21171,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/label",
+      "variant": 1,
+      "count": 15402,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/outcome/failure/text",
+      "variant": 0,
+      "count": 21171,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/outcome/failure/text",
+      "variant": 1,
+      "count": 15402,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/outcome/success/text",
+      "variant": 0,
+      "count": 21171,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/outcome/success/text",
+      "variant": 1,
+      "count": 11231,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_midnight__window/outcome/success/text",
+      "variant": 2,
+      "count": 4171,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__call/label",
+      "variant": 0,
+      "count": 32446,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__call/outcome/failure/text",
+      "variant": 0,
+      "count": 64892,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__call/outcome/success/text",
+      "variant": 0,
+      "count": 30910,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__call/outcome/success/text",
+      "variant": 1,
+      "count": 33982,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__doors/label",
+      "variant": 0,
+      "count": 31986,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__doors/label",
+      "variant": 1,
+      "count": 32496,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__doors/outcome/success/text",
+      "variant": 0,
+      "count": 31986,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__doors/outcome/success/text",
+      "variant": 1,
+      "count": 32496,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__house/label",
+      "variant": 0,
+      "count": 31473,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__house/label",
+      "variant": 1,
+      "count": 33009,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__house/outcome/success/text",
+      "variant": 0,
+      "count": 31473,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__house/outcome/success/text",
+      "variant": 1,
+      "count": 33009,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "AC_oldquay__shore/label",
+      "variant": 0,
+      "count": 24576,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__shore/outcome/success/text",
+      "variant": 0,
+      "count": 24576,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__to_bellpit/label",
+      "variant": 0,
+      "count": 64482,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_oldquay__to_bellpit/outcome/success/text",
+      "variant": 0,
+      "count": 64482,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__apprentice/label",
+      "variant": 0,
+      "count": 11770,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__apprentice/label",
+      "variant": 1,
+      "count": 12578,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__apprentice/outcome/success/text",
+      "variant": 0,
+      "count": 11770,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__apprentice/outcome/success/text",
+      "variant": 1,
+      "count": 10148,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__apprentice/outcome/success/text",
+      "variant": 2,
+      "count": 2430,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__back/label",
+      "variant": 0,
+      "count": 24348,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__back/outcome/success/text",
+      "variant": 0,
+      "count": 24348,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__grind/label",
+      "variant": 0,
+      "count": 24348,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__grind/outcome/success/text",
+      "variant": 0,
+      "count": 48696,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__keeper/label",
+      "variant": 0,
+      "count": 11783,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__keeper/label",
+      "variant": 1,
+      "count": 12565,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__keeper/outcome/failure/text",
+      "variant": 0,
+      "count": 16590,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__keeper/outcome/success/text",
+      "variant": 0,
+      "count": 8063,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__keeper/outcome/success/text",
+      "variant": 1,
+      "count": 8527,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__ledger/label",
+      "variant": 0,
+      "count": 14592,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__ledger/label",
+      "variant": 1,
+      "count": 9756,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_pharmacy__ledger/outcome/success/text",
+      "variant": 0,
+      "count": 29184,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_pharmacy__ledger/outcome/success/text",
+      "variant": 1,
+      "count": 19512,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_registry__ashes/label",
+      "variant": 0,
+      "count": 12646,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_registry__ashes/label",
+      "variant": 1,
+      "count": 13076,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__ashes/outcome/failure/text",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__ashes/outcome/success/text",
+      "variant": 0,
+      "count": 12646,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_registry__ashes/outcome/success/text",
+      "variant": 1,
+      "count": 13076,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_registry__back/label",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__back/outcome/success/text",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__compare/label",
+      "variant": 0,
+      "count": 11232,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__compare/label",
+      "variant": 1,
+      "count": 8134,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_registry__compare/label",
+      "variant": 2,
+      "count": 6356,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__compare/outcome/success/text",
+      "variant": 0,
+      "count": 31472,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_registry__compare/outcome/success/text",
+      "variant": 1,
+      "count": 19972,
+      "min_knowledge": [
+        "KN_tally"
+      ]
+    },
+    {
+      "slot": "AC_registry__copy_help/label",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__copy_help/outcome/success/text",
+      "variant": 0,
+      "count": 49394,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__copy_help/outcome/success/text",
+      "variant": 1,
+      "count": 2050,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__county_order/label",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__guestbook/label",
+      "variant": 0,
+      "count": 12477,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_registry__guestbook/label",
+      "variant": 1,
+      "count": 13245,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__guestbook/outcome/success/text",
+      "variant": 0,
+      "count": 12477,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_registry__guestbook/outcome/success/text",
+      "variant": 1,
+      "count": 13245,
+      "min_knowledge": [
+        "KN_bound"
+      ]
+    },
+    {
+      "slot": "AC_registry__lastpage/label",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__lastpage/outcome/success/text",
+      "variant": 0,
+      "count": 13104,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__lastpage/outcome/success/text",
+      "variant": 1,
+      "count": 11593,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__lastpage/outcome/success/text",
+      "variant": 2,
+      "count": 1025,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__press_zhou/label",
+      "variant": 0,
+      "count": 25722,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__press_zhou/outcome/failure/text",
+      "variant": 0,
+      "count": 34822,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__press_zhou/outcome/partial/text",
+      "variant": 0,
+      "count": 34822,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_registry__press_zhou/outcome/success/text",
+      "variant": 0,
+      "count": 17020,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_registry__press_zhou/outcome/success/text",
+      "variant": 1,
+      "count": 17802,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "AC_shrine__accounts/label",
+      "variant": 0,
+      "count": 8235,
+      "min_knowledge": [
+        "KN_bell_sunk",
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_shrine__accounts/label",
+      "variant": 1,
+      "count": 16604,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__accounts/outcome/success/text",
+      "variant": 0,
+      "count": 8235,
+      "min_knowledge": [
+        "KN_bell_sunk",
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_shrine__accounts/outcome/success/text",
+      "variant": 1,
+      "count": 7864,
+      "min_knowledge": [
+        "KN_bell_sunk",
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_shrine__accounts/outcome/success/text",
+      "variant": 2,
+      "count": 8740,
+      "min_knowledge": [
+        "KN_bell_sunk",
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_shrine__back/label",
+      "variant": 0,
+      "count": 24839,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__back/outcome/success/text",
+      "variant": 0,
+      "count": 24839,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__backroom/label",
+      "variant": 0,
+      "count": 12351,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_shrine__backroom/label",
+      "variant": 1,
+      "count": 12488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__backroom/outcome/failure/text",
+      "variant": 0,
+      "count": 49678,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__backroom/outcome/partial/text",
+      "variant": 0,
+      "count": 24702,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_shrine__backroom/outcome/partial/text",
+      "variant": 1,
+      "count": 24976,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_shrine__backroom/outcome/success/text",
+      "variant": 0,
+      "count": 12351,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_shrine__backroom/outcome/success/text",
+      "variant": 1,
+      "count": 12488,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_shrine__elder/label",
+      "variant": 0,
+      "count": 24839,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__elder/outcome/failure/text",
+      "variant": 0,
+      "count": 49678,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__elder/outcome/success/text",
+      "variant": 0,
+      "count": 49678,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__incense/label",
+      "variant": 0,
+      "count": 24839,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__incense/outcome/success/text",
+      "variant": 0,
+      "count": 49678,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_shrine__stele/label",
+      "variant": 0,
+      "count": 24839,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__agen_gate/label",
+      "variant": 0,
+      "count": 9067,
+      "min_knowledge": [
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_sluice__agen_gate/label",
+      "variant": 1,
+      "count": 9537,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__agen_gate/outcome/success/text",
+      "variant": 0,
+      "count": 9067,
+      "min_knowledge": [
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_sluice__agen_gate/outcome/success/text",
+      "variant": 1,
+      "count": 9537,
+      "min_knowledge": [
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_sluice__downstream/label",
+      "variant": 0,
+      "count": 18604,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__downstream/outcome/success/text",
+      "variant": 0,
+      "count": 18604,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__gearhouse/label",
+      "variant": 0,
+      "count": 9292,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_sluice__gearhouse/label",
+      "variant": 1,
+      "count": 9312,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__gearhouse/outcome/success/text",
+      "variant": 0,
+      "count": 9292,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_sluice__gearhouse/outcome/success/text",
+      "variant": 1,
+      "count": 9312,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "AC_sluice__shore/label",
+      "variant": 0,
+      "count": 6144,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__shore/outcome/success/text",
+      "variant": 0,
+      "count": 6144,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__wheel/label",
+      "variant": 0,
+      "count": 18604,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__wheel/outcome/failure/text",
+      "variant": 0,
+      "count": 37208,
+      "min_knowledge": []
+    },
+    {
+      "slot": "AC_sluice__wheel/outcome/success/text",
+      "variant": 0,
+      "count": 18134,
+      "min_knowledge": [
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "AC_sluice__wheel/outcome/success/text",
+      "variant": 1,
+      "count": 19074,
+      "min_knowledge": [
+        "KN_signal"
+      ]
+    },
+    {
+      "slot": "ED_fail_reconciled/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_fail_reconciled/text",
+      "variant": 1,
+      "count": 4749,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_fail_reconciled/text",
+      "variant": 2,
+      "count": 36768,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_fail_taken/text",
+      "variant": 0,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_fail_taken/text",
+      "variant": 1,
+      "count": 54260,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_survive_boat/text",
+      "variant": 0,
+      "count": 7488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_survive_boat/text",
+      "variant": 1,
+      "count": 79872,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 0,
+      "count": 3335,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 1,
+      "count": 3598,
+      "min_knowledge": []
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 2,
+      "count": 23459,
+      "min_knowledge": [
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "ED_true_settled/text",
+      "variant": 3,
+      "count": 23868,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_countdown/text",
+      "variant": 0,
+      "count": 69084,
+      "min_knowledge": [
+        "KN_tally",
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "EV_lost_1/text",
+      "variant": 0,
+      "count": 85128,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_lost_2/text",
+      "variant": 0,
+      "count": 73662,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_lost_3/text",
+      "variant": 0,
+      "count": 70576,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_day2/text",
+      "variant": 0,
+      "count": 24579,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_day2/text",
+      "variant": 1,
+      "count": 90407,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_dusk1/text",
+      "variant": 0,
+      "count": 1085,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_dusk3/text",
+      "variant": 0,
+      "count": 78408,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_dusk3/text",
+      "variant": 1,
+      "count": 109044,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_night1/text",
+      "variant": 0,
+      "count": 26464,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_night2/text",
+      "variant": 0,
+      "count": 73747,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_night2/text",
+      "variant": 1,
+      "count": 108850,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_tick_night3/text",
+      "variant": 0,
+      "count": 187452,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_wary_0d/text",
+      "variant": 0,
+      "count": 41927,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_wary_1/text",
+      "variant": 0,
+      "count": 85282,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_wary_1d/text",
+      "variant": 0,
+      "count": 40104,
+      "min_knowledge": []
+    },
+    {
+      "slot": "EV_wary_2/text",
+      "variant": 0,
+      "count": 84264,
+      "min_knowledge": []
+    },
+    {
+      "slot": "OV_bellpit__lost",
+      "variant": 0,
+      "count": 54401,
+      "min_knowledge": []
+    },
+    {
+      "slot": "OV_belltower__gap",
+      "variant": 0,
+      "count": 6970,
+      "min_knowledge": [
+        "KN_tally",
+        "KN_drowned"
+      ]
+    },
+    {
+      "slot": "OV_bridge__lastboat",
+      "variant": 0,
+      "count": 7488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "OV_bridge__lost",
+      "variant": 0,
+      "count": 10716,
+      "min_knowledge": []
+    },
+    {
+      "slot": "OV_dock__fog",
+      "variant": 0,
+      "count": 16492,
+      "min_knowledge": [
+        "KN_bell_sunk"
+      ]
+    },
+    {
+      "slot": "OV_oldquay__where",
+      "variant": 0,
+      "count": 31473,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "OV_registry__brazier",
+      "variant": 0,
+      "count": 12646,
+      "min_knowledge": [
+        "KN_appendix"
+      ]
+    },
+    {
+      "slot": "OV_registry__lost",
+      "variant": 0,
+      "count": 11232,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bellpit/first_visit",
+      "variant": 0,
+      "count": 112006,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bellpit/revisit",
+      "variant": 0,
+      "count": 29200,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bellpit/revisit",
+      "variant": 1,
+      "count": 82806,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_belltower/first_visit",
+      "variant": 0,
+      "count": 33663,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_belltower/revisit",
+      "variant": 0,
+      "count": 27433,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_belltower/revisit",
+      "variant": 1,
+      "count": 6230,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bridge/first_visit",
+      "variant": 0,
+      "count": 116877,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bridge/revisit",
+      "variant": 0,
+      "count": 24567,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bridge/revisit",
+      "variant": 1,
+      "count": 28800,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bridge/revisit",
+      "variant": 2,
+      "count": 48636,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_bridge/revisit",
+      "variant": 3,
+      "count": 14873,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_dock/first_visit",
+      "variant": 0,
+      "count": 33813,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_dock/revisit",
+      "variant": 0,
+      "count": 7488,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_dock/revisit",
+      "variant": 1,
+      "count": 19945,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_dock/revisit",
+      "variant": 2,
+      "count": 6380,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_midnight/first_visit",
+      "variant": 0,
+      "count": 209061,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_midnight/revisit",
+      "variant": 0,
+      "count": 73747,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_midnight/revisit",
+      "variant": 1,
+      "count": 57701,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_midnight/revisit",
+      "variant": 2,
+      "count": 44402,
+      "min_knowledge": [
+        "KN_strike_river"
+      ]
+    },
+    {
+      "slot": "SC_midnight/revisit",
+      "variant": 3,
+      "count": 33211,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_oldquay/first_visit",
+      "variant": 0,
+      "count": 60935,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_oldquay/revisit",
+      "variant": 0,
+      "count": 15350,
+      "min_knowledge": [
+        "KN_where"
+      ]
+    },
+    {
+      "slot": "SC_oldquay/revisit",
+      "variant": 1,
+      "count": 45585,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_pharmacy/first_visit",
+      "variant": 0,
+      "count": 32993,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_pharmacy/revisit",
+      "variant": 0,
+      "count": 27428,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_pharmacy/revisit",
+      "variant": 1,
+      "count": 5565,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_registry/first_visit",
+      "variant": 0,
+      "count": 34078,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_registry/revisit",
+      "variant": 0,
+      "count": 20592,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_registry/revisit",
+      "variant": 1,
+      "count": 5148,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_registry/revisit",
+      "variant": 2,
+      "count": 3903,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_registry/revisit",
+      "variant": 3,
+      "count": 4435,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_shrine/first_visit",
+      "variant": 0,
+      "count": 33053,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_shrine/revisit",
+      "variant": 0,
+      "count": 27433,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_shrine/revisit",
+      "variant": 1,
+      "count": 5620,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_sluice/first_visit",
+      "variant": 0,
+      "count": 48020,
+      "min_knowledge": []
+    },
+    {
+      "slot": "SC_sluice/revisit",
+      "variant": 0,
+      "count": 48020,
+      "min_knowledge": []
+    }
+  ]
+}
