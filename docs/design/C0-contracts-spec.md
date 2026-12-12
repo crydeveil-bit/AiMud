@@ -1,6 +1,6 @@
 # C0 契约规格（contracts/）
 
-> **rc7 修订（2026-12-12，契约 2.0，待 L1 审签）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)（文件名沿用 rc4）。与本文冲突时以它为准。历版标注的修订节号仍指该文件。
+> **契约 2.0 修订（2026-12-13 冻结，正文为 rc7）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)（文件名沿用 rc4）。与本文冲突时以它为准。历版标注的修订节号仍指该文件。
 
 > 状态：**v1.0-rc3**（已整合两轮独立审核（Claude 31 条、Gemini 13 条；审核原文已删除，可从 git 历史查阅）；第 17 节为生产与消费对照表；rc3 为 T-C0 实现反馈的裁定，见第 18 节）
 > 依据：`docs/design/L1-scenario-compiler.md` v0.4。C0 对设计文档的修订汇总在第 16 节。

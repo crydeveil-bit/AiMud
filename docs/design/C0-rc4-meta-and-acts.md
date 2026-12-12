@@ -1,10 +1,10 @@
 # C0 修订 rc7：元层、分幕与 Phase 0 缺陷修复
 
-> 状态：**rc7，L1 已审签（2026-12-13），待冻结**。文件名沿用 rc4。GPT 的修订见第 18 节与 [rc7 复审报告](gpt-rc7-design-review.md)，L1 审签时的两处补充见第 18 节末；以本版正文为准。
+> 状态：**契约 2.0 已冻结（2026-12-13，git 标签 `contracts-2.0`）**。正文即 rc7（L1 审签版）。文件名沿用 rc4。GPT 的修订见第 18 节与 [rc7 复审报告](gpt-rc7-design-review.md)，L1 审签时的两处补充见第 18 节末；以本版正文为准。
 > 依据：[`L1-review-rulings.md`](L1-review-rulings.md)（裁定稿）；[`gpt-final-review.md`](gpt-final-review.md)（对 rc4 的审查，F1–F30）；[`gpt-full-recheck.md`](gpt-full-recheck.md)（对 rc5 的全面复审，N01–N30）。F 编号的去向见第 16 节，N 编号的去向见第 17 节。设计说明见 [`L1-meta-layer-and-product.md`](L1-meta-layer-and-product.md) v0.3（下称"元层"）。
 > **契约与验收的分工（rc6 起）**：本文只写会改变判决、状态或结算结果的规则。纯实现细节（数据结构、日志字段、错误排序、类型白名单、恢复流程的具体步骤等）写进 [`rc6-acceptance-backlog.md`](rc6-acceptance-backlog.md)，由 L1 编入对应模块任务书作为验收测试；本文只保留一句原则并引用该清单的条目号（形如 〔验收 A3〕）。
 > **效力**：本文是 [`C0-contracts-spec.md`](C0-contracts-spec.md)（下称"C0"）的规范性修订。与 C0 冲突时以本文为准；本文未提到的 C0 条款继续有效。C0 中被本文修改的章节已在标题处加注。
-> **拟冻结范围**为第 0–12、14–18 节。第 13 节（流水线）仍是草案，Phase 1A 开工前单独冻结。
+> **冻结范围**为第 0–12、14–18 节；元层数值（MetaConfig 默认值）按裁定稿第 8.1 节建议值冻结，试玩后按规则版本号升级调整。第 13 节（流水线）仍是草案，Phase 1A 开工前单独冻结。
 > 写法：凡是"写死"的规则，两个实现者照着写必须得到同样的结果；有意留给实现的部分会明确写"实现自定"。
 
 ---
