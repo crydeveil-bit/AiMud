@@ -2,11 +2,13 @@
   "schema": "aimud.migration_supplement/1",
   "from_version": "1.0",
   "to_version": "2.0",
+  "scenario_id": "micro_f1",
+  "source_sha256": "3a932e3d56a46a6397df21502781d86f3549a7422189028446bafb613711665e",
+  "note": "望乡站 F1（技术夹具，不属于正式小档；迁移后使用 fixtures/micro 自带的 scale/metrics 配置）",
   "merge_acts_into": "AT_main",
   "hidden_endings": {},
   "reviewed_by": "AiMud L1",
   "reviewed_at": "2026-12-12",
-  "scenario_id_note": "望乡站 F1（技术夹具，不属于正式小档；迁移后使用 fixtures/micro 自带的 scale/metrics 配置）",
   "difficulty": "D1",
   "tiered": {
     "CS_dread": {

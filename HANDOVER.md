@@ -88,8 +88,10 @@
 | 2.6 | `docs/design/review-prompts.md` | 给 Gemini 审查与 GPT 终审的提示词 |
 | 2.7 | `docs/design/L1-meta-layer-review.md`、`docs/design/gpt-review.md` | Gemini 审查报告；GPT 独立审阅报告（含 Phase 0 代码缺陷 C1–C6 与复现脚本） |
 | 2.8 | `docs/design/L1-review-rulings.md` | **L1 裁定稿**：两份审查的合并裁定、修订后路线图、回写清单；第 7 节为回写时的细化 |
-| 2.9 | `docs/design/C0-rc4-meta-and-acts.md` | **契约修订 rc5（契约 2.0，文件名沿用 rc4）**：元层、分幕、Phase 0 缺陷修复的规范性定义，与 C0 冲突时以它为准。待 GPT 复核后冻结 |
-| 2.10 | `docs/design/gpt-final-review.md` | GPT 对 rc4 的最终审查（F1–F30）；处理见 rc5 第 16 节与裁定稿第 8 节 |
+| 2.9 | `docs/design/C0-rc4-meta-and-acts.md` | **契约修订 rc6（契约 2.0，文件名沿用 rc4）**：元层、分幕、Phase 0 缺陷修复的规范性定义，与 C0 冲突时以它为准。待 GPT 增量复审后冻结 |
+| 2.9a | `docs/design/rc6-acceptance-backlog.md` | rc6 的实现细节验收清单（A–G 组），写任务书时逐条编入 |
+| 2.10 | `docs/design/gpt-final-review.md` | GPT 对 rc4 的最终审查（F1–F30）；处理见 rc6 第 16 节与裁定稿第 8 节 |
+| 2.11 | `docs/design/gpt-full-recheck.md` | GPT 对 rc5 的全面复审（N01–N30）；处理见 rc6 第 17 节 |
 | 2.5 | `docs/design/gap-review.md` | 独立评估：方案相对"可上线产品"的 12 个缺口 |
 | 3 | `docs/reports/phase0-summary.md` | Phase 0 集成验收总结、实测数据、Phase 1 前置事项 |
 | 4 | `docs/design/L1-scenario-compiler.md` | **设计权威文档 v0.4**：DSL、生成流水线 G0–G7、指标、性质、校验、模块划分与路线图 |
@@ -227,8 +229,8 @@
 ## 8. 下一步（按优先级）
 
 > **更新（2026-12-12）**：Gemini 审查（`docs/design/L1-meta-layer-review.md`）与 GPT 审阅（`docs/design/gpt-review.md`）都已完成，L1 已合并成裁定稿 **`docs/design/L1-review-rulings.md`**。下一步以该文第 4 节路线图和第 6 节回写清单为准；下面原列表中与它冲突的地方（第 3 条的流程、第 4.2 条"知识位 ≤ 10"、第 5 条的阶段划分）以裁定稿为准。
-> - **GPT 最终审查已完成并全部采纳（2026-12-12）**：契约修订改为 rc5、元层 v0.3、编译器设计 v0.4.2，补了两份迁移补录（`fixtures/*/migration_v2.json`）。下一步是 GPT 对 rc5 做全面复审（提示词见 `docs/design/review-prompts.md` 第四节，不限范围），通过后冻结契约 2.0；
-> - 冻结后最先做：修 Phase 0 现有缺陷 C1–C4 与 F13（rc5 第 1 节，已复现），再按裁定稿第 8.3 节实现 rc5；
+> - **GPT 最终审查已完成并全部采纳（2026-12-12）**：契约修订改为 rc5、元层 v0.3、编译器设计 v0.4.2，补了两份迁移补录（`fixtures/*/migration_v2.json`）。GPT 对 rc5 的全面复审（`gpt-full-recheck.md`）已处理，契约改为 rc6：会改判决的规则写进契约，实现细节移入 `rc6-acceptance-backlog.md`。下一步是 GPT 只审 rc6 改动的增量复审（`review-prompts.md` 第五节），通过后冻结契约 2.0；
+> - 冻结后最先做：修 Phase 0 现有缺陷 C1–C4 与 F13（rc6 第 1 节，已复现），再按裁定稿第 8.3 节实现 rc6；
 > - 等用户：试玩《沉钟镇》两遍，以及确认裁定稿第 8.1 节的四条玩法建议值。
 
 1. **收集用户试玩反馈**，据此决定是否调整设计方向和指标阈值。

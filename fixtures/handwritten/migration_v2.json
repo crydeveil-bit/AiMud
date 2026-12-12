@@ -2,11 +2,13 @@
   "schema": "aimud.migration_supplement/1",
   "from_version": "1.0",
   "to_version": "2.0",
+  "scenario_id": "handwritten_chenzhong",
+  "source_sha256": "2f383572d63d22d8feffedf60af7270b7ab9d1b6cb731dd3abd49ed38012987f",
+  "note": "沉钟镇（手写小档样板）",
   "merge_acts_into": "AT_main",
   "hidden_endings": {},
   "reviewed_by": "AiMud L1",
   "reviewed_at": "2026-12-12",
-  "scenario_id_note": "沉钟镇（手写小档样板）",
   "difficulty": "D2",
   "tiered": {
     "CS_lost": {
@@ -32,7 +34,7 @@
       "slot": "AC_registry__compare/outcome/success/text",
       "variant_index": 1,
       "reason": "原文 139 字，超过 rc5 第 7 节结果文本上限 120",
-      "text": "你从第一页对起，把副本上有、正册上没有的名字抄在纸边。正册上没有刮痕，户号一个挨一个。对到最后，纸边是三十六个名字。\n周砚看了一眼：“没听过。”他说册子每天早上都比前一天短一行，“打霜降起。”像在说米价。"
+      "text": "你从第一页对起，把副本上有、正册上没有的名字抄在纸边。正册上没有刮痕，没有空行，户号一个挨一个。对到最后，纸边是三十六个名字。\n周砚看了一眼：“没听过。”他说册子每天早上都比前一天短一行，“打霜降起。”像在说米价。"
     },
     {
       "slot": "AC_dock__agen_flood/outcome/success/text",
