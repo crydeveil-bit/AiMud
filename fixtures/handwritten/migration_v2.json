@@ -1,0 +1,44 @@
+{
+  "schema": "aimud.migration_supplement/1",
+  "from_version": "1.0",
+  "to_version": "2.0",
+  "merge_acts_into": "AT_main",
+  "hidden_endings": {},
+  "reviewed_by": "AiMud L1",
+  "reviewed_at": "2026-12-12",
+  "scenario_id_note": "沉钟镇（手写小档样板）",
+  "difficulty": "D2",
+  "tiered": {
+    "CS_lost": {
+      "cost_class": "CC_mind"
+    },
+    "DP_wary": {
+      "disp_class": "DC_folk",
+      "polarity": "negative_up"
+    }
+  },
+  "journal": {
+    "KN_tally": "第十三响的次数与册上缺的数目",
+    "KN_drowned": "下埠淹死的三十九口与他们不在册",
+    "KN_bound": "被取走的只限在册者",
+    "KN_appendix": "老周的附册：现存之名与被烧",
+    "KN_strike_river": "第十三响来自河上",
+    "KN_bell_sunk": "旧钟沉在下埠，钟楼的是重铸的",
+    "KN_signal": "第十三响原是开闸的号令",
+    "KN_where": "被取走的人去了下埠"
+  },
+  "text_overrides": [
+    {
+      "slot": "AC_registry__compare/outcome/success/text",
+      "variant_index": 1,
+      "reason": "原文 139 字，超过 rc5 第 7 节结果文本上限 120",
+      "text": "你从第一页对起，把副本上有、正册上没有的名字抄在纸边。正册上没有刮痕，户号一个挨一个。对到最后，纸边是三十六个名字。\n周砚看了一眼：“没听过。”他说册子每天早上都比前一天短一行，“打霜降起。”像在说米价。"
+    },
+    {
+      "slot": "AC_dock__agen_flood/outcome/success/text",
+      "variant_index": 3,
+      "reason": "原文 155 字，超过上限 120",
+      "text": "阿根说他奶奶是庚子年那夜活下来的，坐澡盆漂到了桑树梢上。她数过，下埠淹死三十九口，数了一辈子。“不在你们册上，死了也不算死。”\n第二年开春，镇上雇他爷爷的船，把钟楼的旧钟沉在下埠街口。“钟下水时，自己响了一声。”"
+    }
+  ]
+}

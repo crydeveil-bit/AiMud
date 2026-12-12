@@ -1,0 +1,27 @@
+{
+  "schema": "aimud.migration_supplement/1",
+  "from_version": "1.0",
+  "to_version": "2.0",
+  "merge_acts_into": "AT_main",
+  "hidden_endings": {},
+  "reviewed_by": "AiMud L1",
+  "reviewed_at": "2026-12-12",
+  "scenario_id_note": "望乡站 F1（技术夹具，不属于正式小档；迁移后使用 fixtures/micro 自带的 scale/metrics 配置）",
+  "difficulty": "D1",
+  "tiered": {
+    "CS_dread": {
+      "cost_class": "CC_mind"
+    },
+    "DP_stationmaster": {
+      "disp_class": "DC_authority",
+      "polarity": "positive_up"
+    }
+  },
+  "journal": {
+    "KN_ledger_names": "账簿所记的名单",
+    "KN_missing_count": "失踪的孩子数目",
+    "KN_well_rope": "井绳的磨痕方向",
+    "KN_platform__wet_soles": "站台上的鞋底全是湿的"
+  },
+  "text_overrides": []
+}

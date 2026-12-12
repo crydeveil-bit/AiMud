@@ -1,4 +1,4 @@
-# 外部审查提示词（Gemini 审查 → GPT 终审 → GPT 最终审查）
+# 外部审查提示词（Gemini 审查 → GPT 终审 → GPT 最终审查 → GPT 复核）
 
 > 用法：三份提示词互相独立，直接复制粘贴即可。提示词里已写明要看哪些文件，不用再单独说明。
 > 仓库：https://github.com/crydeveil-bit/AiMud （私有）
@@ -167,4 +167,34 @@ AiMud 是一款单人、个人游玩、不商用的"无限流 + 克苏鲁 / 诡�
 6. 路线图意见。
 7. 定稿前必须完成的修改清单（按优先级）。
 8. 可以放心冻结的条文（简要列出）。
+```
+
+---
+
+## 四、给 GPT 的复核提示词（rc5，定稿前最后一轮）
+
+```
+请拉取仓库 https://github.com/crydeveil-bit/AiMud 的 main 分支最新提交。
+
+你上一轮的最终审查是 docs/design/gpt-final-review.md（基于 bb1ac9b，编号 F1–F30，结论"不能定稿"）。L1 已全部采纳并修订。这一轮是复核，目的是确认问题已关闭、修订没有引入新问题，然后给出能否冻结契约 2.0 的结论。
+
+要看的文件：
+- docs/design/C0-rc4-meta-and-acts.md（主审对象，内容已是 rc5；第 16 节是 F1–F30 的逐项去向）
+- docs/design/L1-review-rulings.md 第 8 节（玩法建议值、计量口径、路线图调整）
+- docs/design/L1-meta-layer-and-product.md（v0.3）
+- docs/design/L1-scenario-compiler.md 页首（v0.4.2 的取代说明）
+- docs/design/C0-contracts-spec.md 中标注〔rc5〕的章节
+- fixtures/micro/migration_v2.json、fixtures/handwritten/migration_v2.json（迁移补录）
+- 对照：docs/design/gpt-final-review.md
+
+任务：
+1. 逐项复核 F1–F30：每项给出"已关闭 / 部分关闭 / 未关闭"，部分或未关闭的说明还缺什么，给出应写死的条文。原来附反例或验算的项，请按 rc5 条文重新走一遍那个反例。
+2. 找出 rc5 新引入的问题：新条文之间、rc5 与 C0 未修改部分之间的矛盾；"写死"的规则仍有两种合理实现的地方；新错误码层级是否一致。
+3. 两份迁移补录：按 rc5 第 0.1 节能否完成迁移；两段改写后的文本是否在 120 字以内、是否保留了原有线索。
+4. 结论：能否冻结（第 13 节流水线不在冻结范围内）。若不能，只列阻塞项。
+
+要求：
+- 严重度只用"阻塞 / 重要 / 建议"。阻塞 = 不改就会让两个实现者得到不同结果，或让合格剧本被拒、不合格剧本通过。
+- 不要重复已经关闭的问题；不要提出与 F1–F30 无关的新范围扩展，除非它是阻塞。
+- 结果写入 docs/design/gpt-recheck.md 并推送到 main。
 ```

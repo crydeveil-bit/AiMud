@@ -1,6 +1,6 @@
 # C0 契约规格（contracts/）
 
-> **rc4 修订（2026-12-12，契约 2.0，待最终审查）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)，与本文冲突时以 rc4 为准。被修改的章节已在标题后标注〔rc4〕。
+> **rc5 修订（2026-12-12，契约 2.0，待复核后冻结）**：元层、分幕与 Phase 0 缺陷修复见 [`C0-rc4-meta-and-acts.md`](C0-rc4-meta-and-acts.md)（文件名沿用 rc4，内容已是 rc5），与本文冲突时以它为准。被修改的章节已在标题后标注〔rc4：见第 X 节〕或〔rc5：…〕，节号均指该文件。
 
 > 状态：**v1.0-rc3**（已整合两轮独立审核（Claude 31 条、Gemini 13 条；审核原文已删除，可从 git 历史查阅）；第 17 节为生产与消费对照表；rc3 为 T-C0 实现反馈的裁定，见第 18 节）
 > 依据：`docs/design/L1-scenario-compiler.md` v0.4。C0 对设计文档的修订汇总在第 16 节。
@@ -12,7 +12,7 @@
 
 ---
 
-## 1. 通用约定
+## 1. 通用约定 〔rc5：版本、整数域与集合序列化见第 0、1.1 节〕
 
 | 项 | 约定 |
 |---|---|
@@ -28,7 +28,7 @@
 | JSON 中的映射 | 不使用以非字符串为键的 dict；需要整数键时改用有序列表 |
 | 版本 | `CONTRACTS_VERSION = "1.0.0"`。剧本的 `meta.schema_version` 必须等于 `"1.0"`，即主版本号.次版本号（`E_SCHEMA_VERSION`） |
 
-### 1.1 校验分层（写死）
+### 1.1 校验分层（写死） 〔rc5：新码层级与 V2 首错顺序见第 6.6 节；LOAD 新增版本锁与重放检查〕
 
 | 层 | 实现位置 | 内容 | 报错方式 |
 |---|---|---|---|
@@ -43,7 +43,7 @@
 - 另有 **LOAD 加载层**：加载 `FrozenScenario` 时校验哈希（`E_HASH_MISMATCH`），不属于 V1–V4。
 - 同一对象同时违反多条 V2 规则时，按第 12.1 节 V2 表中的先后顺序只报第一条。
 
-### 1.2 包结构
+### 1.2 包结构 〔rc5：新增 `contracts/meta.py`、`contracts/migrations/`、发行包与存档模型〕
 
 ```
 contracts/
@@ -160,7 +160,7 @@ contracts/
 
 ## 5. 条件 AST（`conditions.py`）
 
-### 5.1 节点类型
+### 5.1 节点类型 〔rc5：`clock_cmp` 读当前幕；不得读取三个显示字段，见第 4.1 节〕
 
 | `op` | 字段 | 求值语义 |
 |---|---|---|
@@ -179,7 +179,7 @@ contracts/
 - 求值是全函数：引用的变量必定存在（由 V3 保证），永不抛异常。
 - 条件中没有引用 `used`、`fired`、`visited`、`step` 的节点。
 
-### 5.2 知识极性
+### 5.2 知识极性 〔rc5：引用受幕作用域约束，见第 3.6 节〕
 
 **定义**：`has(K)` 节点的极性，等于从根到它的路径上 `not` 个数的奇偶：偶数为正，奇数为负。
 
@@ -332,7 +332,7 @@ ClockDef    { ticks: list[TickEntry] }                       # 按 tick 升序�
 | 最后一格中至少一个事件的 effects 含 `end_scenario`，且所指结局 **type 必须为 `fail`** | V3 | `E_CLOCK_END_UNBOUND` |
 | `ticks ≥ 2` 时，倒数第二格与最后一格**各自**至少有一个事件 `is_doom_omen == True`；`ticks == 1` 时，该格至少一个 | V3 | `E_TIMEOUT_OMEN_MISSING` |
 
-### 8.4 行为（`scenario.py`）
+### 8.4 行为（`scenario.py`） 〔rc5：结果块询问上限与换幕限制见第 3.5、6.1 节〕
 
 ```
 Check           { tag: RequirementTagId, risk: RiskLevel, outcomes_allowed: list[Outcome] }
@@ -487,7 +487,7 @@ ArchetypeData   = InvestigationData
 
 **候选顺序**：G5.5 合并时，按 `stable_hash(meta.seed, cp.id)` 作为种子，确定性地打乱候选行为在 `actions` 中的相对位置，避免"正确项总在第一个"。
 
-### 8.10 原型插件接口（`archetypes/__init__.py`）
+### 8.10 原型插件接口（`archetypes/__init__.py`） 〔rc5：插件按 R0 读图、经 `Analysis` 只读接口访问，见第 6.2、6.4 节〕
 
 ```
 class ArchetypePlugin(Protocol):
@@ -699,7 +699,7 @@ resolve_text(sc, ref: TextRef) -> str
 - 因为最后一格的格事件含 `end_scenario`，到达时钟终点的那一步必然结束游戏。
 - 执行顺序即优先级：第 4 步的玩家效果先于第 7 步的任何事件。
 
-### 11.2 渲染（写死）
+### 11.2 渲染（写死） 〔rc5：换幕回合按"进入新场景"渲染，见第 7.3 节〕
 
 **`render_opening(s0)`** = `[start_scene/first_visit 选中的变体] + [s0 下 active_overlays 中的每一段]`。
 
@@ -781,7 +781,7 @@ PathUsage { knowledge: KnowledgeId, src: str, effective: bool }
 
 ---
 
-## 12. 问题报告与判定算法（`issues.py`）
+## 12. 问题报告与判定算法（`issues.py`） 〔rc5：TraceStep 增开局字段、`stats_missing`、跨幕判定见第 6、12.1 节〕
 
 ```
 TraceStep { action: ActionId, answers: ChoiceTrace }
@@ -1146,7 +1146,7 @@ CriticIssue { dimension: str, severity: Severity, refs: list[str] (≥1), messag
 
 ---
 
-## 16. C0 对设计文档 v0.4 的修订汇总
+## 16. C0 对设计文档 v0.4 的修订汇总 〔rc5：其中的每幕预算延期、旧征兆、剧透例外、性能与生成上限已被 rc5 第 3.3、7.1、11 节取代〕
 
 以下各条以 C0 为准，设计文档下次修订时回写：
 
@@ -1251,7 +1251,7 @@ L1 已逐行核对本表，rc2 修订中因此补上的缺口：
 
 ---
 
-## 18. rc3：T-C0 实现反馈的裁定
+## 18. rc3：T-C0 实现反馈的裁定 〔rc5：剧透例外的范围以第 7.1 节为准〕
 
 | # | 问题 | 裁定 |
 |---|---|---|
@@ -1285,7 +1285,7 @@ T-C0 报告第 4 节的 21 项解释性选择全部认可。
 
 ---
 
-## 19. Phase 0 校准（依据 T-M2 实测与《沉钟镇》）
+## 19. Phase 0 校准（依据 T-M2 实测与《沉钟镇》） 〔rc5：阈值按第 12.1 节注册表与难度覆盖〕
 
 **实测**（纯 Python，单进程）：
 - F1：41,158 状态，5.6 秒，峰值 84 MB。
