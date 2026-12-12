@@ -973,7 +973,7 @@ MetricsConfig   { tier, thresholds: list[MetricThreshold], sim_runs: int = 500, 
 | `option_density` | hard | 3 | 7 | 贪心探索型与知情型合并统计全部回合（**含打断场景中的回合**）的 `RunRecord.option_counts`，取 `statistics.median` |
 | `meaningful_ratio` | hard | 0.35 | — | 非展示行为中，至少在一条可达转移上 `StepLog.action_changed == True` 的比例（M2 在搜索中统计） |
 | `display_ratio` | hard | — | 0.10 | 纯展示行为数 ÷ 行为总数 |
-| `info_drought_p90` | hard | — | 5 | 贪心探索型：每局取 `new_knowledge` 中连续 False 的最长段长度（局末未结束的段也计入）；对各局的值取 p90，用最近秩法：排序后取下标 `ceil(0.9 × n) − 1` |
+| `info_drought_p90` | hard | — | 5 | 贪心探索型。一个回合是**有新信息的**，当且仅当满足任一：`new_knowledge` 为 True；进入了本局此前未到过的场景（打断场景也算；起始场景视为开局已到过）；`events_fired` 中含 conditional 或 tier_cross 事件（tick 事件不算）。每局取连续「无新信息」回合的最长段长度（局末未结束的段也计入）；对各局的值取 p90，用最近秩法：排序后取下标 `ceil(0.9 × n) − 1` |
 | `clock_pressure` | hard | 0.40 | 0.75 | M2：s0 到 true_end 的最短路径上 `time_cost` 之和（合作 oracle）÷ total_steps |
 | `knowledge_gap` | hard | 0.40 | — | 知情型真结局率 − 贪心探索型真结局率 |
 | `informed_true_rate` | hard | 0.50 | — | 知情型在参考数值层下的真结局率 |
@@ -1275,5 +1275,6 @@ T-C0 报告第 4 节的 21 项解释性选择全部认可。
 - `due` 的时间条件改为按 `dist_true` 估计剩余时间，原口径对"两个抉择点串联"的剧本太晚；
 - `seek` 新增"就地停留"一步：人已在抉择点场景、但候选还不可选时，留在原场景重试或等待，不再被探索步骤带走；
 - 每局步数上限改用剧本自身的总步数。
+- `info_drought_p90` 的「新信息」从只看新知识，扩大为新知识、本局首次进入的场景、条件事件或跨档事件（第 13.2 节）。原口径会把「线索已集齐、正在赶往终局」的回合全部算作干旱，并迫使剧本靠增加知识位来过关，与状态预算直接冲突。
 
 **T-M13 反馈**（同属 rc3，不改版本号）：抽样冒烟测试容差改为 0.02 并固定种子 0；`distribution` 列表顺序写死；oracle 可假定询问已通过校验（第 10 节）。
