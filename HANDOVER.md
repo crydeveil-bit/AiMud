@@ -86,6 +86,8 @@
 | 2 | 本文 `HANDOVER.md` | 现状与交接；**第 7 节是阻塞 Phase 1 的设计缺口** |
 | 2.4 | `docs/design/L1-meta-layer-and-product.md` | **跨副本元层与产品化设计 v0.1（待审）**：回应第 7 节与 gap-review 的全部缺口；第 15 节是对编译器设计与 C0 的修订汇总，第 17 节是修订后的路线图 |
 | 2.6 | `docs/design/review-prompts.md` | 给 Gemini 审查与 GPT 终审的提示词 |
+| 2.7 | `docs/design/L1-meta-layer-review.md`、`docs/design/gpt-review.md` | Gemini 审查报告；GPT 独立审阅报告（含 Phase 0 代码缺陷 C1–C6 与复现脚本） |
+| 2.8 | `docs/design/L1-review-rulings.md` | **L1 裁定稿**：两份审查的合并裁定、修订后路线图、回写清单。当前的最新决策依据 |
 | 2.5 | `docs/design/gap-review.md` | 独立评估：方案相对"可上线产品"的 12 个缺口 |
 | 3 | `docs/reports/phase0-summary.md` | Phase 0 集成验收总结、实测数据、Phase 1 前置事项 |
 | 4 | `docs/design/L1-scenario-compiler.md` | **设计权威文档 v0.4**：DSL、生成流水线 G0–G7、指标、性质、校验、模块划分与路线图 |
@@ -221,6 +223,11 @@
 ---
 
 ## 8. 下一步（按优先级）
+
+> **更新（2026-12-12）**：Gemini 审查（`docs/design/L1-meta-layer-review.md`）与 GPT 审阅（`docs/design/gpt-review.md`）都已完成，L1 已合并成裁定稿 **`docs/design/L1-review-rulings.md`**。下一步以该文第 4 节路线图和第 6 节回写清单为准；下面原列表中与它冲突的地方（第 3 条的流程、第 4.2 条"知识位 ≤ 10"、第 5 条的阶段划分）以裁定稿为准。
+> - 最先做：修 Phase 0 现有缺陷 C1–C4（裁定稿第 1 节，已复现）；
+> - 并行：L1 按回写清单把元层升到 v0.2，并修订 C0；
+> - 等用户：试玩《沉钟镇》两遍，以及确认裁定稿第 2.8 节的四条玩法默认值。
 
 1. **收集用户试玩反馈**，据此决定是否调整设计方向和指标阈值。
 2. **产品决策已定**（第 1.1.1 节）：单人、不商用、个人剧本库、必须支持中档。**中档与按幕分解提前进入关键路径。**
