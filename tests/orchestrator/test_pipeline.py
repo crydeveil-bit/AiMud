@@ -182,6 +182,41 @@ def test_l1_deterministic_patch_restores_both_omens(tmp_path, monkeypatch, repai
     assert not any(req.prompt_version == "M8/patch.v1" for req in client.calls)
 
 
+def test_terminal_only_event_rejected_before_graph_and_repaired(tmp_path, repairs, monkeypatch):
+    validate = pipeline.validate
+
+    def verify_no_dead_listener(sc, *args, **kwargs):
+        assert all(e.id != "EV_watch" for e in sc.events)
+        return validate(sc, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "validate", verify_no_dead_listener)
+
+    def redundant_listener(req):
+        data = respond(req)
+        if req.layer == "G2" and "feedback" not in json.loads(req.user_prompt):
+            data["global_events"].append(
+                dict(
+                    id="EV_watch",
+                    kind="conditional",
+                    act="AT_hall",
+                    trigger_mode="once",
+                    when=dict(op="flag", var="FL_final", value=True),
+                    effects=[],
+                    text_variants=[dict(seed="铃响")],
+                    narration_seed="铃响",
+                )
+            )
+        return data
+
+    client = FakeLLMClient(redundant_listener)
+    with pytest.warns(RuntimeWarning, match="EV_watch"):
+        assert_frozen(compile_run(tmp_path, client))
+    assert [(d.level, d.target_layer) for d in repairs] == [("L3", "G2")]
+    macros = [json.loads(r.user_prompt) for r in client.calls if r.layer == "G2"]
+    assert len(macros) == 2
+    assert issues.E_DEAD_EVENT in macros[1]["feedback"] and "EV_watch" in macros[1]["feedback"]
+
+
 def test_l3_dead_ending_rebuilds_macro_but_keeps_truth(tmp_path, repairs):
     macro_runs = 0
 

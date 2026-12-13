@@ -26,3 +26,6 @@ Action 的 outcomes 为 [["success", OutcomeBlock], ...]，结果键及顺序须
 Action 的 cost_tags 与 disposition_tags 只能写在 outcomes[i][1]（OutcomeBlock）内部，严禁写在 Action 顶层；local_qualities 中所有变量的 act 均须为 null。
 提交前检查每组变体，单项也必须是默认项。三结果只能按 success → failure → partial 排列，outcomes 用二维数组逐项同序对应，不能写成对象。Action 顶层连空的 cost_tags、disposition_tags 也不得出现。
 保底菜单须可凭玩家已读文字和逐步菜单（有序标签、可用状态）决策。若不同开局的观察历史完全相同，须有同一可用非展示菜单位置在所有结果下都能安全推进，否则用可见变体区分，禁止依赖隐藏状态猜路。
+- true_end 只由 stage=final 的唯一正确候选（is_correct=true）直接 end_scenario 交付。非终局题场景、终局题场景的非候选动作、错误候选及局部事件严禁直接送达 true_end。正误候选后果必须分化。不要再用 EV_final_* 监听 FL_cp_final，end_scenario 会截断后续事件。
+- clock_cmp 比较已完成格数 0..ticks-1，不是步数。progress_cmp、item_cmp、tier_cmp 分别受 min..max、0..max、0..len(tiers)-1 约束。visible_when 与 enabled_when 必须能同时满足，结果文本按效果执行前选取。
+- 核对 global_qualities.tiered 的 cross_events，为声明的方向安排可达、非终止的标签来源。代价只升，态度按 direction 升降，polarity 不改变方向。

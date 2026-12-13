@@ -25,6 +25,7 @@ from aimud.compiler import (
 from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_render import RenderJob
+from aimud.compiler.preflight import check_sources
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.config import MEDIUM_SCALE, SMALL_SCALE, release_metrics_config
@@ -98,6 +99,8 @@ def _errors(items: list[Issue]) -> list[Issue]:
 
 _PRESSURE = codes.metric_code("clock_pressure", True)
 _SCENE_HINTS = {
+    codes.E_DEAD_EVENT: "检查变量写入和跨档方向标签，终止后不再触发监听消费标记的事件。",
+    codes.E_DEAD_ENDING: "确保每个结局有可达的交付动作或事件，真结局交给终局正确候选。",
     codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
     codes.M_BLIND_INFERENCE_FAIL: "笔记须足以推理候选差异，仅看选项不能猜中答案。",
     codes.E_TEXT_DEAD_VARIANT: "删除或调整永远无法命中的条件项，给后续项及默认项留出可达状态。",
@@ -491,9 +494,14 @@ class _Run:
     ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario], Analysis]:
         while True:
             graph, draft = self._generate(card)
-            analysis, errors = self._gates(
-                materialize_structural_preview(draft.content), graph.content, False
-            )
+            try:
+                check_sources(draft.content)
+            except GateError as exc:
+                analysis, errors = None, exc.issues
+            else:
+                analysis, errors = self._gates(
+                    materialize_structural_preview(draft.content), graph.content, False
+                )
             if not errors and analysis is not None:
                 return graph, draft, analysis
             updated = self._repair(draft.content, errors, graph.content, analysis)

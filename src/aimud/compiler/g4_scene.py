@@ -6,6 +6,7 @@ from itertools import combinations
 from pydantic import ValidationError
 
 from aimud.compiler.common import GateError, envelope, invoke
+from aimud.compiler.preflight import bounds, check_variants, require_possible, requires_final
 from aimud.contracts import issues
 from aimud.contracts.conditions import (
     CondAll,
@@ -27,7 +28,7 @@ from aimud.contracts.effects import (
     MoveTo,
     SetFlag,
 )
-from aimud.contracts.enums import EventKind, Repeat, SceneKind
+from aimud.contracts.enums import EndingType, EventKind, Repeat, SceneKind
 from aimud.contracts.ids import is_local_id, local_scene_slug, scene_slug
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.pipeline import (
@@ -71,6 +72,9 @@ class SceneScope:
         if contract.act not in self.acts:
             raise GateError(issues.E_REF_MISSING, "未声明的幕", self.scene, contract.act)
         self.act = self.acts[contract.act]
+        self.domain = bounds(
+            self.act.time.ticks - 1, macro.global_qualities, expansion.local_qualities
+        )
         global_vars = _variables(macro.global_qualities)
         local = _variables(expansion.local_qualities)
         self.known = global_vars.keys() | local.keys()
@@ -278,11 +282,14 @@ def _check_provision(expansion: SceneExpansion, contract: SceneContract) -> None
             raise GateError(issues.E_REDUNDANCY, "缺少独立途径或保底授予", contract.scene, target)
 
 
-def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: MacroPlan) -> None:
+def _check_choices(
+    expansion: SceneExpansion, contract: SceneContract, macro: MacroPlan, scope: SceneScope
+) -> None:
     plans = {cp.id: cp for cp in macro.choice_points}
     actions = {a.id: a for a in expansion.actions}
     cursor = 0
     used: set[str] = set()
+    final: dict[str, bool] = {}
     for cp_id in contract.choice_points:
         plan = plans.get(cp_id)
         if plan is None or plan.act != contract.act:
@@ -303,6 +310,8 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
                     issues.E_CP_CANDIDATES, "候选行为缺失或复用", cp_id, candidate.action
                 )
             used.add(candidate.action)
+            if plan.stage == "final":
+                final[candidate.action] = candidate.is_correct
             action = actions[candidate.action]
             shape = (
                 action.visible_when,
@@ -334,6 +343,13 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
                     for e in block.effects
                 ):
                     raise GateError(issues.E_CP_CONSUME, "候选未消费本题", cp_id, action.id)
+        if plan.stage == "final" and all(c == consequences[0] for c in consequences):
+            raise GateError(
+                issues.E_CP_FINAL_NO_EFFECT,
+                "终局候选所有结果同效。仅正确项可通向真结局，错误项须有不同后果",
+                contract.scene,
+                cp_id,
+            )
         if plan.stage == "mid" and all(c == consequences[0] for c in consequences):
             raise GateError(
                 issues.E_CP_MID_NO_EFFECT,
@@ -343,6 +359,52 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
             )
     if cursor != len(expansion.choice_candidates):
         raise GateError(issues.E_CP_CANDIDATES, "多余候选", contract.scene)
+
+    true_ids = {e.id for e in macro.endings if e.type == EndingType.true_end}
+    for action in expansion.actions:
+        if final.get(action.id):
+            if all(
+                any(isinstance(e, EndScenario) and e.ending not in true_ids for e in block.effects)
+                for _, block in action.outcomes
+            ):
+                raise GateError(
+                    issues.E_CP_FINAL_NO_EFFECT,
+                    "终局正确候选所有结果均直接进入非真结局",
+                    contract.scene,
+                    action.id,
+                )
+            continue
+        for _, block in action.outcomes:
+            if not any(isinstance(e, EndScenario) and e.ending in true_ids for e in block.effects):
+                continue
+            if (
+                action.id in final
+                or requires_final(
+                    macro,
+                    scope.domain,
+                    action.visible_when,
+                    action.enabled_when,
+                    scene=contract.scene,
+                )
+                is False
+            ):
+                raise GateError(
+                    issues.E_CP_FINAL_BYPASS,
+                    "只有终局正确候选可直接交付真结局。错误项或普通行为请移除真结局效果",
+                    contract.scene,
+                    action.id,
+                )
+    for event in expansion.local_events:
+        if (
+            any(isinstance(e, EndScenario) and e.ending in true_ids for e in event.effects)
+            and requires_final(macro, scope.domain, event.when, scene=contract.scene) is False
+        ):
+            raise GateError(
+                issues.E_CP_FINAL_BYPASS,
+                "局部事件缺少终局消费前置，不得直达真结局",
+                contract.scene,
+                event.id,
+            )
 
 
 def validate_expansion(
@@ -405,6 +467,8 @@ def validate_expansion(
         raise GateError(issues.E_VARIANT_DEFAULT, "首访或重访默认变体错误", scene) from exc
     for variant in expansion.first_visit_variants + expansion.revisit_variants:
         scope.condition(variant.when, budget=True)
+    check_variants(scope.domain, scene, "first_visit", expansion.first_visit_variants, scene=scene)
+    check_variants(scope.domain, scene, "revisit", expansion.revisit_variants, scene=scene)
     for ev in expansion.local_events:
         if (
             ev.kind != EventKind.conditional
@@ -416,6 +480,8 @@ def validate_expansion(
             )
         scope.condition(ev.when, positive=True, budget=True)
         _check_block(scope, contract, ev, g3, ev.id)
+        require_possible(scope.domain, issues.E_DEAD_EVENT, ev.id, "when", ev.when, scene=scene)
+        check_variants(scope.domain, ev.id, "text", ev.text, ev.when, scene=scene)
     always = False
     for action in expansion.actions:
         time = scope.act.time
@@ -426,14 +492,43 @@ def validate_expansion(
         scope.condition(action.enabled_when, positive=True, budget=True)
         for variant in action.label:
             scope.condition(variant.when, budget=True)
+        guards = action.visible_when, action.enabled_when
+        require_possible(
+            scope.domain,
+            issues.E_DEAD_ACTION,
+            action.id,
+            "visible_when",
+            action.visible_when,
+            scene=scene,
+        )
+        require_possible(
+            scope.domain,
+            issues.E_GREY_FOREVER,
+            action.id,
+            "visible_when 与 enabled_when",
+            *guards,
+            scene=scene,
+        )
+        # 灰色菜单也会取标签，结果文本只在可选时、执行效果前取样。
+        check_variants(
+            scope.domain, action.id, "label", action.label, action.visible_when, scene=scene
+        )
         available = (
             isinstance(action.visible_when, CondTrue)
             and action.enabled_when is None
             and action.repeat == Repeat.repeatable
             and action.time_cost >= 1
         )
-        for _, block in action.outcomes:
+        for outcome, block in action.outcomes:
             _check_block(scope, contract, block, g3, action.id)
+            check_variants(
+                scope.domain,
+                action.id,
+                f"outcomes.{outcome.value}.text",
+                block.text,
+                *guards,
+                scene=scene,
+            )
             if any(isinstance(e, EnterInterrupt) for e in block.effects):
                 available = False
             if contract.kind == SceneKind.interrupt:
@@ -455,7 +550,7 @@ def validate_expansion(
         raise GateError(code, "场景缺少恒可用行为或打断出口", scene)
     _check_exits(expansion, contract)
     _check_provision(expansion, contract)
-    _check_choices(expansion, contract, macro)
+    _check_choices(expansion, contract, macro, scope)
 
 
 def generate_scene(
@@ -482,6 +577,10 @@ def generate_scene(
     payload = {
         "contract": contract,
         "survival": plan.survival,
+        "final_consume_flags": [
+            cp.consume_flag for cp in plan.choice_points if cp.stage == "final"
+        ],
+        "true_endings": [e.id for e in plan.endings if e.type == EndingType.true_end],
         "mid_consume_flags": [
             cp.consume_flag for cp in plan.choice_points if cp.act == act.id and cp.stage == "mid"
         ],

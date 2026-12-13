@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from aimud.compiler.common import GateError, envelope, invoke
 from aimud.compiler.g4_scene import SceneScope
+from aimud.compiler.preflight import check_variants, require_possible
 from aimud.contracts import issues
 from aimud.contracts.ids import local_scene_slug, scene_slug
 from aimud.contracts.llm import LLMClient
@@ -74,6 +75,7 @@ def generate_overlay(
         run_id=run_id,
         feedback=feedback,
     )
+    actions = {a.id: a for e in expansions for a in e.content.actions}
     conditions = {
         action.id: [v.when for v in action.label if v.when is not None]
         for part in expansions
@@ -82,13 +84,24 @@ def generate_overlay(
     for patch in reply.parsed.label_variants:
         if patch.action not in owners:
             raise GateError(issues.E_REF_MISSING, "标签行为不存在", patch.action)
+        owner = owners[patch.action]
+        scope = scopes[owner]
         for variant in patch.variants:
             assert variant.when is not None  # LabelVariantPatch 保证条件非空
-            scopes[owners[patch.action]].condition(variant.when, budget=True)
+            scope.condition(variant.when, budget=True)
             if variant.when in conditions[patch.action]:
                 raise GateError(
                     issues.E_TEXT_DEAD_VARIANT, "标签条件与前项重复，删除该补丁", patch.action
                 )
+            check_variants(
+                scope.domain,
+                patch.action,
+                "label_variants",
+                [variant],
+                actions[patch.action].visible_when,
+                scene=owner,
+                previous=conditions[patch.action],
+            )
             conditions[patch.action].append(variant.when)
     seen = set()
     for overlay in reply.parsed.scene_overlays:
@@ -108,4 +121,12 @@ def generate_overlay(
                 overlay.scene,
             )
         scopes[overlay.scene].condition(overlay.when)
+        require_possible(
+            scopes[overlay.scene].domain,
+            issues.E_TEXT_DEAD_VARIANT,
+            overlay.id,
+            "overlay.when",
+            overlay.when,
+            scene=overlay.scene,
+        )
     return envelope("G5", reply.parsed, parents, reply)

@@ -10,6 +10,7 @@ from pydantic_core import PydanticCustomError
 from aimud.archetypes.planning import required_redundancy, validate_macro_investigation
 from aimud.compiler.common import GateError, envelope, invoke
 from aimud.compiler.g3_skeleton import build_topology_skeleton
+from aimud.compiler.preflight import bounds, check_variants, require_possible, requires_final
 from aimud.contracts import issues
 from aimud.contracts.conditions import CondAll, CondHas, knowledge_polarity, referenced_ids
 from aimud.contracts.config import ScaleConfig
@@ -23,7 +24,14 @@ from aimud.contracts.effects import (
     MoveTo,
 )
 from aimud.contracts.entry import witness
-from aimud.contracts.enums import EndingType, EventKind, RewardClass, TriggerMode, is_safe_outcome
+from aimud.contracts.enums import (
+    Direction,
+    EndingType,
+    EventKind,
+    RewardClass,
+    TriggerMode,
+    is_safe_outcome,
+)
 from aimud.contracts.ids import is_local_id
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.meta import Catalog
@@ -116,15 +124,42 @@ def _dimensions(plan: MacroPlan, scale: ScaleConfig) -> dict[str, set[str]]:
     return visible
 
 
+def _check_crossings(plan: MacroPlan) -> None:
+    for tier in plan.global_qualities.tiered:
+        if tier.kind != "cost":
+            continue
+        start = 0 if tier.entry_binding else tier.initial
+        for crossing in tier.cross_events:
+            if crossing.direction == Direction.down or crossing.tier <= start:
+                raise GateError(
+                    issues.E_DEAD_EVENT,
+                    f"代价档只能上升，cross_events 仅可用 up 且目标 tier 必须大于起始下界 {start}",
+                    tier.id,
+                    crossing.event,
+                )
+
+
 def _clock(plan: MacroPlan) -> None:
     events = {e.id: e for e in plan.global_events}
     order = {a.id: a.order for a in plan.acts}
     fails = {e.id for e in plan.endings if e.type == EndingType.fail}
     placed: Counter[str] = Counter()
+    true_ids = {e.id for e in plan.endings if e.type == EndingType.true_end}
     for e in plan.global_events:
         if is_local_id(e.id) or (e.act is not None and e.act not in order):
             raise GateError(issues.E_ACT_SCOPE, "全局事件归属非法", e.id)
         for effect in e.effects:
+            if (
+                isinstance(effect, EndScenario)
+                and effect.ending in true_ids
+                and e.kind != EventKind.conditional
+            ):
+                raise GateError(
+                    issues.E_CP_FINAL_BYPASS,
+                    "tick 或 tier_cross 不得直达真结局，请由终局正确候选交付",
+                    e.id,
+                    effect.ending,
+                )
             if isinstance(effect, AdvanceAct) and (
                 e.act is None or order.get(effect.act) != order[e.act] + 1
             ):
@@ -227,6 +262,10 @@ def _check_global_refs(plan: MacroPlan, graph: G3Artifact, visible: dict[str, se
 
     ending_acts: dict[str, set[str]] = {eid: set() for eid in endings}
     owners = {e.id: e.act for e in plan.global_events}
+    ticks = {a.id: a.time.ticks for a in plan.acts}
+    last = max(ticks.values())
+    true_ids = {e.id for e in plan.endings if e.type == EndingType.true_end}
+    cells = {eid: cell.tick for a in plan.acts for cell in a.ticks for eid in cell.events}
     for event in graph.bound_macro.bound_global_events:
         owner = owners[event.id]
         acts = {owner} if owner else set(visible)
@@ -248,6 +287,29 @@ def _check_global_refs(plan: MacroPlan, graph: G3Artifact, visible: dict[str, se
             elif not ref.id.startswith(("SC_", "AT_")):
                 keys.add(ref.id)
         check(event.id, keys, acts)
+        # 先跨档，再格事件，最后才是普通条件事件。末格终止会截断后者。
+        limit = ticks[owner] if owner else last
+        domain = bounds(limit - int(event.kind == EventKind.conditional), plan.global_qualities)
+        if event.kind == EventKind.tick:
+            # G3/G4 把单次耗时限制在一格内，故 tick 文本只能在绑定格取样。
+            domain["clock"] = (cells[event.id], cells[event.id])
+        require_possible(domain, issues.E_DEAD_EVENT, event.id, "when", event.when)
+        check_variants(domain, event.id, "text_variants", event.text, event.when)
+        guarded = requires_final(plan, domain, event.when) if event.when else False
+        if guarded:
+            warnings.warn(
+                f"{event.id} 依赖终局消费标记，直接 end_scenario 后不再扫描事件，请勿重复交付",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+        elif guarded is False and any(
+            isinstance(e, EndScenario) and e.ending in true_ids for e in event.effects
+        ):
+            raise GateError(
+                issues.E_CP_FINAL_BYPASS,
+                "真结局须由终局正确候选交付，事件缺少终局消费前置",
+                event.id,
+            )
         for effect in event.effects:
             if (
                 event.kind == EventKind.tier_cross
@@ -263,7 +325,22 @@ def _check_global_refs(plan: MacroPlan, graph: G3Artifact, visible: dict[str, se
                 raise GateError(
                     issues.E_ACT_SCOPE, "跨幕移动必须用 advance_act", event.id, effect.scene
                 )
+    events = {event.id: event for event in plan.global_events}
+    for act in plan.acts:
+        for cell in act.ticks[:-1]:
+            for eid in cell.events:
+                if any(isinstance(e, EndScenario | AdvanceAct) for e in events[eid].effects):
+                    raise GateError(
+                        issues.E_DEAD_EVENT,
+                        "非末格 tick 直接结束或换幕会令后续格事件不可达",
+                        act.id,
+                        eid,
+                    )
     for ending in plan.endings:
+        # 结局可被不同幕引用，且在本步结算耗时之后取样。
+        check_variants(
+            bounds(last, plan.global_qualities), ending.id, "text_variants", ending.text_variants
+        )
         for variant in ending.text_variants:
             if variant.when:
                 check(ending.id, set(referenced_ids(variant.when)), ending_acts[ending.id])
@@ -431,6 +508,7 @@ def generate_macro(
     _catalog(plan, catalog)
     _endings(plan, spec, visible)
     _clock(plan)
+    _check_crossings(plan)
     _check_summary_ticks(plan)
     # 用相同种子预演 G3 的纯代码部分，预算、入口和事件绑定错误须由 G2 修正。
     graph = build_topology_skeleton(spec.seed, seed_card.content, plan, scale)
