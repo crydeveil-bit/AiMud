@@ -13,8 +13,9 @@ import pytest
 
 from aimud.contracts.llm import LLMConfig, ProviderEndpoint
 from aimud.contracts.pipeline import MacroPlan, TickPlan
+from aimud.contracts.truth import Truth
 from aimud.llm import AdapterError, AnthropicAdapter, DefaultLLMClient, OpenAICompatibleAdapter
-from aimud.llm.adapters import _simplify_wire_schema
+from aimud.llm.adapters import _cyclic_defs, _simplify_wire_schema
 
 _ENV = "AIMUD_STUB_CREDENTIAL"
 _OUTPUT = {"tick": 1, "events": ["EV_bell"]}
@@ -209,6 +210,25 @@ def test_simplify_macro_plan_wire_schema() -> None:
     assert has_knowledge == {"type": "string"}
 
 
+def test_cyclic_tools_fall_back_directly_to_cached_json(credential: str) -> None:
+    raw = MacroPlan.model_json_schema()
+    assert _cyclic_defs(raw["$defs"]) == {"CondAll", "CondAny", "CondNot"}
+    ok = (200, _openai({"content": "{}"}))
+    transport = Mock(side_effect=[(400, b""), ok, ok])
+    adapter = OpenAICompatibleAdapter(transport)
+    for _ in range(2):
+        adapter.send(_endpoint("openai_compatible"), MacroPlan, "系统", "用户", None)
+    first, fallback, cached = [json.loads(c.args[0].data) for c in transport.call_args_list]
+    assert first["tools"][0]["function"]["parameters"] == raw
+    assert fallback == cached
+    assert fallback["response_format"] == {"type": "json_object"}
+    assert "tools" not in fallback and "tool_choice" not in fallback
+    assert fallback["messages"][0]["content"] == (
+        "系统\n\n请严格遵守以下完整 JSON Schema 规范：\n"
+        + json.dumps(raw, ensure_ascii=False, separators=(",", ":"))
+    )
+
+
 @pytest.mark.parametrize("use_tools, failures", [(True, 1), (True, 2), (False, 1)])
 def test_openai_complex_schema_falls_back(credential: str, use_tools: bool, failures: int) -> None:
     text = json.dumps({"title": "离线测试"})
@@ -220,12 +240,13 @@ def test_openai_complex_schema_falls_back(credential: str, use_tools: bool, fail
     transport = Mock(side_effect=[(400, b"")] * failures + [(200, _openai(success_message))])
     sleep = Mock()
     reply = OpenAICompatibleAdapter(transport, use_tools=use_tools, sleep=sleep).send(
-        _endpoint("openai_compatible"), MacroPlan, "系统", "用户", None
+        _endpoint("openai_compatible"), Truth, "系统", "用户", None
     )
     assert reply.data == text
     sleep.assert_not_called()
     initial, *fallbacks = [json.loads(call.args[0].data) for call in transport.call_args_list]
-    raw = MacroPlan.model_json_schema()
+    raw = Truth.model_json_schema()
+    assert not _cyclic_defs(raw["$defs"])
     assert initial["messages"][0]["content"] == "系统"
     if use_tools:
         assert initial["tools"][0]["function"]["parameters"] == raw
@@ -369,7 +390,7 @@ def test_cached_mode_recovers_from_new_400(credential):
     transport = Mock(side_effect=[(400, b""), ok, ok, (400, b""), ok, ok])
     adapter = OpenAICompatibleAdapter(transport)
     for expected in (2, 3, 5, 6):
-        adapter.send(_endpoint("openai_compatible"), MacroPlan, "sys", "user", None)
+        adapter.send(_endpoint("openai_compatible"), Truth, "sys", "user", None)
         assert transport.call_count == expected
     bodies = [json.loads(c.args[0].data) for c in transport.call_args_list]
     assert bodies[1] == bodies[2] == bodies[3]

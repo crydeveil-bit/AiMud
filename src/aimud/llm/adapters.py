@@ -182,9 +182,8 @@ def _schema_nodes(node: object) -> Iterator[dict[str, Any]]:
         yield from _schema_nodes(node.get(key))
 
 
-def _simplify_wire_schema(raw: dict[str, Any]) -> dict[str, Any]:
-    simplified = deepcopy(raw)
-    definitions = simplified.get("$defs", {})
+def _cyclic_defs(definitions: dict[str, Any]) -> set[str]:
+    cyclic: set[str] = set()
     graph: dict[str, set[str]] = {}
     prefix = "#/$defs/"
     for name, definition in definitions.items():
@@ -203,11 +202,20 @@ def _simplify_wire_schema(raw: dict[str, Any]) -> dict[str, Any]:
         while pending:
             target = pending.pop()
             if target == name:
-                definitions[name] = {"type": "object"}
+                cyclic.add(name)
                 break
             if target not in seen:
                 seen.add(target)
                 pending.extend(graph[target])
+
+    return cyclic
+
+
+def _simplify_wire_schema(raw: dict[str, Any]) -> dict[str, Any]:
+    simplified = deepcopy(raw)
+    definitions = simplified.get("$defs", {})
+    for name in _cyclic_defs(definitions):
+        definitions[name] = {"type": "object"}
 
     for node in _schema_nodes(simplified):
         for key in _WIRE_SCHEMA_OMIT:
@@ -262,9 +270,9 @@ class OpenAICompatibleAdapter:
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
         key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, self._use_tools)
         modes = ["raw"]
-        simplified = _simplify_wire_schema(raw_schema)
-        if "$defs" in raw_schema or simplified != raw_schema:
-            if self._use_tools:
+        if "$defs" in raw_schema or _simplify_wire_schema(raw_schema) != raw_schema:
+            # 递归分支简化为空对象时，受限解码器可能禁止输出 args 等必填字段。
+            if self._use_tools and not _cyclic_defs(raw_schema.get("$defs", {})):
                 modes.append("simplified")
             modes.append("json")
         with self._mode_lock:
@@ -289,7 +297,7 @@ class OpenAICompatibleAdapter:
             if mode == "json":
                 wire["response_format"] = {"type": "json_object"}
             elif self._use_tools:
-                params = raw_schema if mode == "raw" else simplified
+                params = raw_schema if mode == "raw" else _simplify_wire_schema(raw_schema)
                 function = {"name": _TOOL, "parameters": params}
                 wire["tools"] = [{"type": "function", "function": function}]
                 wire["tool_choice"] = {"type": "function", "function": {"name": _TOOL}}
