@@ -6,7 +6,7 @@ import random
 
 import pytest
 
-from aimud.contracts.enums import Direction, Intensity, Outcome, RiskLevel
+from aimud.contracts.enums import CostClass, Direction, DispClass, Intensity, Outcome, RiskLevel
 from aimud.contracts.oracle import ActorState, CheckQuery, CostQuery, DispositionQuery
 from aimud.oracle import make_reference_oracle
 from aimud.oracle.reference import ADVANCE_P, CHECK_SUCCESS_P, ReferenceOracle
@@ -24,19 +24,11 @@ def chk(risk: RiskLevel, allowed: tuple[Outcome, ...]) -> CheckQuery:
 
 
 def cst(i: Intensity) -> CostQuery:
-    return CostQuery("CS_x", i, ACTOR, ACT)
+    return CostQuery("CS_x", i, ACTOR, ACT, CostClass.CC_mind, False)
 
 
 def dsp(i: Intensity, d: Direction = Direction.up) -> DispositionQuery:
-    return DispositionQuery("DP_x", d, i, ACTOR, ACT)
-
-
-def expected(risk: RiskLevel, allowed: tuple[Outcome, ...]) -> list[float]:
-    ps = TABLE_S[risk]
-    raw = [ps, (1 - ps) * 2 / 3, (1 - ps) / 3] if allowed == (S, F, P) else [ps, 1 - ps]
-    clipped = [min(max(x, 0.05), 0.95) for x in raw]
-    t = sum(clipped)
-    return [x / t for x in clipped]
+    return DispositionQuery("DP_x", d, i, ACTOR, ACT, DispClass.DC_folk, True, False)
 
 
 def test_tables_literal() -> None:
@@ -48,8 +40,9 @@ def test_tables_literal() -> None:
 def test_check_exact(risk: RiskLevel, allowed: tuple[Outcome, ...]) -> None:
     dist = make_reference_oracle(1).distribution(chk(risk, allowed))
     assert [a for a, _ in dist] == list(allowed)
-    for (_, p), e in zip(dist, expected(risk, allowed), strict=True):
-        assert abs(p - e) <= 1e-12
+    p = {RiskLevel.low: 85, RiskLevel.mid: 65, RiskLevel.high: 45, RiskLevel.extreme: 25}[risk]
+    weights = (3 * p, 195 - 2 * p, 105 - p) if len(allowed) == 3 else (3 * p, 300 - 3 * p)
+    assert [prob for _, prob in dist] == [w / 300 for w in weights]
 
 
 @pytest.mark.parametrize("risk", list(RiskLevel))
@@ -141,13 +134,14 @@ def test_singleton_insertion_does_not_shift_stream() -> None:
 
 
 def test_interval_order_three() -> None:
-    ps, pf, _pp = expected(RiskLevel.mid, (S, F, P))
+    ps, boundary = 195 / 300, 260 / 300
     cases = [
         (0.0, S),
         (math.nextafter(ps, 0), S),
         (ps, F),
-        (math.nextafter(ps + pf, 0), F),
-        (ps + pf, P),
+        (259.5 / 300, F),
+        (math.nextafter(boundary, 0), P),  # 双精度乘法后恰为 260
+        (boundary, P),
         (0.999999, P),
     ]
     for u, want in cases:
@@ -157,13 +151,19 @@ def test_interval_order_three() -> None:
 
 @pytest.mark.parametrize("second", [F, P])
 def test_interval_order_two(second: Outcome) -> None:
-    ps = expected(RiskLevel.high, (S, second))[0]
-    for u, want in [(0.0, S), (math.nextafter(ps, 0), S), (ps, second), (0.999999, second)]:
+    ps = 135 / 300
+    for u, want in [
+        (0.0, S),
+        (134.5 / 300, S),
+        (math.nextafter(ps, 0), second),
+        (ps, second),
+        (0.999999, second),
+    ]:
         o, _ = with_stub([u])
         assert o.check(chk(RiskLevel.high, (S, second))) == want
 
 
-def test_interval_floating_fallback() -> None:
+def test_last_bucket() -> None:
     o, _ = with_stub([math.nextafter(1.0, 0)])
     assert o.check(chk(RiskLevel.low, (S, F, P))) == P
 
@@ -171,7 +171,13 @@ def test_interval_floating_fallback() -> None:
 @pytest.mark.parametrize("inten", list(Intensity))
 def test_cost_disp_boundary(inten: Intensity) -> None:
     p = TABLE_ADV[inten]
-    for u, want in [(0.0, 1), (math.nextafter(p, 0), 1), (p, 0), (0.999999, 0)]:
+    for u, want in [
+        (0.0, 1),
+        (p - 0.005, 1),
+        (math.nextafter(p, 0), int(inten != Intensity.heavy)),
+        (p, 0),
+        (0.999999, 0),
+    ]:
         o, _ = with_stub([u])
         assert o.cost(cst(inten)) == want
         o, _ = with_stub([u])

@@ -5,8 +5,8 @@ import math
 from collections import Counter
 from collections.abc import Callable, Iterator
 
-from aimud.contracts.constants import EPSILON, MAX_TIER_STEP
-from aimud.contracts.enums import Direction, Intensity, Outcome, RiskLevel
+from aimud.contracts.constants import ADVANCE_DENOM, CHECK_DENOM, MAX_TIER_STEP, PROB_EPSILON_PCT
+from aimud.contracts.enums import CostClass, Direction, DispClass, Intensity, Outcome, RiskLevel
 from aimud.contracts.ids import RequirementTagId
 from aimud.contracts.oracle import (
     ActorState,
@@ -40,9 +40,11 @@ def _queries(actor: ActorState) -> Iterator[Query]:
     for risk, allowed in itertools.product(RiskLevel, _ALLOWED_SHAPES):
         yield CheckQuery(_TAG, risk, allowed, actor, _ACTION)
     for inten in Intensity:
-        yield CostQuery("CS_probe", inten, actor, _ACTION)
+        yield CostQuery("CS_probe", inten, actor, _ACTION, CostClass.CC_mind, False)
     for inten, d in itertools.product(Intensity, Direction):
-        yield DispositionQuery("DP_probe", d, inten, actor, _ACTION)
+        yield DispositionQuery(
+            "DP_probe", d, inten, actor, _ACTION, DispClass.DC_folk, d == Direction.up, False
+        )
 
 
 def _declared(q: Query) -> set[OracleAnswer]:
@@ -80,15 +82,20 @@ def _check_distribution(oracle: ExactOracle, q: Query, actor: ActorState) -> lis
     probs = [p for _, p in dist]
     if not all(math.isfinite(p) for p in probs):
         return [*out, f"{tag}: 概率含非有限值 {probs}"]
-    single = isinstance(q, CheckQuery) and len(q.allowed) == 1
+    denom = CHECK_DENOM if isinstance(q, CheckQuery) else ADVANCE_DENOM
+    # ExactOracle 仅公开 float。精确匹配合法权重的投影，不对概率取整。
+    grid = {w / denom: w for w in range(denom + 1)}
+    total = 0
     for a, p in dist:
-        if single:
-            if abs(p - 1.0) > 1e-9:
-                out.append(f"{tag}: 单一结果概率应为 1.0，实际 {p}")
-        elif p < EPSILON:
-            out.append(f"{tag}: 答案 {a!r} 概率 {p} < ε={EPSILON}")
-    if abs(sum(probs) - 1.0) > 1e-9:
-        out.append(f"{tag}: 概率总和 {sum(probs)} 不等于 1")
+        if p not in grid:
+            out.append(f"{tag}: 概率 {p} 不对应整数权重")
+            continue
+        weight = grid[p]
+        if weight * 100 < PROB_EPSILON_PCT * denom:
+            out.append(f"{tag}: 答案 {a!r} 概率 {p} < ε")
+        total += weight
+    if total != denom:
+        out.append(f"{tag}: 权重总和 {total} 不等于 {denom}")
     return out
 
 
@@ -120,7 +127,10 @@ def check_oracle_contract(
         a, b = factory(seed), factory(seed)
         qs = _mixed_queries()
         for q in qs:
+            before = a.numeric_state()
             a.distribution(q)
+            if before != a.numeric_state() or a.applied():
+                v.append("distribution 改变了次数或产生了修正记录")
         if [_sample(a, q) for q in qs] != [_sample(b, q) for q in qs]:
             v.append("distribution 消耗了随机数（调用前后抽样序列不同）")
     except Exception as e:
@@ -135,7 +145,8 @@ def check_oracle_contract(
             declared = _declared(q)
             counts: Counter[OracleAnswer] = Counter()
             bad = False
-            for _ in range(samples):
+            for trial in range(samples):
+                oracle = factory(seed + idx + trial)
                 ans = _sample(oracle, q)
                 if ans not in declared or (
                     not isinstance(q, CheckQuery) and (type(ans) is not int)
