@@ -5,7 +5,7 @@ import traceback
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 from uuid import uuid4
 
@@ -50,6 +50,97 @@ def _openai(message: dict, **usage: object) -> bytes:
             "usage": {"prompt_tokens": 100, "completion_tokens": 20, **usage},
         }
     )
+
+
+@pytest.fixture(params=["openai_compatible", "anthropic"])
+def retry_target(
+    request: pytest.FixtureRequest,
+) -> tuple[type[OpenAICompatibleAdapter] | type[AnthropicAdapter], ProviderEndpoint, bytes, object]:
+    if request.param == "openai_compatible":
+        output = json.dumps(_OUTPUT)
+        return (
+            OpenAICompatibleAdapter,
+            _endpoint(request.param),
+            _openai({"content": output}),
+            output,
+        )
+    body = _encode(
+        {
+            "content": [{"type": "tool_use", "input": _OUTPUT}],
+            "usage": {"input_tokens": 100, "output_tokens": 20},
+        }
+    )
+    return AnthropicAdapter, _endpoint(request.param), body, _OUTPUT
+
+
+def test_http_503_retries_then_succeeds(credential: str, retry_target) -> None:
+    adapter_class, endpoint, body, output = retry_target
+    delays: list[float] = []
+    transport = Mock(side_effect=[(503, b""), (503, b""), (200, body)])
+    reply = adapter_class(transport, sleep=delays.append).send(
+        endpoint, TickPlan, "system", "user", None
+    )
+    assert reply.data == output
+    assert transport.call_count == 3
+    assert delays == [2.0, 4.0]
+
+
+@pytest.mark.parametrize("raised", [False, True])
+def test_http_503_exhausts_retries(credential: str, retry_target, raised: bool) -> None:
+    adapter_class, endpoint, _, _ = retry_target
+    delays: list[float] = []
+    error_bodies: list[BytesIO] = []
+
+    def fail(request: Request, timeout: int) -> tuple[int, bytes]:
+        headers = dict(request.header_items())
+        body = str(headers).encode()
+        if raised:
+            stream = BytesIO(body)
+            error_bodies.append(stream)
+            raise HTTPError(request.full_url, 503, str(headers), headers, stream)
+        return 503, body
+
+    transport = Mock(side_effect=fail)
+    with pytest.raises(AdapterError) as error:
+        adapter_class(transport, sleep=delays.append).send(
+            endpoint, TickPlan, "system", "user", None
+        )
+    assert str(error.value) == "模型请求返回 HTTP 503"
+    assert error.value.__context__ is None
+    assert transport.call_count == 5
+    assert delays == [2.0, 4.0, 8.0, 16.0]
+    assert all(stream.closed for stream in error_bodies)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_non_retryable_http_status_fails_immediately(
+    credential: str, retry_target, status: int
+) -> None:
+    adapter_class, endpoint, _, _ = retry_target
+    delays: list[float] = []
+    transport = Mock(return_value=(status, credential.encode()))
+    with pytest.raises(AdapterError) as error:
+        adapter_class(transport, sleep=delays.append).send(
+            endpoint, TickPlan, "system", "user", None
+        )
+    assert str(error.value) == f"模型请求返回 HTTP {status}"
+    assert transport.call_count == 1
+    assert delays == []
+
+
+@pytest.mark.parametrize("failure", [TimeoutError, URLError])
+def test_transient_transport_error_retries_then_succeeds(
+    credential: str, retry_target, failure: type[TimeoutError] | type[URLError]
+) -> None:
+    adapter_class, endpoint, body, output = retry_target
+    delays: list[float] = []
+    transport = Mock(side_effect=[failure(credential), (200, body)])
+    reply = adapter_class(transport, sleep=delays.append).send(
+        endpoint, TickPlan, "system", "user", None
+    )
+    assert reply.data == output
+    assert transport.call_count == 2
+    assert delays == [2.0]
 
 
 def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:

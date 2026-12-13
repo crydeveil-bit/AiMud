@@ -3,11 +3,13 @@
 import json
 import math
 import os
+import time
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import count
 from typing import Any
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 from pydantic import BaseModel
@@ -17,6 +19,7 @@ from aimud.contracts.llm import ProviderEndpoint
 
 Transport = Callable[[Request, int], tuple[int, bytes]]
 _TOOL = "submit_result"
+_RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
 class AdapterError(RuntimeError):
@@ -42,6 +45,10 @@ def _post(
     url: str,
     payload: dict[str, Any],
     transport: Transport,
+    *,
+    max_http_retries: int,
+    backoff_base_sec: float,
+    sleep: Callable[[float], None],
 ) -> dict[str, Any]:
     key = os.environ.get(endpoint.api_key_env)
     if not key or not key.strip():
@@ -59,15 +66,29 @@ def _post(
             request.add_header("anthropic-version", "2023-06-01")
         else:
             request.add_unredirected_header("Authorization", f"Bearer {key}")
-        status, body = transport(request, endpoint.timeout_sec)
-    except HTTPError as exc:
-        exc.close()
-        status, body = exc.code, b""
     except Exception:
         # 中转站或自定义 transport 的异常消息可能回显鉴权头。
         raise AdapterError("模型 HTTP 请求失败") from None
-    if not 200 <= status < 300:
-        raise AdapterError(f"模型请求返回 HTTP {status}")
+    for attempt in count():
+        try:
+            status, body = transport(request, endpoint.timeout_sec)
+        except HTTPError as exc:
+            exc.close()
+            status, body = exc.code, b""
+        except (TimeoutError, URLError):
+            status, body = None, b""
+        except Exception:
+            raise AdapterError("模型 HTTP 请求失败") from None
+
+        if status is not None and 200 <= status < 300:
+            break
+        if attempt >= max_http_retries or (
+            status is not None and status not in _RETRYABLE_STATUSES
+        ):
+            if status is None:
+                raise AdapterError("模型 HTTP 请求失败")
+            raise AdapterError(f"模型请求返回 HTTP {status}")
+        sleep(backoff_base_sec * (2**attempt))
     try:
         envelope = json.loads(body)
     except (ValueError, RecursionError):
@@ -105,9 +126,20 @@ def _completion(
 class OpenAICompatibleAdapter:
     """默认强制函数调用；支持原生 response_format 的端点也可选择 JSON Schema。"""
 
-    def __init__(self, transport: Transport | None = None, *, use_tools: bool = True) -> None:
+    def __init__(
+        self,
+        transport: Transport | None = None,
+        *,
+        use_tools: bool = True,
+        max_http_retries: int = 4,
+        backoff_base_sec: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._transport = transport or _http
         self._use_tools = use_tools
+        self._max_http_retries = max_http_retries
+        self._backoff_base_sec = backoff_base_sec
+        self._sleep = sleep
 
     def send(
         self,
@@ -140,7 +172,15 @@ class OpenAICompatibleAdapter:
                 "json_schema": {"name": _TOOL, "schema": schema.model_json_schema()},
             }
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
-        envelope = _post(endpoint, url, payload, self._transport)
+        envelope = _post(
+            endpoint,
+            url,
+            payload,
+            self._transport,
+            max_http_retries=self._max_http_retries,
+            backoff_base_sec=self._backoff_base_sec,
+            sleep=self._sleep,
+        )
         try:
             usage = envelope["usage"]
             cached = (usage.get("prompt_tokens_details") or {}).get(
@@ -164,9 +204,20 @@ class OpenAICompatibleAdapter:
 
 
 class AnthropicAdapter:
-    def __init__(self, transport: Transport | None = None, *, max_tokens: int = 8192) -> None:
+    def __init__(
+        self,
+        transport: Transport | None = None,
+        *,
+        max_tokens: int = 8192,
+        max_http_retries: int = 4,
+        backoff_base_sec: float = 2.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._transport = transport or _http
         self._max_tokens = max_tokens
+        self._max_http_retries = max_http_retries
+        self._backoff_base_sec = backoff_base_sec
+        self._sleep = sleep
 
     def send(
         self,
@@ -190,7 +241,15 @@ class AnthropicAdapter:
             payload["temperature"] = temperature
         base = endpoint.base_url.rstrip("/")
         url = f"{base}/messages" if base.endswith("/v1") else f"{base}/v1/messages"
-        envelope = _post(endpoint, url, payload, self._transport)
+        envelope = _post(
+            endpoint,
+            url,
+            payload,
+            self._transport,
+            max_http_retries=self._max_http_retries,
+            backoff_base_sec=self._backoff_base_sec,
+            sleep=self._sleep,
+        )
         try:
             usage = envelope["usage"]
             # Anthropic 的 input_tokens 不含缓存。契约未提供写缓存单价，按普通输入估算。
