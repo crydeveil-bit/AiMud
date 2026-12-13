@@ -18,3 +18,4 @@ DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cr
 DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
 Check 的 tag 须在全局检定标签表内，risk 选 low/mid/high/extreme；outcomes_allowed 必含 success、不重复，严格按 ["success","failure","partial"] 的相对顺序排列。
 Action 的 outcomes 为 [["success", OutcomeBlock], ...]，结果键及顺序须与 check.outcomes_allowed 完全一致，无 check 时仅 [["success", OutcomeBlock]]。time_cost==0 当且仅当纯展示（repeat 为 repeatable、无检定、无效果、无代价或态度标签）。
+cost_tags 与 disposition_tags 只能写在 outcomes[i][1]（OutcomeBlock）内部，严禁写在 Action 顶层；local_qualities 中所有变量的 act 均须为 null。
