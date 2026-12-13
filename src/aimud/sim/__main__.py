@@ -21,7 +21,7 @@ from aimud.contracts.scenario import Scenario
 from aimud.contracts.simulation import Policy, RunRecord
 from aimud.contracts.state import build_index
 from aimud.oracle import make_reference_oracle
-from aimud.sim.metrics import sim_metrics
+from aimud.sim.metrics import coverage_issues, sim_metrics
 from aimud.sim.policies import (
     GreedyExplorerPolicy,
     InformedPolicy,
@@ -55,6 +55,9 @@ def _policy_stats(sc: Scenario, records: dict[str, list[RunRecord]]) -> list[tup
 
 
 def _check(args: argparse.Namespace) -> int:
+    if args.runs is not None and args.runs < 1:
+        print("--runs 必须至少为 1", file=sys.stderr)
+        return 2
     scale = (
         ScaleConfig.model_validate_json(args.scale.read_text(encoding="utf-8"))
         if args.scale
@@ -103,6 +106,7 @@ def _check(args: argparse.Namespace) -> int:
         issues=report.issues + issues,
         stats=report.stats + stats + _policy_stats(sc, records),
     )
+    merged.issues.extend(coverage_issues(merged, metrics))
     _emit(merged, args.json, timings)
     return 0 if merged.passed else 1
 

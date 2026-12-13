@@ -12,10 +12,12 @@ import pytest
 from aimud.contracts.config import MetricsConfig, MetricThreshold
 from aimud.contracts.enums import ScaleTier, Severity
 from aimud.contracts.interpreter_api import StepLog
+from aimud.contracts.issues import Issue, Report
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.simulation import RunRecord
 from aimud.contracts.state import build_index
 from aimud.sim.metrics import (
+    coverage_issues,
     edit_distance,
     longest_false_run,
     mean_pairwise_edit_distance,
@@ -319,3 +321,24 @@ def test_max_violation() -> None:
     runs = [rec(nk=[False] * 6)]
     issues, _ = sim_metrics(SC, IDX, {"greedy": runs}, cfg(th("info_drought_p90", hi=5)))
     assert [i.code for i in issues] == ["E_METRIC_INFO_DROUGHT_P90"]
+
+
+def test_missing_metric_skips_existing_error_and_soft_threshold() -> None:
+    metrics = MetricsConfig(
+        tier=ScaleTier.small,
+        thresholds=[
+            MetricThreshold(name="luck_dependency", kind="hard", max=1),
+            MetricThreshold(name="route_diversity", kind="soft"),
+        ],
+    )
+    issue = Issue(
+        code="E_METRIC_LUCK_DEPENDENCY",
+        severity=Severity.error,
+        refs=["luck_dependency"],
+        layer="V4",
+        message="∞",
+    )
+    report = Report(scenario_id="test", issues=[issue], stats=[])
+    assert coverage_issues(report, metrics) == []
+    empty = Report(scenario_id="test", issues=[], stats=[])
+    assert [i.refs for i in coverage_issues(empty, metrics)] == [["luck_dependency"]]

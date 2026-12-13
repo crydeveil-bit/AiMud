@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import gc
+import weakref
+
 import interp_helpers as h
 import pytest
 
@@ -236,3 +239,15 @@ def test_active_overlays_sorted_by_order_then_id() -> None:
     assert interp.active_overlays(sc, idx, s1) == ["OV_a__off", "OV_a__z", "OV_a__a", "OV_a__b"]
     s2 = h.with_state(s0, scene="SC_b")
     assert interp.active_overlays(sc, idx, s2) == ["OV_b__q"]
+
+
+def test_resolve_text_releases_scenarios() -> None:
+    refs = []
+    for _ in range(10):
+        sc, idx = h.build(h.base())
+        refs.append(weakref.ref(sc))
+        slot = ref(text_slot_id("first_visit", sc.structure.start_scene))
+        assert interp.resolve_text(sc, slot) == sc.scenes[0].text.first_visit[0].text
+        del sc, idx
+    gc.collect()
+    assert all(r() is None for r in refs)

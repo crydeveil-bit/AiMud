@@ -61,7 +61,7 @@
   "properties": {
     "sim_runs": {
       "default": 500,
-      "minimum": 0,
+      "minimum": 1,
       "title": "Sim Runs",
       "type": "integer"
     },

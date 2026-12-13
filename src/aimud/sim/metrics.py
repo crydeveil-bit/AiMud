@@ -9,10 +9,11 @@ from collections.abc import Mapping, Sequence
 
 from aimud.contracts.config import MetricsConfig
 from aimud.contracts.enums import EndingType, EventKind, Severity
-from aimud.contracts.issues import Issue, metric_code
+from aimud.contracts.issues import E_METRIC_MISSING, E_METRIC_UNKNOWN, Issue, Report, metric_code
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.simulation import RunRecord
 from aimud.contracts.state import ScenarioIndex
+from aimud.validator.metrics import M2_METRICS
 
 SIM_METRICS: tuple[str, ...] = (
     "option_density",
@@ -133,6 +134,37 @@ def sim_stats(sc: Scenario, records: Mapping[str, list[RunRecord]]) -> list[tupl
         if rd is not None:
             out.append(("route_diversity", rd))
     return out
+
+
+def coverage_issues(report: Report, metrics: MetricsConfig) -> list[Issue]:
+    """合并后核对指标。契约 1.0 预留的 mid_divergence 尚无统计值。"""
+    known = {*M2_METRICS, *SIM_METRICS, "mid_divergence"}
+    values = dict(report.stats)
+    errors = {i.code for i in report.issues if i.severity == Severity.error}
+    issues: list[Issue] = []
+    for th in metrics.thresholds:
+        name = th.name
+        if name not in known:
+            issues.append(
+                Issue(
+                    code=E_METRIC_UNKNOWN,
+                    severity=Severity.error,
+                    message=f"未知指标 {name}",
+                    refs=[name],
+                    layer="LOAD",
+                )
+            )
+        elif th.kind == "hard" and name not in values and metric_code(name, True) not in errors:
+            issues.append(
+                Issue(
+                    code=E_METRIC_MISSING,
+                    severity=Severity.error,
+                    message=f"硬指标 {name} 缺少统计值",
+                    refs=[name],
+                    layer="V4",
+                )
+            )
+    return issues
 
 
 def sim_metrics(

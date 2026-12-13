@@ -2,6 +2,8 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from aimud.contracts.constants import ContractModel, NonNegInt
 from aimud.contracts.enums import ScaleTier
 from aimud.contracts.ids import REQUIREMENT_TAG_IDS, RequirementTagId
@@ -35,7 +37,7 @@ class MetricThreshold(ContractModel):
 class MetricsConfig(ContractModel):
     tier: ScaleTier
     thresholds: list[MetricThreshold]
-    sim_runs: NonNegInt = 500
+    sim_runs: int = Field(default=500, ge=1)
     sim_seed: NonNegInt = 20261211
 
 

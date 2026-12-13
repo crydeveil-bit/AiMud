@@ -2,7 +2,7 @@
 
 由 `test_mutations.py` 自动生成（`UPDATE_COVERAGE=1` 重写），不要手改。
 
-算子 69 个；目标码 47 个（V3 25、V4 15、M2 指标 7）。
+算子 71 个；目标码 49 个（V3 26、V4 16、M2 指标 7）。
 
 | 错误码 | 层 | 杀死它的算子 |
 |---|---|---|
@@ -31,6 +31,7 @@
 | `E_TIER_EVENT_REF` | V3 | `tier_event_unreferenced` |
 | `E_TIMELINE_CYCLE` | V3 | `timeline_cycle` |
 | `E_TIMEOUT_OMEN_MISSING` | V3 | `timeout_omen_missing_last`, `timeout_omen_missing_penultimate` |
+| `E_TIME_COST` | V3 | `time_cost_over_capacity` |
 | `E_CP_MID_NO_EFFECT` | V4 | `cp_mid_no_effect` |
 | `E_CP_UNINFERABLE` | V4 | `cp_uninferable` |
 | `E_DEAD_ACTION` | V4 | `dead_action`, `dead_scene` |
@@ -40,6 +41,7 @@
 | `E_DOOM_UNCONTROLLED` | V4 | `doom_uncontrolled`, `metric_timeout_silent_turns`, `no_safe_ending` |
 | `E_FAULT_REACHABLE` | V4 | `fault_progress_overflow` |
 | `E_GREY_FOREVER` | V4 | `grey_forever` |
+| `E_METRIC_MISSING` | V4 | `metric_missing` |
 | `E_NO_SAFE_ENDING` | V4 | `doom_uncontrolled`, `no_safe_ending` |
 | `E_REDUNDANCY` | V4 | `redundancy_key` |
 | `E_REDUNDANCY_FINAL` | V4 | `cp_uninferable`, `redundancy_final` |

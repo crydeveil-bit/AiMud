@@ -1,9 +1,10 @@
 """调查原型数据与纯函数（C0 第 8.9 节）。"""
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
+from pydantic_core import PydanticCustomError
 
 from aimud.contracts.conditions import Condition, knowledge_polarity
 from aimud.contracts.constants import ContractModel
@@ -19,6 +20,7 @@ from aimud.contracts.ids import (
     SceneId,
     SupportItemId,
 )
+from aimud.contracts.issues import E_SUPPORT_EMPTY
 from aimud.contracts.text import Text
 
 if TYPE_CHECKING:
@@ -29,7 +31,16 @@ class Conclusion(ContractModel):
     id: ConclusionId
     statement: Text
     fact_refs: list[FactId] = Field(min_length=1)
-    support_sets: list[list[SupportItemId]] = Field(min_length=1)
+    support_sets: list[Annotated[list[SupportItemId], Field(min_length=1)]] = Field(min_length=1)
+
+    @field_validator("support_sets", mode="before")
+    @classmethod
+    def _nonempty_support(cls, value: object) -> object:
+        if isinstance(value, list | tuple) and (
+            not value or any(isinstance(group, list | tuple) and not group for group in value)
+        ):
+            raise PydanticCustomError(E_SUPPORT_EMPTY, "证据组列表及每组证据均不能为空")
+        return value
 
 
 class ChoiceCandidate(ContractModel):

@@ -219,6 +219,13 @@ def tier_event_unreferenced(d: D) -> tuple[D, str]:
 
 
 @operator()
+def time_cost_over_capacity(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    _action(d, "AC_platform__read_board")["time_cost"] = 1 << 30
+    return d, I.E_TIME_COST
+
+
+@operator()
 def clock_keys_event_twice(d: D) -> tuple[D, str]:
     """同一个 tick 事件出现在两格。"""
     d = _copy(d)
@@ -680,6 +687,17 @@ def redundancy_key(d: D) -> tuple[D, str]:
 
 
 # ---- 指标：用调紧阈值的 MetricsConfig；"慢路径"剧本使 timeout_silent_turns > 0
+
+
+def _require_pending_metric(base: MetricsConfig) -> MetricsConfig:
+    threshold = MetricThreshold(name="mid_divergence", kind="hard")
+    return base.model_copy(update={"thresholds": [threshold]})
+
+
+@operator(metrics=_require_pending_metric)
+def metric_missing(d: D) -> tuple[D, str]:
+    """把尚无统计值的预留指标改为硬指标。"""
+    return _copy(d), I.E_METRIC_MISSING
 
 
 def _metrics_with(only: tuple[str, ...]) -> MetricsFn:

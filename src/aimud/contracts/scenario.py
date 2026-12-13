@@ -2,12 +2,19 @@
 
 from typing import Annotated
 
-from pydantic import AfterValidator, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from aimud.contracts.archetypes.investigation import ArchetypeData
 from aimud.contracts.conditions import Condition
-from aimud.contracts.constants import SCHEMA_VERSION, ContractModel, NonNegInt
+from aimud.contracts.constants import SCHEMA_VERSION, SEED_MAX, ContractModel, NonNegInt
 from aimud.contracts.effects import Effect, EndScenario
 from aimud.contracts.enums import (
     OUTCOME_ORDER,
@@ -35,6 +42,7 @@ from aimud.contracts.ids import (
     RequirementTagId,
     SceneId,
 )
+from aimud.contracts.issues import E_SEED_RANGE
 from aimud.contracts.qualities import Qualities
 from aimud.contracts.text import NarrationSeed, SceneOverlay, SceneText, Text, VariantList
 from aimud.contracts.truth import Truth
@@ -228,11 +236,24 @@ class Meta(ContractModel):
     id: Text
     title: Text
     schema_version: Annotated[str, AfterValidator(_check_schema_version)]
-    seed: NonNegInt
+    seed: NonNegInt = Field(le=SEED_MAX)
     archetype: Archetype
     genre_shell: Text
     scale: ScaleTier
     style_profile: Text
+
+    @field_validator("seed", mode="wrap")
+    @classmethod
+    def _check_seed(cls, value: object, handler: ValidatorFunctionWrapHandler) -> int:
+        try:
+            seed: int = handler(value)
+        except ValidationError as exc:
+            if exc.errors()[0]["type"] in {"greater_than_equal", "less_than_equal"}:
+                raise PydanticCustomError(
+                    E_SEED_RANGE, f"seed 必须在 0 到 {SEED_MAX} 之间"
+                ) from exc
+            raise
+        return seed
 
 
 class Scenario(ContractModel):

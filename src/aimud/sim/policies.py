@@ -244,7 +244,9 @@ class GreedyExplorerPolicy(_Base):
             return self._stay(idx, s, a_list, rng, st, tried)
         if st.scene_kind[s.scene] == SceneKind.interrupt:
             return None
-        dist = st.dist_to[cp.scene]
+        dist = st.dist_to.get(cp.scene)
+        if dist is None:
+            return None
         d = dist.get(s.scene)
         if d is None:
             return None

@@ -15,7 +15,9 @@ V1 = [
     "E_CHECK_DEF",
     "E_SCHEMA_VERSION",
     "E_SEED_EMPTY",
+    "E_SEED_RANGE",
     "E_TEXT_CHARS",
+    "E_SUPPORT_EMPTY",
 ]
 V2 = [
     "E_OUTCOME_KEYS",
@@ -35,6 +37,7 @@ V3 = [
     "E_CONCLUSION_CYCLE",
     "E_TIER_EVENT_REF",
     "E_CLOCK_KEYS",
+    "E_TIME_COST",
     "E_CLOCK_END_UNBOUND",
     "E_TIMEOUT_OMEN_MISSING",
     "E_NO_ALWAYS_ACTION",
@@ -52,9 +55,10 @@ V3 = [
     "E_CP_GATED",
     "E_CP_COUNT",
 ]
-LOAD = ["E_HASH_MISMATCH"]
+LOAD = ["E_HASH_MISMATCH", "E_METRIC_UNKNOWN"]
 V4 = [
     "E_STATE_BUDGET",
+    "E_METRIC_MISSING",
     "E_FAULT_REACHABLE",
     "E_DEAD_SCENE",
     "E_DEAD_ACTION",
@@ -178,6 +182,7 @@ def test_issue_layer_and_frozen() -> None:
         "E_EFFECT_AFTER_END",
         "E_REF_MISSING",
         "E_HASH_MISMATCH",
+        "E_METRIC_UNKNOWN",
         "E_SCHEMA",
         "F_PROGRESS_RANGE",
     ],

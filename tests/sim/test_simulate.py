@@ -98,3 +98,9 @@ def test_turn_limit_raises_runtime_error(f1) -> None:  # type: ignore[no-untyped
     tiny = dataclasses.replace(idx, ticks=1, steps_per_tick=1)  # 上限 2 回合，必然超出
     with pytest.raises(RuntimeError):
         simulate(sc, tiny, RandomPolicy(), make_reference_oracle, 3, SEED, analysis, plugin)
+
+
+@pytest.mark.parametrize("n", [0, -1])
+def test_reject_nonpositive_runs(f1, n: int) -> None:
+    with pytest.raises(ValueError, match="n"):
+        run(f1, RandomPolicy, n)

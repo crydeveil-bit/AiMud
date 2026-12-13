@@ -604,7 +604,17 @@ def _ends_with_exit(a: Action) -> bool:
 
 def _check_scene_rules(sc: Scenario) -> list[Issue]:
     out: list[Issue] = []
+    total_steps = sc.time.ticks * sc.time.steps_per_tick
     for scene in sc.scenes:
+        for a in scene.actions:
+            if not is_display(a) and not 1 <= a.time_cost <= total_steps:
+                out.append(
+                    _issue(
+                        codes.E_TIME_COST,
+                        f"{a.id} 的 time_cost 必须在 1 到 {total_steps} 之间",
+                        [a.id],
+                    )
+                )
         always = [a for a in scene.actions if _always_available(a)]
         if scene.kind == SceneKind.normal:
             if not always:

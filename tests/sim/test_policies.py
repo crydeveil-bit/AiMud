@@ -432,3 +432,13 @@ def test_retry_failed_check_then_answer(cls: type[GreedyExplorerPolicy]) -> None
     assert seq[0] == seq[1] == "AC_archive__hire_boat"  # 失败后留在原场景重试，而非 back
     assert "AC_archive__back" not in seq
     assert seq[2] in LEDGER_CANDS  # FL_boat 置位后作答
+
+
+@pytest.mark.parametrize("cls", [GreedyExplorerPolicy, InformedPolicy])
+def test_seek_interrupt_choice(cls: type[GreedyExplorerPolicy]) -> None:
+    sc = build(lambda d: scene_dict(d, "SC_archive").update(kind="interrupt"))
+    assert "SC_archive" not in build_static(sc).dist_to
+    idx, s = state_at(sc, "SC_platform", ("KN_ledger_names",))
+    assert choose(cls(), sc, idx, s) == "AC_platform__count_shoes"
+    idx, s = state_at(sc, "SC_archive", ("KN_ledger_names",))
+    assert choose(cls(), sc, idx, s) in LEDGER_CANDS

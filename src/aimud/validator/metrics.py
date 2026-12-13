@@ -7,7 +7,7 @@ from aimud.contracts.effects import GiveItem, GrantKnowledge
 from aimud.contracts.enums import Intensity, Severity
 from aimud.contracts.issues import Issue, metric_code
 from aimud.contracts.scenario import Scenario, is_display
-from aimud.validator.properties import INF, Properties
+from aimud.validator.properties import Properties
 from aimud.validator.search import Graph
 
 M2_METRICS: tuple[str, ...] = (
@@ -51,7 +51,7 @@ def compute_metrics(g: Graph, props: Properties) -> list[tuple[str, float | None
     d0 = props.dist_true.get(g.s0)
     if d0 is not None:
         clock = d0 / (g.idx.ticks * g.idx.steps_per_tick)
-    luck: float | None = None if props.luck >= INF else float(props.luck)
+    luck: float | None = None if props.luck is None else float(props.luck)
     return [
         ("meaningful_ratio", meaningful),
         ("display_ratio", display_ratio),
@@ -75,7 +75,7 @@ def metric_issues(
             continue
         v = vals[name]
         if v is None:
-            if name == "luck_dependency" and props.luck >= INF:
+            if name == "luck_dependency" and props.luck is None:
                 bad = th.max is not None
                 shown = "∞"
             else:

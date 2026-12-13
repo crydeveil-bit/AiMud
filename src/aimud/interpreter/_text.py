@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import weakref
 from collections.abc import Sequence
 
@@ -73,13 +72,13 @@ def render_turn(
 
 # ---- resolve_text：slot → 文本表（按 id(sc) 缓存，身份校验 + finalize 清理）
 
-_SLOTS: dict[int, tuple[Scenario, dict[str, tuple[str, ...]]]] = {}
+_SLOTS: dict[int, tuple[weakref.ReferenceType[Scenario], dict[str, tuple[str, ...]]]] = {}
 
 
 def _slot_table(sc: Scenario) -> dict[str, tuple[str, ...]]:
     key = id(sc)
     ent = _SLOTS.get(key)
-    if ent is not None and ent[0] is sc:
+    if ent is not None and ent[0]() is sc:
         return ent[1]
     t: dict[str, tuple[str, ...]] = {}
 
@@ -99,10 +98,8 @@ def _slot_table(sc: Scenario) -> dict[str, tuple[str, ...]]:
         put(text_slot_id("ending", ed.id), ed.text)
     for ov in sc.overlays:
         t[text_slot_id("overlay", ov.id)] = (ov.text,)
-    if key not in _SLOTS:
-        with contextlib.suppress(TypeError):  # 不可弱引用时放弃自动清理
-            weakref.finalize(sc, _SLOTS.pop, key, None)
-    _SLOTS[key] = (sc, t)
+    weakref.finalize(sc, _SLOTS.pop, key, None)
+    _SLOTS[key] = (weakref.ref(sc), t)
     return t
 
 

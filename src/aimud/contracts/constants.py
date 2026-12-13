@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 CONTRACTS_VERSION = "1.0.0"
 SCHEMA_VERSION = "1.0"
 
+SEED_MAX = (1 << 53) - 1
 EPSILON = 0.05
 MAX_TIER_STEP = 1
 MAX_CASCADE_DEPTH = 3

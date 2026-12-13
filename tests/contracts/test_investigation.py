@@ -2,7 +2,11 @@
 
 from typing import Any
 
+import pytest
+from pydantic import ValidationError
+
 from aimud.contracts.archetypes.investigation import (
+    Conclusion,
     InvestigationData,
     derivable,
     key_knowledge,
@@ -269,3 +273,15 @@ def test_key_knowledge_union_of_both_parts(builders: Any) -> None:
     )
     sc = _scenario(builders, [a], [_cp(["CN_a"])], [concl("CN_a", ["KN_a"])])
     assert key_knowledge(sc) == ks("KN_a", "KN_p")
+
+
+@pytest.mark.parametrize("groups", [[], [[]], [[], ["KN_x"]]])
+def test_empty_support_rejected(groups: list[list[str]]) -> None:
+    with pytest.raises(ValidationError) as exc:
+        data(concl("CN_a", *groups))
+    assert exc.value.errors()[0]["type"] == "E_SUPPORT_EMPTY"
+
+
+def test_support_schema_requires_nonempty_groups() -> None:
+    schema = Conclusion.model_json_schema()["properties"]["support_sets"]
+    assert schema["minItems"] == schema["items"]["minItems"] == 1

@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
+from aimud.contracts.config import MetricsConfig
 from aimud.contracts.issues import Report
 from aimud.sim.__main__ import main
 
@@ -86,3 +88,32 @@ def test_bad_json_skips_simulation(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "耗时：validate" in out
     assert "random" not in out.split("耗时：")[1]
     assert "sim." not in out
+
+
+@pytest.mark.parametrize("runs", [0, -1])
+def test_nonpositive_runs(runs: int, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(ValidationError):
+        MetricsConfig.model_validate({"tier": "small", "thresholds": [], "sim_runs": runs})
+    assert main([*BASE[:-1], str(runs)]) != 0
+    assert "--runs" in capsys.readouterr().err
+
+
+def test_merged_thresholds(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    m = json.loads(Path(METRICS).read_text(encoding="utf-8"))
+    m["thresholds"] = [
+        {"name": "typo", "kind": "soft"},
+        {"name": "route_diversity", "kind": "hard"},
+        {"name": "mid_divergence", "kind": "soft"},
+        {"name": "clock_pressure", "kind": "hard"},
+    ]
+    mp = tmp_path / "metrics.json"
+    mp.write_text(json.dumps(m), encoding="utf-8")
+    assert (
+        main(["check", SCENARIO, "--scale", SCALE, "--metrics", str(mp), "--runs", "1", "--json"])
+        == 1
+    )
+    report = Report.model_validate_json(capsys.readouterr().out)
+    assert [(i.code, i.layer, i.refs) for i in report.issues if i.severity == "error"] == [
+        ("E_METRIC_UNKNOWN", "LOAD", ["typo"]),
+        ("E_METRIC_MISSING", "V4", ["route_diversity"]),
+    ]

@@ -2,6 +2,13 @@
 
 import hashlib
 
+from aimud.contracts.constants import SEED_MAX
+
+
+def seed53(x: int) -> int:
+    """保留低 53 位，确保种子可用 JSON 安全整数表示。"""
+    return x & SEED_MAX
+
 
 def stable_hash(*parts: str | int) -> int:
     """各参数转字符串后用 ``|`` 连接，UTF-8 编码，SHA-256 前 8 字节按大端解释为整数。"""

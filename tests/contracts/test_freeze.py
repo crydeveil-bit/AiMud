@@ -5,7 +5,9 @@ from typing import Any
 
 import pytest
 import rfc8785
+from pydantic import ValidationError
 
+from aimud.contracts.constants import SEED_MAX
 from aimud.contracts.freeze import (
     ScenarioLoadError,
     canonical_bytes,
@@ -13,6 +15,7 @@ from aimud.contracts.freeze import (
     load_frozen,
     scenario_sha256,
 )
+from aimud.contracts.hashing import seed53, stable_hash
 from aimud.contracts.issues import E_HASH_MISMATCH
 from aimud.contracts.scenario import Provenance, Scenario
 
@@ -115,3 +118,23 @@ def test_load_frozen_invalid_model_raises_validation_error(scenario_dict: Any) -
     raw["scenario"]["meta"]["schema_version"] = "9.9"
     with pytest.raises(ValidationError):
         load_frozen(json.dumps(raw))
+
+
+@pytest.mark.parametrize("seed", [-1, SEED_MAX + 1])
+def test_seed_out_of_range(scenario_dict: Any, seed: int) -> None:
+    d = scenario_dict()
+    d["meta"]["seed"] = seed
+    with pytest.raises(ValidationError) as exc:
+        Scenario.model_validate(d)
+    assert exc.value.errors()[0]["type"] == "E_SEED_RANGE"
+
+
+def test_seed53_freezes(scenario_dict: Any) -> None:
+    raw = stable_hash("phase0")
+    assert seed53(raw) == raw & SEED_MAX
+    for seed in (SEED_MAX, seed53(raw)):
+        assert 0 <= seed <= (1 << 53) - 1
+        d = scenario_dict()
+        d["meta"]["seed"] = seed
+        frozen = freeze(Scenario.model_validate(d), _prov())
+        assert load_frozen(frozen.model_dump_json()).scenario.meta.seed == seed

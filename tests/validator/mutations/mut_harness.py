@@ -17,6 +17,7 @@ from aimud.contracts.analysis import Analysis
 from aimud.contracts.config import MetricsConfig, ScaleConfig
 from aimud.contracts.issues import Issue, Report
 from aimud.contracts.scenario import Scenario
+from aimud.sim.metrics import coverage_issues
 from aimud.validator.core import validate
 from aimud.validator.plugins.investigation import InvestigationPlugin
 
@@ -66,6 +67,8 @@ def validate_dict(d: dict[str, Any], scale: ScaleConfig, metrics: MetricsConfig)
     if hit is None:
         sc = Scenario.model_validate(d)
         report, analysis = validate(sc, scale, metrics, InvestigationPlugin(scale))
+        if report.passed:
+            report.issues.extend(coverage_issues(report, metrics))
         hit = _CACHE[key] = Outcome(report, analysis)
     return hit
 

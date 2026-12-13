@@ -27,9 +27,6 @@ from aimud.validator.search import (
     info_timeout,
 )
 
-INF = 1 << 30
-"""运气依赖度的"无穷"。"""
-
 
 def order_desc(g: Graph) -> list[LogicalKey]:
     """全部状态按 step 从大到小（同 step 保持 BFS 序）。"""
@@ -64,18 +61,19 @@ def compute_dists(
             if ty in NON_FAILURE_ENDING_TYPES:
                 ds[k] = 0
             continue
-        bt = bs = INF
+        bt: int | None = None
+        bs: int | None = None
         for e, info in zip(g.edges[k], g.edge_info[k], strict=True):
             c = info >> 2
             d = dt.get(e.target)
-            if d is not None and c + d < bt:
+            if d is not None and (bt is None or c + d < bt):
                 bt = c + d
             d = ds.get(e.target)
-            if d is not None and c + d < bs:
+            if d is not None and (bs is None or c + d < bs):
                 bs = c + d
-        if bt < INF:
+        if bt is not None:
             dt[k] = bt
-        if bs < INF:
+        if bs is not None:
             ds[k] = bs
     return dt, ds
 
@@ -157,7 +155,7 @@ def compute_safe_win(
                 tt[k] = 0
             continue
         faulty = g.faults_at.get(k)
-        best = INF
+        best: int | None = None
         for a, es in _action_groups(g, k):
             if faulty is not None and a in faulty:
                 continue
@@ -165,13 +163,13 @@ def compute_safe_win(
             for e in es:
                 t = tt.get(e.target)
                 if t is None:
-                    worst = INF
                     break
                 if t > worst:
                     worst = t
-            if worst < INF and 1 + worst < best:
-                best = 1 + worst
-        if best < INF:
+            else:
+                if best is None or 1 + worst < best:
+                    best = 1 + worst
+        if best is not None:
             sw.add(k)
             tt[k] = best
     return sw, tt
@@ -216,40 +214,44 @@ def compute_silent(g: Graph, order: list[LogicalKey] | None = None) -> dict[Logi
 # ---------------------------------------------------------------- 运气依赖度
 
 
-def _tree_value(leaves: list[tuple[ChoiceTrace, int]], depth: int) -> int:
+def _tree_value(leaves: list[tuple[ChoiceTrace, int | None]], depth: int) -> int | None:
     """询问树结点的值：单叶透传；多子结点 min(max, 1 + min)。"""
     if len(leaves) == 1:
         return leaves[0][1]
-    groups: dict[object, list[tuple[ChoiceTrace, int]]] = {}
+    groups: dict[object, list[tuple[ChoiceTrace, int | None]]] = {}
     for tr, v in leaves:
         groups.setdefault(tr[depth][1], []).append((tr, v))
     vals = [_tree_value(grp, depth + 1) for grp in groups.values()]
     if len(vals) == 1:
         return vals[0]
-    return min(max(vals), 1 + min(vals), INF)
+    finite = [v for v in vals if v is not None]
+    if not finite:
+        return None
+    paid = 1 + min(finite)
+    return paid if len(finite) < len(vals) else min(max(finite), paid)
 
 
-def compute_luck(g: Graph, order: list[LogicalKey] | None = None) -> dict[LogicalKey, int]:
+def compute_luck(g: Graph, order: list[LogicalKey] | None = None) -> dict[LogicalKey, int | None]:
     """``L``：运气令牌博弈。故障分支叶子取 ∞；无行为取 ∞。"""
     order = order if order is not None else order_desc(g)
     types = g.tables.ending_type
-    lv: dict[LogicalKey, int] = {}
+    lv: dict[LogicalKey, int | None] = {}
     for k in order:
         s = g.states[k]
         if s.ended is not None:
-            lv[k] = 0 if types[s.ended] == EndingType.true_end else INF
+            lv[k] = 0 if types[s.ended] == EndingType.true_end else None
             continue
         faulty = g.faults_at.get(k)
-        best = INF
+        best: int | None = None
         for a, es in _action_groups(g, k):
             if len(es) == 1 and (faulty is None or a not in faulty):
                 v = lv[es[0].target]
             else:
                 leaves = [(e.trace, lv[e.target]) for e in es]
                 if faulty is not None and a in faulty:
-                    leaves.extend((tr, INF) for tr in faulty[a])
+                    leaves.extend((tr, None) for tr in faulty[a])
                 v = _tree_value(leaves, 0)
-            if v < best:
+            if v is not None and (best is None or v < best):
                 best = v
         lv[k] = best
     return lv
@@ -442,7 +444,7 @@ class Properties:
     reach_events: dict[LogicalKey, frozenset[EventId]]
     safe_win: set[LogicalKey]
     safe_min_turns: int | None
-    luck: int  # L(s0)，INF 表示无穷
+    luck: int | None  # L(s0)，None 表示无穷
     doom: DoomResult
     uncontrolled: list[UncontrolledDoom]
     timeout_silent: int

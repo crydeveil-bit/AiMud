@@ -15,7 +15,9 @@ import vcore_helpers as h
 
 from aimud.contracts.constants import DOOM_TURN_LIMIT
 from aimud.validator import properties as P
+from aimud.validator import validate
 from aimud.validator.search import BudgetExceeded, Graph
+from aimud.validator.static import static_checks
 
 
 def doom_summary(g: Graph, res: P.DoomResult) -> list[tuple[str, str, str]]:
@@ -143,7 +145,7 @@ def test_s1_luck() -> None:
     lv = P.compute_luck(g)
     # b 区没有 true_end：L = ∞。s0：gamble 的询问树有两个子结点，值 0（成功→T_true）与 ∞（失败）：
     # min(max=∞, 1+min=1) = 1；walk → L(b1) = ∞。所以 L(s0) = 1
-    assert lv[h.find(g, scene="SC_b", step=1)] == P.INF
+    assert lv[h.find(g, scene="SC_b", step=1)] is None
     assert lv[g.s0] == 1
 
 
@@ -193,7 +195,7 @@ def test_s2_no_true_end_and_luck_inf() -> None:
     dt, ds = P.compute_dists(g)
     assert g.s0 not in dt  # 没有 true_end
     assert ds[g.s0] == 1  # gamble 成功
-    assert P.compute_luck(g)[g.s0] == P.INF
+    assert P.compute_luck(g)[g.s0] is None
 
 
 def test_s2_classification() -> None:
@@ -537,7 +539,7 @@ def test_early_end_maxturns_and_safe() -> None:
     assert tt[g.s0] == 1  # 每个 a_i 都能 finish
     assert g.s0 in sw
     # 无 true_end
-    assert P.compute_luck(g)[g.s0] == P.INF
+    assert P.compute_luck(g)[g.s0] is None
 
 
 # ---------------------------------------------------------------- 汇总入口
@@ -549,6 +551,26 @@ def test_compute_properties_s4() -> None:
     assert not isinstance(p, BudgetExceeded)
     assert p.timeout_silent == 2
     assert p.safe_min_turns == 3  # walk + cross + exit
-    assert p.luck == P.INF
+    assert g.s0 not in p.dist_true
+    assert p.luck is None
     assert p.doom.synthetic_count == 3
     assert p.uncontrolled == []
+
+
+def test_time_cost_capacity_and_large_distance() -> None:
+    aid = "AC_a__finish"
+    d = h.mk({"SC_a": [h.action(aid, time=6, effects=[h.e_end("ED_true")])]}, ticks=3, sps=2)
+    sc, _ = h.build(d)
+    assert not any(i.code == "E_TIME_COST" for i in static_checks(sc, h.PERMISSIVE_SCALE))
+    g = h.run_search(d)
+    assert P.compute_dists(g)[0][g.s0] == 6
+    for cost in (1 << 30, (1 << 30) + 1):
+        g.edge_info[g.s0][0] = cost << 2
+        dt, ds = P.compute_dists(g)
+        assert dt[g.s0] == ds[g.s0] == cost
+
+    d["scenes"][0]["actions"][0]["time_cost"] = 1 << 30
+    sc, _ = h.build(d)
+    report, analysis = validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, h.NullPlugin())
+    assert analysis is None
+    assert [(i.layer, i.refs) for i in report.issues if i.code == "E_TIME_COST"] == [("V3", [aid])]

@@ -32,6 +32,8 @@ def simulate(
     非展示行为至少耗时 1 步），
     超出抛 ``RuntimeError``。
     """
+    if n < 1:
+        raise ValueError("n 必须至少为 1")
     bind = getattr(policy, "bind", None)
     if callable(bind):
         bind(sc, idx, analysis, plugin)
