@@ -7,10 +7,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from runtime_helpers import FIX, ScriptedOracle, load_sc, plan
+from runtime_helpers import ScriptedOracle, load_sc, plan
 
 import aimud.runtime
 from aimud.contracts.freeze import freeze
+from aimud.contracts.issues import E_HASH_MISMATCH, E_SCHEMA
 from aimud.contracts.scenario import Provenance
 from aimud.runtime.cli import main
 
@@ -28,8 +29,21 @@ def _run(monkeypatch: pytest.MonkeyPatch, argv: list[str], stdin: str) -> int:
     return main(argv)
 
 
+def _raw_file(root: Path) -> Path:
+    path = root / "raw.json"
+    path.write_text(load_sc().model_dump_json(), encoding="utf-8")
+    return path
+
+
 def _frozen_file(tmp_path: Path) -> Path:
-    prov = Provenance(layer_hashes=[], prompt_versions=[], model_ids=[], created_at="t")
+    prov = Provenance(
+        layer_hashes=[],
+        prompt_versions=[],
+        model_ids=[],
+        created_at="t",
+        contracts_version="2.0.0",
+        validator_version="test",
+    )
     fs = freeze(load_sc(), prov)
     p = tmp_path / "frozen.json"
     p.write_text(fs.model_dump_json(by_alias=True), encoding="utf-8")
@@ -43,7 +57,11 @@ def test_transcript_deterministic_and_chinese(
     files = []
     for i in range(2):
         t = tmp_path / f"t{i}.txt"
-        code = _run(monkeypatch, ["play", str(FIX), "--seed", "7", "--transcript", str(t)], stdin)
+        code = _run(
+            monkeypatch,
+            ["dev-play", str(_raw_file(tmp_path)), "--seed", "7", "--transcript", str(t)],
+            stdin,
+        )
         assert code == 0
         files.append(t.read_bytes())
     capsys.readouterr()
@@ -63,7 +81,11 @@ def test_ordinary_scenario_full_path_via_cli(
     # ReferenceOracle 的检定结果可能不同，故只要求不崩溃且退出码为 0
     stdin = "\n".join(inputs) + "\n"
     t = tmp_path / "t.txt"
-    code = _run(monkeypatch, ["play", str(FIX), "--seed", "1", "--transcript", str(t)], stdin)
+    code = _run(
+        monkeypatch,
+        ["dev-play", str(_raw_file(tmp_path)), "--seed", "1", "--transcript", str(t)],
+        stdin,
+    )
     assert code == 0
     assert t.read_text(encoding="utf-8").startswith("种子：1\n")
 
@@ -71,7 +93,7 @@ def test_ordinary_scenario_full_path_via_cli(
 def test_frozen_ok_no_notice(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     p = _frozen_file(tmp_path)
     t = tmp_path / "t.txt"
-    code = _run(monkeypatch, ["play", str(p), "--seed", "1", "--transcript", str(t)], "q\ny\n")
+    code = _run(monkeypatch, ["dev-play", str(p), "--seed", "1", "--transcript", str(t)], "q\ny\n")
     assert code == 0
     assert "未冻结" not in t.read_text(encoding="utf-8")
 
@@ -84,10 +106,10 @@ def test_tampered_frozen(
     title = data["scenario"]["meta"]["title"]
     data["scenario"]["meta"]["title"] = title[:-1] + "X"
     p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    code = _run(monkeypatch, ["play", str(p)], "")
+    code = _run(monkeypatch, ["dev-play", str(p)], "")
     cap = capsys.readouterr()
     assert code != 0
-    assert "E_HASH_MISMATCH" in cap.err + cap.out
+    assert E_HASH_MISMATCH in cap.err + cap.out
 
 
 def test_missing_and_invalid_schema(
@@ -97,7 +119,7 @@ def test_missing_and_invalid_schema(
     bad = tmp_path / "bad.json"
     bad.write_text("{}", encoding="utf-8")
     assert _run(monkeypatch, ["play", str(bad)], "") == 1
-    assert "E_SCHEMA" in capsys.readouterr().err
+    assert E_SCHEMA in capsys.readouterr().err
 
 
 # ---- 静态检查：运行时不得导入网络 / LLM 库
@@ -109,7 +131,8 @@ FORBIDDEN = {
 }  # fmt: skip
 ALLOWED = {
     "__future__", "argparse", "collections", "contextlib", "dataclasses", "json", "pathlib", "sys",
-    "time", "aimud", "pydantic",
+    "time", "aimud", "pydantic", "secrets", "typing", "importlib",
+    "hashlib", "base64", "datetime", "rfc8785",
 }  # fmt: skip
 
 

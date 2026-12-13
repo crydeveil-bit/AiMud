@@ -4,6 +4,7 @@ import pytest
 from runtime_helpers import ScriptedOracle, assert_in_order, load_sc, plan, play
 
 from aimud.contracts.enums import Outcome
+from aimud.contracts.issues import F_ORACLE_CONTRACT
 from aimud.oracle import ReferenceOracle
 from aimud.runtime.game import ENDING_NAMES, INVALID_HINT, QUIT_CONFIRM, SEPARATOR
 
@@ -126,7 +127,7 @@ def test_fault_exit_code_2() -> None:
     inputs.append(str(enabled.index("AC_archive__read_ledger") + 1))
     code, out = play(sc, oracle, inputs)
     assert code == 2
-    assert any(line.startswith("运行时故障：F_ORACLE_CONTRACT") for line in out)
+    assert any(line.startswith(f"运行时故障：{F_ORACLE_CONTRACT}") for line in out)
 
 
 def test_default_output_has_no_debug_or_numbers() -> None:

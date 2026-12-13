@@ -1,10 +1,11 @@
-"""加载剧本文件：冻结剧本（校验哈希）或裸剧本（开发用）。"""
+"""正式入口只解析发行投影。含编译材料的输入只能显式走开发命令。"""
 
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from aimud.contracts.freeze import load_frozen
+from aimud.contracts.play import PlayPackage, load_play_package
 from aimud.contracts.scenario import Scenario
 
 
@@ -15,7 +16,11 @@ class LoadedScenario:
     sha256: str | None
 
 
-def load_scenario(path: str | Path) -> LoadedScenario:
+def load_scenario(path: str | Path) -> PlayPackage:
+    return load_play_package(Path(path).read_text(encoding="utf-8"))
+
+
+def load_development_scenario(path: str | Path) -> LoadedScenario:
     """读取 UTF-8 文本。冻结包装抛 ``ScenarioLoadError``，模型校验失败抛 ``ValidationError``。"""
     text = Path(path).read_text(encoding="utf-8")
     data = json.loads(text)

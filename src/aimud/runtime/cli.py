@@ -1,69 +1,61 @@
-"""命令行入口：``python -m aimud.runtime play <scenario.json>``。"""
+"""正式命令只读 PlayPackage。独立 dev-play 命令不触碰世界存档。"""
+
+from __future__ import annotations
 
 import argparse
-import contextlib
+import secrets
 import sys
-import time
 from collections.abc import Sequence
+from pathlib import Path
 
-from pydantic import ValidationError
+import pydantic
 
+from aimud.contracts.constants import SEED_MAX
 from aimud.contracts.freeze import ScenarioLoadError
+from aimud.contracts.interpreter_api import IllegalAction, ScenarioFault
 from aimud.contracts.issues import E_SCHEMA
+from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, MetaConfig
+from aimud.meta.store import Store
 from aimud.oracle import ReferenceOracle
 from aimud.runtime.game import TranscriptRecorder, run_game
-from aimud.runtime.loader import load_scenario
+from aimud.runtime.hub import Hub, utc_now
+from aimud.runtime.loader import load_development_scenario, load_scenario
 
 
-def _setup_console() -> None:
-    for stream in (sys.stdout, sys.stderr, sys.stdin):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is not None:
-            with contextlib.suppress(OSError, ValueError):
-                reconfigure(encoding="utf-8")
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="aimud.runtime", description="AiMud 本地世界")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command, help_text in (
+        ("hub", "从主神空间进入副本库"),
+        ("play", "继续或开始一局"),
+        ("dev-play", "开发试玩裸剧本或冻结源，不存档"),
+    ):
+        cli = sub.add_parser(command, help=help_text)
+        cli.add_argument("packages", type=Path, nargs="+" if command == "hub" else 1)
+        cli.add_argument("--seed", type=int)
+        cli.add_argument("--transcript", type=Path)
+        if command == "dev-play":
+            cli.add_argument("--debug", action="store_true")
+        else:
+            cli.add_argument("--world", type=Path, default=Path("aimud-world"), help="世界目录")
+            cli.add_argument("--catalog", type=Path)
+            cli.add_argument("--config", type=Path)
+            cli.add_argument("--profile", help="起始调查员 ID")
+    return parser
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="aimud.runtime", description="AiMud 命令行运行时")
-    sub = p.add_subparsers(dest="command", required=True)
-    play = sub.add_parser("play", help="试玩剧本")
-    play.add_argument("scenario", help="冻结剧本或裸剧本 JSON 文件")
-    play.add_argument("--seed", type=int, default=None, help="数值层种子")
-    play.add_argument("--debug", action="store_true", help="打印调试信息（会剧透）")
-    play.add_argument("--transcript", default=None, help="把全部内容写入该 UTF-8 文件")
-    return p
-
-
-def _err(msg: str) -> None:
-    print(msg, file=sys.stderr)
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    _setup_console()
-    args = _build_parser().parse_args(argv)
-    try:
-        loaded = load_scenario(args.scenario)
-    except ScenarioLoadError as e:
-        _err(f"加载失败：{e.code}：{e.message}")
-        return 1
-    except ValidationError as e:
-        _err(f"加载失败：{E_SCHEMA}：{e}")
-        return 1
-    except FileNotFoundError:
-        _err(f"加载失败：找不到文件：{args.scenario}")
-        return 1
-    except (OSError, ValueError) as e:
-        _err(f"加载失败：{e}")
-        return 1
-
-    seed: int = args.seed if args.seed is not None else time.time_ns() % 2**31
-    header = [f"种子：{seed}"]
-    if not loaded.frozen:
-        header.append("（未冻结剧本：未校验哈希，仅供开发）")
-
-    rec = TranscriptRecorder(input, print)
-    try:
-        code = run_game(
+def _run(args: argparse.Namespace, rec: TranscriptRecorder) -> int:
+    seed = args.seed
+    if seed is not None and not 0 <= seed <= SEED_MAX:
+        raise ValueError("种子超出范围")
+    if args.command == "dev-play":
+        loaded = load_development_scenario(args.packages[0])
+        if seed is None:
+            seed = secrets.randbelow(SEED_MAX + 1)
+        header = [f"种子：{seed}", "（开发试玩，不写入世界。）"]
+        if not loaded.frozen:
+            header.append("（未冻结剧本：未校验哈希，仅供开发）")
+        return run_game(
             loaded.scenario,
             ReferenceOracle(seed),
             input_fn=rec.input,
@@ -71,11 +63,55 @@ def main(argv: Sequence[str] | None = None) -> int:
             debug=args.debug,
             header_lines=header,
         )
-    except KeyboardInterrupt:
-        rec.output("")
-        rec.output("（已中断。）")
-        code = 0
+    packages = [load_scenario(p) for p in args.packages]
+    catalog = (
+        Catalog.model_validate_json(args.catalog.read_bytes())
+        if args.catalog
+        else Catalog(version="empty", items=[])
+    )
+    config = (
+        MetaConfig.model_validate_json(args.config.read_bytes())
+        if args.config
+        else DEFAULT_META_CONFIG
+    )
+    store = Store(args.world, catalog, config, packages)
+    old_history = len(store.world.history)
+    for pid, message in store.recover(now=utc_now()).items():
+        rec.output(f"调查员 {pid} · 只读诊断 · {message}")
+    hub = Hub(store, args.world, input_fn=rec.input, output_fn=rec.output, seed=seed)
+    if args.profile:
+        if not any(p.profile_id == args.profile for p in store.world.profiles):
+            raise ValueError("找不到调查员")
+        hub.current = args.profile
+    if args.command == "hub":
+        hub.run()
+    else:
+        if not store.world.profiles:
+            hub.create()
+        player = hub.profile()
+        if any(h.profile_id == player.profile_id for h in store.world.history[old_history:]):
+            rec.output("已恢复并结清上一局。")
+        else:
+            hub.play(player, packages[0])
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    rec = TranscriptRecorder(input, print)
+    try:
+        return _run(args, rec)
+    except (EOFError, KeyboardInterrupt):
+        rec.output("（已中断，保留最后一次自动存档。）")
+        return 0
+    except pydantic.ValidationError as exc:
+        print(f"{E_SCHEMA}：{exc}", file=sys.stderr)
+    except ScenarioFault as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except (ScenarioLoadError, IllegalAction, ValueError, OSError) as exc:
+        print(exc, file=sys.stderr)
     finally:
         if args.transcript:
             rec.write(args.transcript)
-    return code
+    return 1

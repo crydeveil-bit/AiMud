@@ -2,18 +2,26 @@
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from time import monotonic
+from typing import Literal
 
 from aimud.contracts.enums import EndingType
 from aimud.contracts.interpreter_api import MenuItem, ScenarioFault, StepResult
+from aimud.contracts.meta import Catalog, Loadout, MetaConfig, RunSave
 from aimud.contracts.oracle import Oracle
-from aimud.contracts.scenario import Scenario
+from aimud.contracts.play import PlayPackage, PlayScenario
+from aimud.contracts.scenario import RunnableScenario, Scenario
 from aimud.contracts.state import (
     ScenarioIndex,
     State,
     build_index,
     completed_ticks,
+    cur_act,
+    get_item,
     get_tier,
+    is_hook_spent,
     knowledge_set,
+    seen_knowledge_set,
 )
 from aimud.contracts.text import TextRef
 from aimud.interpreter import (
@@ -24,6 +32,8 @@ from aimud.interpreter import (
     resolve_text,
     step,
 )
+from aimud.runtime.logs import log_turn, start_log
+from aimud.runtime.replay import Session, replay
 
 SEPARATOR = "─" * 40
 INVALID_HINT = "无效输入，请输入选项编号或 q 退出。"
@@ -83,7 +93,9 @@ def _show_menu(items: Sequence[MenuItem], output_fn: Callable[[str], None]) -> l
     return enabled
 
 
-def _show_text(sc: Scenario, refs: Sequence[TextRef], output_fn: Callable[[str], None]) -> None:
+def _show_text(
+    sc: RunnableScenario, refs: Sequence[TextRef], output_fn: Callable[[str], None]
+) -> None:
     first = True
     for ref in refs:
         if not first:
@@ -119,6 +131,10 @@ def _report_fault(fault: ScenarioFault, output_fn: Callable[[str], None]) -> Non
     output_fn(f"refs：{fault.refs}")
     output_fn(f"message：{fault.message}")
     output_fn(f"trace：{[(k, str(v)) for k, v in fault.trace]}")
+
+
+def _valid_number(raw: str, count: int) -> bool:
+    return raw.isascii() and raw.isdigit() and len(raw) <= 16 and 1 <= int(raw) <= count
 
 
 def run_game(
@@ -161,7 +177,7 @@ def run_game(
                 output_fn(CANCEL_HINT)
                 _show_menu(menu(sc, idx, s), output_fn)
                 continue
-            if raw.isascii() and raw.isdigit() and 1 <= int(raw) <= len(enabled):
+            if _valid_number(raw, len(enabled)):
                 action = enabled[int(raw) - 1].action
                 break
             output_fn(INVALID_HINT)
@@ -182,3 +198,198 @@ def run_game(
             output_fn(f"【结局：{ENDING_NAMES[ending.type]}】")
             return 0
         output_fn("")
+
+
+type _Output = Callable[[str], None]
+
+COMMANDS = "笔记本、状态、携带、回顾、存档、读档、暂停、放弃、帮助、退出"
+ABANDON_CONFIRM = "放弃将按失踪结算，可能遗失道具并增加侵蚀。确定放弃吗？(y/n) "
+
+
+def _notes(sc: PlayScenario, session: Session, out: _Output) -> None:
+    journal = {k.id: k.journal for k in sc.qualities.knowledge}
+    seen = seen_knowledge_set(session.idx, session.state)
+    out("【笔记本】")
+    if not seen:
+        out("还没有获得线索。")
+    for log in session.logs:
+        for key in log.knowledge_granted:
+            if key in seen:
+                out(f"· {journal[key]}")
+
+
+def _status(sc: PlayScenario, session: Session, out: _Output) -> None:
+    out("【状态】")
+    band = Loadout.from_profile(session.save.profile_at_entry).erosion_band
+    out(("思绪清晰。", "耳边时有杂音。", "眼前的字迹时聚时散。")[band])
+    for tier in sc.qualities.tiered:
+        if tier.kind == "cost":
+            out(tier.tiers[get_tier(session.idx, session.state, tier.id)].name)
+
+
+def _carry(sc: PlayScenario, session: Session, catalog: Catalog, out: _Output) -> None:
+    out("【携带】")
+    save = session.save
+    spent = {
+        save.hook_instance[h.id]
+        for h in sc.structure.entry_hooks
+        if h.id in save.hook_instance
+        and h.consume_on_use
+        and is_hook_spent(session.idx, session.state, h.id)
+    }
+    for item, left, reserve in zip(save.carried, save.numeric_state, save.reserved, strict=True):
+        name = catalog.lookup(item.item).name
+        if left is None:
+            out(f"· {name}（被动）")
+        else:
+            held = bool(reserve and item.instance_id not in spent)
+            note = "，含预留 1 次" if held else ""
+            out(f"· {name}（余 {left + int(held)} 次{note}）")
+    items = [
+        f"{it.name} × {n}"
+        for it in sc.qualities.items
+        if (n := get_item(session.idx, session.state, it.id))
+    ]
+    if items:
+        out("副本物品　" + "、".join(items))
+    elif not save.carried:
+        out("没有携带物品。")
+
+
+def _recap(sc: PlayScenario, session: Session, out: _Output) -> None:
+    idx = session.idx
+    act = next(a for a in sc.structure.acts if a.id == cur_act(idx, session.state))
+    out("【回顾】")
+    if act.goal_text:
+        out(f"当前目标　{act.goal_text}")
+
+    # 发行包没有单独的地点名。用实际读过的首访首句标记地点，避免泄露隐藏 ID。
+    def location(n: int, ref: TextRef) -> str:
+        text = " ".join(resolve_text(sc, ref).split())
+        return f"地点 {n}（{text[:16]}{'…' if len(text) > 16 else ''}）"
+
+    names = {session.initial.scene: location(1, render_opening(sc, idx, session.initial)[0])}
+    edges: dict[tuple[str, str], None] = {}
+    recent: list[list[TextRef]] = []
+    before = session.initial
+    for i, result in enumerate(session.steps):
+        log = result.log
+        if log.entered_new_scene:
+            edges[log.scene_before, log.scene_after] = None
+        if log.scene_after not in names or i >= len(session.steps) - 3:
+            refs = render_turn(sc, idx, before, result)
+            if log.scene_after not in names:
+                names[log.scene_after] = location(len(names) + 1, refs[len(log.rendered)])
+            if i >= len(session.steps) - 3:
+                recent.append(refs)
+        before = result.state
+    out("所在地点　" + names[session.state.scene])
+    for start, end in edges:
+        out(f"{names[start]} → {names[end]}")
+    if recent:
+        out("最近回合")
+        for turn in recent:
+            _show_text(sc, turn, out)
+    _notes(sc, session, out)
+
+
+def _show_latest(sc: PlayScenario, session: Session, catalog: Catalog, out: _Output) -> None:
+    if not session.steps:
+        _show_text(sc, render_opening(sc, session.idx, session.initial), out)
+        return
+    before = session.steps[-2].state if len(session.steps) > 1 else session.initial
+    result = session.steps[-1]
+    refs = render_turn(sc, session.idx, before, result)
+    _show_text(sc, refs[:1], out)
+    for effect in result.log.modifiers_applied:
+        item = next(i for i in session.save.carried if i.instance_id == effect.instance_id)
+        left = effect.uses_left_after
+        suffix = "" if left is None else f"，余 {left} 次"
+        out(f"[{catalog.lookup(item.item).name}生效{suffix}]")
+    if len(refs) > 1:
+        out("")
+        _show_text(sc, refs[1:], out)
+
+
+def play_session(
+    package: PlayPackage,
+    catalog: Catalog,
+    config: MetaConfig,
+    *,
+    load: Callable[[], RunSave],
+    act: Callable[[str], RunSave],
+    log_path: Path,
+    input_fn: Callable[[str], str] = input,
+    output_fn: _Output = print,
+    clock: Callable[[], float] = monotonic,
+) -> Literal["quit", "abandon", "ended"]:
+    """发行入口。存档回调先提交，日志再记一次。上层在返回后处理结算。
+
+    活跃耗时只累计菜单等待输入的时间，含思考、查看笔记和输错后的等待。
+    暂停等待、确认、重放及磁盘 I/O 不计。读档、退出时丢弃尚未提交的计时。
+    纯展示也保存并记录，但 time_cost 为零，不算耗时回合。
+    """
+    current = replay(load(), package, catalog, config)
+    start_log(log_path, package, current.save)
+    sc = package.play
+    costs = {a.id: a.time_cost for scene in sc.scenes for a in scene.actions}
+    out = output_fn
+    out(f"《{sc.meta.title}》")
+    out("输入编号行动，输入“帮助”查看常驻命令。")
+    _show_latest(sc, current, catalog, out)
+    active = 0.0
+    try:
+        while current.state.ended is None:
+            items = menu(sc, current.idx, current.state)
+            enabled = _show_menu(items, out)
+            start = clock()
+            raw = input_fn("> ").strip()
+            active += clock() - start
+            if _valid_number(raw, len(enabled)):
+                action = enabled[int(raw) - 1].action
+                current = replay(act(action), package, catalog, config)
+                log_turn(
+                    log_path,
+                    current.save,
+                    items,
+                    current.steps[-1].log,
+                    costs[action],
+                    round(active * 1000),
+                )
+                active = 0
+                _show_latest(sc, current, catalog, out)
+            elif raw == "笔记本":
+                _notes(sc, current, out)
+            elif raw == "状态":
+                _status(sc, current, out)
+            elif raw == "携带":
+                _carry(sc, current, catalog, out)
+            elif raw == "回顾":
+                _recap(sc, current, out)
+            elif raw == "存档":
+                out(f"进度已自动保存于 {current.save.saved_at}。每局仅保留最新进度。")
+            elif raw == "读档":
+                current = replay(load(), package, catalog, config)
+                active = 0
+                out("已读取最新进度。")
+                _show_latest(sc, current, catalog, out)
+            elif raw == "暂停":
+                input_fn("已暂停，按回车继续。")
+            elif raw == "放弃":
+                if input_fn(ABANDON_CONFIRM).strip().lower() in ("y", "yes", "是", "确认"):
+                    return "abandon"
+                out("已取消放弃。")
+            elif raw in ("帮助", "?"):
+                out(COMMANDS)
+                out("每次行动自动存档。退出保留进度，放弃按失踪结算。")
+            elif raw in ("退出", "q", "Q"):
+                out("已退出，保留本局进度。")
+                return "quit"
+            else:
+                out("输入无效，请选择可用编号或输入“帮助”。")
+    except EOFError:
+        out(EOF_LINE)
+        return "quit"
+    ending = next(e for e in sc.endings if e.id == current.state.ended)
+    out(f"【结局：{ENDING_NAMES[ending.type]}】")
+    return "ended"
