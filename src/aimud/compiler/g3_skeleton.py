@@ -209,9 +209,14 @@ def _contracts(
     budgets = _fit([(n, actions[1]) for n in floors], actions)
     contracts = []
     q = plan.global_qualities
-    local_flags = max(
+    irr_left = max(
         0, scale.max_irreversible_flags - sum(f.act == act.id and not f.reversible for f in q.flags)
     )
+    rev_left = max(
+        0, scale.max_reversible_flags - sum(f.act == act.id and f.reversible for f in q.flags)
+    )
+    # G4 可自由选择局部标记的可逆性，两类额度都必须足够。
+    local_flags = min(irr_left, rev_left)
     for i, scene in enumerate(graph):
         lo, hi = budgets[i]
         contracts.append(

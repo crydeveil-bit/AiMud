@@ -439,6 +439,30 @@ def test_light_failure_skips_blind_and_critic(tmp_path):
     assert "G7" not in json.loads((tmp_path / "r" / "checkpoints.json").read_bytes())["entries"]
 
 
+def test_l3_restores_g2_retry_budget_across_resume(tmp_path):
+    digest = pipeline.content_digest(SPEC)
+    store = pipeline.Checkpoints(tmp_path, digest)
+    run = pipeline._Run(SPEC, CATALOG, FakeLLMClient([]), "r", store)
+    run.state.retries.update(G1=1, G2=2, G3=1, L2=1)
+    error = pipeline.Issue(
+        code=issues.E_DIM_LIMIT, severity="error", refs=["AT_hall"], message="flags", layer="V4"
+    )
+    directive = pipeline.RepairDirective(
+        level="L3", action="rollback", target_layer="G2", reason="flags"
+    )
+    run._rollback(directive, [error])
+    resumed = pipeline._Run(
+        SPEC, CATALOG, FakeLLMClient([]), "r", pipeline.Checkpoints(tmp_path, digest)
+    )
+    assert resumed.state.retries == {"G1": 1, "L2": 1, "L3": 1}
+    assert resumed.state.prior_retries == 3 and resumed.retries == 6
+    for _ in range(3):
+        resumed._retry("G2", "retry", target="G2")
+    assert resumed.retries == 9
+    with pytest.raises(pipeline.GateError):
+        resumed._retry("G2", "retry", target="G2")
+
+
 def test_rollback_resets_local_retries_preserving_total_and_cap(tmp_path):
     store = pipeline.Checkpoints(tmp_path, pipeline.content_digest(SPEC))
     run = pipeline._Run(SPEC, CATALOG, FakeLLMClient([]), "r", store)

@@ -139,7 +139,7 @@ class _Run:
 
     @property
     def retries(self) -> int:
-        return self.state.l0 + sum(self.state.retries.values())
+        return self.state.l0 + self.state.prior_retries + sum(self.state.retries.values())
 
     def _feedback(self, key: str) -> str:
         if self.state.feedback_target == key:
@@ -301,12 +301,6 @@ class _Run:
             target=directive.target_layer or "",
         )
         affected = set(directive.affected_scenes)
-        # 保留累计重试数；新结构和随后的新渲染各自重新计算局部次数。
-        for stage in ("L1", "T"):
-            if count := self.state.retries.pop(stage, 0):
-                self.state.retries["past_repairs"] = (
-                    self.state.retries.get("past_repairs", 0) + count
-                )
         remove = ["G5", "G5.5", "G6", "G7"]
         if directive.target_layer == "G4":
             self.state.scene_feedback = {f"G4/{scene}": self.state.feedback for scene in affected}
@@ -325,6 +319,9 @@ class _Run:
                 and (level != "L2" or not affected or scene in affected)
             ):
                 remove.append(key)
+        # 只重置作废阶段与局部修复的额度，保留各级回退上限及累计次数。
+        for key in (*remove, "L1", "T"):
+            self.state.prior_retries += self.state.retries.pop(key, 0)
         self.store.invalidate(remove)
 
     def _repair[T: Scenario | StructuralScenario](self, target: T, errors: list[Issue]) -> T | None:

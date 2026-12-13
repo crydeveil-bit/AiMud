@@ -90,6 +90,20 @@ def _build(data, scale=SMALL_SCALE, space="ring", seed=1):
     return build_topology_skeleton(seed, card, MacroPlan.model_validate(data), scale)
 
 
+@pytest.mark.parametrize("rev_left", [0, 1])
+def test_local_flags_respect_remaining_reversible_budget(rev_left):
+    data = macro()
+    act = data["acts"][0]["id"]
+    flags = data["global_qualities"]["flags"]
+    assert SMALL_SCALE.max_irreversible_flags - len(flags) > rev_left
+    flags.extend(
+        dict(id=f"FL_switch{i}", act=act, reversible=True, note="开关")
+        for i in range(SMALL_SCALE.max_reversible_flags - rev_left)
+    )
+    contracts = [c for c in _build(data).contracts if c.act == act]
+    assert sum(c.budgets.max_local_flags for c in contracts) == rev_left
+
+
 @pytest.mark.parametrize("space", ["linear", "hub_spoke", "ring", "layered", "open"])
 @pytest.mark.parametrize("medium", [False, True])
 def test_repeatable_connected_and_independent(space, medium):
