@@ -9,7 +9,12 @@ import interp_helpers as h
 import pytest
 
 import aimud.interpreter as interp
+from aimud.contracts.conditions import CondClockCmp
 from aimud.contracts.enums import Outcome
+from aimud.contracts.freeze import freeze
+from aimud.contracts.play import project_for_play
+from aimud.contracts.scenario import RunnableScenario
+from aimud.contracts.state import ScenarioIndex, build_index
 from aimud.contracts.text import TextRef, TextVariant, text_slot_id
 
 A = "AC_a__x"
@@ -241,13 +246,49 @@ def test_active_overlays_sorted_by_order_then_id() -> None:
     assert interp.active_overlays(sc, idx, s2) == ["OV_b__q"]
 
 
-def test_resolve_text_releases_scenarios() -> None:
+def _exercise(sc: RunnableScenario, idx: ScenarioIndex) -> tuple[object, ...]:
+    """同时走过解释器的十个入口，包括动态编译的时钟条件和文本缓存。"""
+    s = interp.initial_state(sc, idx)
+    assert interp.eval_condition(sc, idx, s, CondClockCmp(op="clock_cmp", cmp="eq", value=0))
+    opening = interp.render_opening(sc, idx, s)
+    assert (
+        interp.select_variant(sc, idx, s, sc.scenes[idx.pos(s.scene)].text.first_visit)
+        == opening[0].variant_index
+    )
+    menu = interp.menu(sc, idx, s)
+    aid = next(m.action for m in menu if m.enabled)
+    result = interp.step(sc, idx, s, aid, h.ScriptedOracle())
+    assert result in [b.result for b in interp.successors(sc, idx, s, aid)]
+    texts = [interp.resolve_text(sc, r) for r in opening + interp.render_turn(sc, idx, s, result)]
+    return menu, result, texts, interp.active_overlays(sc, idx, result.state)
+
+
+def test_run_full_and_published_scenario_identically() -> None:
+    source = h.micro()
+    package = project_for_play(freeze(source.scenario, source.provenance))
+    assert _exercise(source.scenario, build_index(source.scenario)) == _exercise(
+        package.play, build_index(package.play)
+    )
+
+
+@pytest.mark.parametrize("published", [False, True], ids=["Scenario", "PlayScenario"])
+def test_interpreter_caches_release_index_and_scenario(published: bool) -> None:
     refs = []
     for _ in range(10):
-        sc, idx = h.build(h.base())
-        refs.append(weakref.ref(sc))
-        slot = ref(text_slot_id("first_visit", sc.structure.start_scene))
-        assert interp.resolve_text(sc, slot) == sc.scenes[0].text.first_visit[0].text
-        del sc, idx
+        source = h.micro()
+        sc = (
+            project_for_play(freeze(source.scenario, source.provenance)).play
+            if published
+            else source.scenario
+        )
+        del source
+        idx = build_index(sc)
+        _exercise(sc, idx)
+        scenario_ref = weakref.ref(sc)
+        refs.extend((scenario_ref, weakref.ref(idx)))
+        del sc
+        # 契约明确索引本身强引用剧本。
+        assert scenario_ref() is idx.scenario
+        del idx
     gc.collect()
-    assert all(r() is None for r in refs)
+    assert sum(r() is not None for r in refs) == 0

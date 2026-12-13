@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import inspect
+from typing import get_type_hints
 
 import interp_helpers as h
 
 import aimud.interpreter as interp
 from aimud.contracts.interpreter_api import InterpreterModule, MenuItem
+from aimud.contracts.scenario import RunnableScenario
 
 FUNCS = [
     "initial_state",
@@ -114,6 +116,13 @@ def test_menu_in_interrupt_shows_interrupt_actions() -> None:
 
 def test_public_function_signatures_match_contract() -> None:
     for name in FUNCS:
-        impl = list(inspect.signature(getattr(interp, name)).parameters)
-        spec = list(inspect.signature(getattr(InterpreterModule, name)).parameters)
-        assert impl == spec[1:], (name, impl, spec)  # spec[0] 是 self
+        fn = getattr(interp, name)
+        assert get_type_hints(fn)["sc"] is RunnableScenario
+        params = dict(inspect.signature(fn).parameters)
+        if name in ("step", "successors"):
+            switch = params.pop("_projection")
+            assert switch.kind == inspect.Parameter.KEYWORD_ONLY and switch.default is True
+        spec = list(inspect.signature(getattr(InterpreterModule, name)).parameters.values())[1:]
+        assert list(params) == [p.name for p in spec]
+        for p in spec:
+            assert params[p.name].kind == p.kind and params[p.name].default == p.default

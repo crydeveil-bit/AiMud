@@ -8,6 +8,7 @@ import pytest
 from aimud.contracts.enums import Outcome
 from aimud.contracts.issues import (
     F_ACT_BACKWARD,
+    F_ACT_SCOPE,
     F_CASCADE_DEPTH,
     F_FLAG_IRREVERSIBLE,
     F_ITEM_RANGE,
@@ -82,9 +83,8 @@ def test_move_to_switches_scene() -> None:
     assert p.s.scene == "SC_b" and p.s.return_scene is None
 
 
-def test_move_to_forward_act_ok() -> None:
-    p = h.play(one(h.e_move("SC_c")), A)
-    assert p.s.scene == "SC_c"
+def test_move_to_forward_act_forbidden() -> None:
+    assert h.fault_of(one(h.e_move("SC_c")), A).code == F_ACT_SCOPE
 
 
 def test_move_to_from_interrupt_clears_return_scene() -> None:
@@ -216,12 +216,12 @@ def test_act_backward_uses_return_scene_act_not_interrupt_act() -> None:
 
 def test_move_forward_from_interrupt_uses_return_scene_act() -> None:
     # 反向例子：打断场景的 act 字段是 AT_three（order 2），返回点 SC_a 在 AT_one。
-    # move_to SC_c（AT_two，order 1）：按返回点幕是前进（合法）；若错用打断场景的幕则回退。
+    # move_to SC_c（AT_two，order 1）：按返回点幕是前进越域；若错用打断场景的幕则回退。
     d = h.base()
     h.scene_of(d, "SC_i")["act"] = "AT_three"
     h.add_actions(d, "SC_i", h.action("AC_i__leave", effects=[h.e_move("SC_c")]))
-    p = h.play(d, "AC_i__leave", mutate=h.in_interrupt("SC_i", "SC_a"))
-    assert p.s.scene == "SC_c" and p.s.return_scene is None
+    f = h.fault_of(d, "AC_i__leave", mutate=h.in_interrupt("SC_i", "SC_a"))
+    assert f.code == F_ACT_SCOPE
 
 
 # ------------------------------------------------------------ F_NOT_INTERRUPT

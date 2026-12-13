@@ -6,10 +6,10 @@ import interp_helpers as h
 import pytest
 
 import aimud.interpreter as interp
-from aimud.contracts.enums import Direction, Outcome
-from aimud.contracts.interpreter_api import IllegalAction
+from aimud.contracts.enums import CostClass, Direction, DispClass, Outcome
+from aimud.contracts.interpreter_api import IllegalAction, ScenarioFault
 from aimud.contracts.issues import F_CASCADE_DEPTH
-from aimud.contracts.oracle import CheckQuery, CostQuery, DispositionQuery
+from aimud.contracts.oracle import AppliedModifier, CheckQuery, CostQuery, DispositionQuery
 from aimud.contracts.state import get_progress, is_used, is_visited, logical_key
 from aimud.contracts.text import text_slot_id
 
@@ -134,12 +134,10 @@ def test_check_query_contents_and_outcome_blocks() -> None:
 def end_early_setup() -> h.D:
     d = with_action(
         effects=[h.e_grant("KN_a"), h.e_end("ED_true")],
-        cost=["CS_a"],
-        disp=[("DP_a", "up")],
         time=3,
         check=["success"],
     )
-    h.add_events(d, h.tick_event("EV_t1", effects=[h.e_grant("KN_c")]))
+    h.add_events(d, h.tick_event("EV_t1", effects=[h.e_grant("KN_c")], cost=["CS_a"]))
     h.set_tick(d, 1, "EV_t1")
     h.add_events(d, h.event("EV_cond", when=h.c_has("KN_a"), effects=[h.e_grant("KN_b")]))
     return d
@@ -165,6 +163,7 @@ def test_end_scenario_steplog_complete() -> None:
     assert lg.scene_before == lg.scene_after == "SC_a"
     assert lg.entered_new_scene is False
     assert lg.ended == "ED_true"
+    assert lg.terminated_by == A and lg.act_advanced is None
     assert lg.rendered == [
         interp_ref(A, Outcome.success),
     ]
@@ -188,6 +187,7 @@ def test_saturated_tier_still_asks_oracle() -> None:
     p = h.play(with_action(cost=["CS_s"]), A, o)
     (q,) = o.queries
     assert isinstance(q, CostQuery) and q.var == "CS_s" and q.source == A
+    assert q.cost_class == CostClass.CC_body and q.saturated
     assert p.s.tiers[h.tier_pos(p.idx, "CS_s")] == 1  # 截断
     assert p.log.tier_crossings == []  # 截断不产生跨档
     assert p.log.trace == ((f"cost:CS_s@{A}", 1),)
@@ -200,6 +200,7 @@ def test_second_tag_sees_live_tiers() -> None:
     q1, q2 = o.queries
     assert q1.actor.tiers[pos] == 0
     assert q2.actor.tiers[pos] == 1
+    assert isinstance(q1, CostQuery) and q1.cost_class == CostClass.CC_mind and not q1.saturated
     assert p.s.tiers[pos] == 2
 
 
@@ -211,6 +212,63 @@ def test_cost_before_disposition_and_live_tiers_across() -> None:
     assert q2.actor.tiers[h.tier_pos(p.idx, "CS_a")] == 1  # cost 已应用
     assert q2.direction == Direction.up
     assert [k for k, _ in p.log.trace] == [f"cost:CS_a@{A}", f"disp:DP_a@{A}"]
+
+
+@pytest.mark.parametrize(("direction", "level"), [("up", 3), ("down", 1)])
+@pytest.mark.parametrize("polarity", ["positive_up", "negative_up"])
+def test_disposition_query_uses_polarity_and_live_saturation(
+    direction: str, level: int, polarity: str
+) -> None:
+    d = with_action(time=3, disp=[("DP_a", direction)])
+    d["qualities"]["tiered"][2].update(polarity=polarity, initial=level)
+    h.add_events(d, h.tick_event("EV_again", disp=[("DP_a", direction)]))
+    h.set_tick(d, 1, "EV_again")
+    o = h.ScriptedOracle(default_disp=1)
+    h.play(d, A, o)
+    first, second = o.of_type(DispositionQuery)
+    assert (first.source, second.source) == (A, "EV_again")
+    assert not first.saturated and second.saturated
+    assert first.disp_class == second.disp_class == DispClass.DC_folk
+    expected = (direction, polarity) in {("up", "positive_up"), ("down", "negative_up")}
+    assert first.beneficial == second.beneficial == expected
+
+
+def test_modifiers_drained_once_on_success_fault_and_no_query() -> None:
+    class RecordingOracle(h.ScriptedOracle):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = 0
+            self.pending: list[AppliedModifier] = []
+
+        def cost(self, q: CostQuery) -> int:
+            self.pending.append(
+                AppliedModifier("item", 0, f"cost:{q.var}@{q.source}", len(self.pending), 1, None)
+            )
+            return 0
+
+        def applied(self) -> tuple[AppliedModifier, ...]:
+            self.calls += 1
+            result = tuple(self.pending)
+            self.pending.clear()
+            return result
+
+    d = with_action(cost=["CS_a", "CS_a"])
+    h.add_actions(d, "SC_a", h.action("AC_a__bad", time=3, cost=["CS_a"]), h.display("AC_a__look"))
+    h.add_events(d, h.tick_event("EV_bad", effects=[h.e_take("IT_key")]))
+    h.set_tick(d, 1, "EV_bad")
+    sc, idx = h.build(d)
+    s = interp.initial_state(sc, idx)
+    o = RecordingOracle()
+    result = interp.step(sc, idx, s, A, o)
+    assert o.calls == 1
+    assert result.log.modifiers_applied == [
+        AppliedModifier("item", 0, f"cost:CS_a@{A}", n, 1, None) for n in (0, 1)
+    ]
+    with pytest.raises(ScenarioFault):
+        interp.step(sc, idx, s, "AC_a__bad", o)
+    assert o.calls == 2 and not o.pending
+    assert interp.step(sc, idx, s, "AC_a__look", o).log.modifiers_applied == []
+    assert o.calls == 3
 
 
 def test_check_asked_before_tags() -> None:
@@ -470,8 +528,8 @@ def test_event_end_scenario_stops_queue() -> None:
     d = with_action(time=3)
     h.add_events(
         d,
-        h.tick_event("EV_t1a", effects=[h.e_end("ED_fail")], cost=["CS_a"]),
-        h.tick_event("EV_t1b", effects=[h.e_grant("KN_c")]),
+        h.tick_event("EV_t1a", effects=[h.e_end("ED_fail")]),
+        h.tick_event("EV_t1b", effects=[h.e_grant("KN_c")], cost=["CS_a"]),
         h.event("EV_cond", when=h.c_prog("PG_main", "ge", 0)),
     )
     h.set_tick(d, 1, "EV_t1a", "EV_t1b")
@@ -479,7 +537,8 @@ def test_event_end_scenario_stops_queue() -> None:
     assert p.s.ended == "ED_fail" and p.s.step == 3
     assert p.log.events_fired == ["EV_t1a"]
     assert p.s.knowledge == 0
-    assert p.oracle.queries == []  # 结束事件的 tags 不处理
+    assert p.oracle.queries == []  # 后续事件的 tags 不处理
+    assert p.log.terminated_by == "EV_t1a" and p.log.act_advanced is None
     assert len(p.log.event_knowledge_before) == len(p.log.event_knowledge_after) == 1
     assert p.log.ticks_crossed == [1]
 

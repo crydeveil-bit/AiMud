@@ -9,9 +9,11 @@ from collections import deque
 
 from aimud.contracts.conditions import Condition
 from aimud.contracts.constants import MAX_CASCADE_DEPTH, MAX_TIER_STEP
-from aimud.contracts.enums import Direction, Outcome
+from aimud.contracts.entry import EntryContext
+from aimud.contracts.enums import Direction, DispClass, Outcome
 from aimud.contracts.interpreter_api import (
     Branch,
+    BranchLimitExceeded,
     IllegalAction,
     MenuItem,
     ScenarioFault,
@@ -19,7 +21,9 @@ from aimud.contracts.interpreter_api import (
     StepResult,
 )
 from aimud.contracts.issues import (
+    F_ACT_ADVANCE,
     F_ACT_BACKWARD,
+    F_ACT_SCOPE,
     F_CASCADE_DEPTH,
     F_FLAG_IRREVERSIBLE,
     F_ITEM_RANGE,
@@ -32,18 +36,20 @@ from aimud.contracts.issues import (
 )
 from aimud.contracts.oracle import (
     ActorState,
+    AppliedModifier,
     CheckQuery,
     CostQuery,
     DispositionQuery,
     Oracle,
     OracleAnswer,
 )
-from aimud.contracts.scenario import Scenario
-from aimud.contracts.state import ScenarioIndex, State
+from aimud.contracts.scenario import Act, RunnableScenario
+from aimud.contracts.state import ScenarioIndex, State, cur_act, knowledge_mask
 from aimud.contracts.text import TextRef
 
 from ._compiled import (
     OP_ADD_PROGRESS,
+    OP_ADVANCE,
     OP_END,
     OP_ENTER,
     OP_EXIT,
@@ -71,13 +77,16 @@ class _Work:
     __slots__ = (
         "edge_prev",
         "ended",
+        "export_bank",
         "fired",
         "flags",
+        "hook_spent",
         "items",
         "knowledge",
         "progress",
         "return_scene",
         "scene",
+        "seen_knowledge",
         "step",
         "tiers",
         "used",
@@ -96,53 +105,44 @@ class _Work:
         self.fired: int = s.fired
         self.edge_prev: list[bool] = list(s.edge_prev)
         self.ended: str | None = s.ended
+        self.seen_knowledge = s.seen_knowledge
+        self.export_bank = s.export_bank
+        self.hook_spent = s.hook_spent
 
 
 # ------------------------------------------------------------------ 初始状态与菜单
 
 
-def initial_state(sc: Scenario, idx: ScenarioIndex) -> State:
-    """C0 9.2。"""
-    cs = compile_scenario(sc, idx)
+def initial_state(
+    sc: RunnableScenario, idx: ScenarioIndex, ctx: EntryContext | None = None
+) -> State:
+    """C0-v2 4.3：基线开局无钩子，绑定档位取 0，入口不预扫事件。"""
     q = sc.qualities
-    base = State(
+    items = [i.initial for i in q.items]
+    if ctx is not None:
+        for hook in sc.structure.entry_hooks:
+            if hook.id in ctx.hooks:
+                items[idx.pos(hook.grants_item)] = 1
+    band = ctx.erosion_band if ctx is not None and ctx.erosion_band is not None else 0
+    return State(
         scene=sc.structure.start_scene,
         return_scene=None,
         step=0,
         knowledge=0,
         progress=tuple(p.initial for p in q.progress),
-        items=tuple(i.initial for i in q.items),
+        items=tuple(items),
         flags=tuple(f.initial for f in q.flags),
-        tiers=tuple(t.initial for t in q.tiered),
+        tiers=tuple(band if t.entry_binding else t.initial for t in q.tiered),
         used=0,
         fired=0,
-        edge_prev=tuple(False for _ in idx.edge_event_ids),
+        edge_prev=(False,) * len(idx.edge_event_ids),
         ended=None,
         visited=1 << idx.pos(sc.structure.start_scene),
-    )
-    # C0 9.2：edge_prev[e] = 在初始状态上求值 e.when；不执行任何事件
-    edge_prev: list[bool] = []
-    for ce in cs.edge_events:
-        assert ce.when is not None
-        edge_prev.append(ce.when(base))
-    return State(
-        base.scene,
-        None,
-        0,
-        0,
-        base.progress,
-        base.items,
-        base.flags,
-        base.tiers,
-        0,
-        0,
-        tuple(edge_prev),
-        None,
-        base.visited,
+        export_bank=(0,) * len(idx.exportable_item_ids),
     )
 
 
-def menu(sc: Scenario, idx: ScenarioIndex, s: State) -> list[MenuItem]:
+def menu(sc: RunnableScenario, idx: ScenarioIndex, s: State) -> list[MenuItem]:
     """C0 11 menu：已结束返回空；否则按声明顺序列出可见且（once 时）未用的行为。"""
     if s.ended is not None:
         return []
@@ -158,7 +158,7 @@ def menu(sc: Scenario, idx: ScenarioIndex, s: State) -> list[MenuItem]:
     return out
 
 
-def eval_condition(sc: Scenario, idx: ScenarioIndex, s: State, cond: Condition) -> bool:
+def eval_condition(sc: RunnableScenario, idx: ScenarioIndex, s: State, cond: Condition) -> bool:
     """C0 5.1 / 11。剧本外的条件对象现编并缓存。"""
     cs = compile_scenario(sc, idx)
     return cs.cond_fn(cond, idx)(s)
@@ -171,20 +171,29 @@ class _Run:
     """一次 step 的执行上下文（trace、缓冲区、工作副本）。"""
 
     __slots__ = (
+        "act",
         "cs",
         "ek_after",
         "ek_before",
         "enter_count",
         "events_fired",
+        "granted",
         "oracle",
+        "pending_advance",
         "rendered",
+        "terminated_by",
         "tier_crossings",
         "trace",
         "w",
     )
 
-    def __init__(self, cs: CompiledScenario, w: _Work, oracle: Oracle) -> None:
+    def __init__(self, cs: CompiledScenario, act: Act, w: _Work, oracle: Oracle) -> None:
         self.cs = cs
+        # 换幕只在 7.5 提交，此前所有合法的空间效果都留在本幕。
+        self.act = act
+        self.pending_advance: tuple[Act, str] | None = None
+        self.terminated_by: str | None = None
+        self.granted: list[str] = []
         self.w = w
         self.oracle = oracle
         self.trace: list[tuple[str, OracleAnswer]] = []
@@ -201,7 +210,7 @@ class _Run:
     # ---------------------------------------------------------- 效果（C0 6）
 
     def apply_effects(self, effects: tuple[CEffect, ...], owner: str) -> bool:
-        """执行效果列表；遇 end_scenario 返回 True（已设置 ended）。"""
+        """首个终止效果生效后立即返回 True，换幕延至第 7.5 步提交。"""
         w = self.w
         for e in effects:
             op = e.op
@@ -216,6 +225,9 @@ class _Run:
                 w.progress[e.pos] = v
             elif op == OP_GRANT:
                 w.knowledge |= e.a
+                if not w.seen_knowledge & e.a:
+                    self.granted.append(e.id)
+                    w.seen_knowledge |= e.a
             elif op == OP_GIVE:
                 v = w.items[e.pos] + e.a
                 if v > e.c:
@@ -234,6 +246,8 @@ class _Run:
                         [owner, e.id],
                     )
                 w.items[e.pos] = v
+                if v == 0:
+                    w.hook_spent |= e.b
             elif op == OP_SET_FLAG:
                 if e.a == 0 and e.b == 0 and w.flags[e.pos]:
                     raise self.fault(
@@ -242,39 +256,8 @@ class _Run:
                         [owner, e.id],
                     )
                 w.flags[e.pos] = e.a == 1
-            elif op == OP_MOVE_TO:
-                if e.a:
-                    raise self.fault(
-                        F_MOVE_TO_INTERRUPT,
-                        f"{owner} 的 move_to 目标 {e.id} 是打断场景",
-                        [owner, e.id],
-                    )
-                cur_scene = w.return_scene if w.return_scene is not None else w.scene
-                if e.b < self.cs.scenes[cur_scene].act_order:
-                    raise self.fault(
-                        F_ACT_BACKWARD,
-                        f"{owner} 的 move_to 目标 {e.id} 所在幕早于当前幕",
-                        [owner, e.id],
-                    )
-                w.scene = e.id
-                w.return_scene = None
-            elif op == OP_ENTER:
-                if not e.a:
-                    raise self.fault(
-                        F_NOT_INTERRUPT,
-                        f"{owner} 的 enter_interrupt 目标 {e.id} 不是打断场景",
-                        [owner, e.id],
-                    )
-                if w.return_scene is not None or self.enter_count > 0:
-                    raise self.fault(
-                        F_NESTED_INTERRUPT,
-                        f"{owner} 在已处于打断场景或同一步已进入过打断时再次 enter_interrupt。"
-                        + _NESTED_HINT,
-                        [owner, e.id],
-                    )
-                self.enter_count += 1
-                w.return_scene = w.scene
-                w.scene = e.id
+            elif op in (OP_MOVE_TO, OP_ENTER):
+                self.move(e.id, owner, interrupt=op == OP_ENTER)
             elif op == OP_EXIT:
                 if w.return_scene is None:
                     raise self.fault(
@@ -286,8 +269,52 @@ class _Run:
                 w.return_scene = None
             elif op == OP_END:
                 w.ended = e.id
+                self.terminated_by = owner
+                return True
+            elif op == OP_ADVANCE:
+                target = self.cs.acts.get(e.id)
+                if (
+                    target is None
+                    or target.order != self.act.order + 1
+                    or e.entry not in target.entry_scenes
+                ):
+                    raise self.fault(
+                        F_ACT_ADVANCE,
+                        f"{owner} 无法从 {self.act.id} 换幕至 {e.id} 的入口 {e.entry}",
+                        [owner, self.act.id, e.id, e.entry],
+                    )
+                self.pending_advance = target, e.entry
+                self.terminated_by = owner
                 return True
         return False
+
+    def move(self, scene: str, owner: str, *, interrupt: bool) -> None:
+        w = self.w
+        target = self.cs.scenes.get(scene)
+        if target is None or target.act != self.act.id:
+            backward = target is not None and self.cs.acts[target.act].order < self.act.order
+            raise self.fault(
+                F_ACT_BACKWARD if backward else F_ACT_SCOPE,
+                f"{owner} 的目标 {scene} 不属于当前幕 {self.act.id}",
+                [owner, scene],
+            )
+        if target.is_interrupt != interrupt:
+            raise self.fault(
+                F_NOT_INTERRUPT if interrupt else F_MOVE_TO_INTERRUPT,
+                f"{owner} 的目标 {scene} 场景类型不符",
+                [owner, scene],
+            )
+        if interrupt:
+            if w.return_scene is not None or self.enter_count > 0:
+                raise self.fault(
+                    F_NESTED_INTERRUPT,
+                    f"{owner} 在已处于打断场景或同一步已进入过打断时再次 enter_interrupt。"
+                    + _NESTED_HINT,
+                    [owner, scene],
+                )
+            self.enter_count += 1
+        w.return_scene = w.scene if interrupt else None
+        w.scene = scene
 
     # ---------------------------------------------------------- tags（C0 11.1 步骤 5）
 
@@ -298,12 +325,25 @@ class _Run:
         for t in tags:
             actor = ActorState(tuple(w.tiers))
             key = t.key_prefix + source
-            if t.is_disp:
+            old = w.tiers[t.pos]
+            saturated = old == (t.n - 1 if t.sign > 0 else 0)
+            if isinstance(t.category, DispClass):
                 ans = self.oracle.disposition(
-                    DispositionQuery(t.var, t.direction, t.intensity, actor, source)
+                    DispositionQuery(
+                        t.var,
+                        t.direction,
+                        t.intensity,
+                        actor,
+                        source,
+                        t.category,
+                        t.beneficial,
+                        saturated,
+                    )
                 )
             else:
-                ans = self.oracle.cost(CostQuery(t.var, t.intensity, actor, source))
+                ans = self.oracle.cost(
+                    CostQuery(t.var, t.intensity, actor, source, t.category, saturated)
+                )
             self.trace.append((key, ans))
             # C0 11.1 步骤 5 / C0 10：返回值必须是 0..MAX_TIER_STEP 的 int（bool 不算）
             if type(ans) is not int or ans < 0 or ans > MAX_TIER_STEP:
@@ -312,7 +352,6 @@ class _Run:
                     f"数值层对 {key} 返回 {ans!r}，不在 0..{MAX_TIER_STEP}",
                     [source, t.var],
                 )
-            old = w.tiers[t.pos]
             new = min(max(old + t.sign * ans, 0), t.n - 1)
             w.tiers[t.pos] = new
             # C0 8.2 跨档语义：升档由低到高，降档由高到低；截断部分不产生跨档
@@ -351,7 +390,7 @@ class _Run:
             pending.add(e)
 
         def scan(d: int) -> None:  # C0 11.1 步骤 7.2
-            for ce in cs.cond_events:
+            for ce in cs.cond_events[self.act.id]:
                 assert ce.when is not None
                 v = ce.when(w)
                 if ce.is_once:
@@ -397,6 +436,40 @@ class _Run:
             scan(d + 1)  # 7.4.5
             self.ek_after.append(w.knowledge)
 
+    def advance(
+        self, sc: RunnableScenario, idx: ScenarioIndex, projection: bool
+    ) -> tuple[str, str, str, int] | None:
+        """第 7.5 步：时间与快照已结清，入口不再扫描事件。"""
+        if self.pending_advance is None:
+            return None
+        target, entry = self.pending_advance
+        w = self.w
+        remaining = max(0, self.act.total_steps - w.step)
+        offset = target.entry_offset.offset(remaining) if target.entry_offset else 0
+        if projection:
+            # in(新幕) 是离开幕声明的接口。带出物按专用索引累加后再重置库存。
+            keep = set(self.act.interface_vars)
+            w.knowledge &= knowledge_mask(idx, keep.intersection(idx.knowledge_ids))
+            bank = list(w.export_bank)
+            for i, item in enumerate(idx.exportable_item_ids):
+                if item not in keep:
+                    bank[i] += w.items[idx.pos(item)]
+            w.export_bank = tuple(bank)
+            q = sc.qualities
+            for j, progress in enumerate(q.progress):
+                if progress.id not in keep:
+                    w.progress[j] = progress.initial
+            for j, obj in enumerate(q.items):
+                if obj.id not in keep:
+                    w.items[j] = obj.initial
+            for j, flag in enumerate(q.flags):
+                if flag.id not in keep:
+                    w.flags[j] = flag.initial
+            w.used = w.fired = 0
+        w.edge_prev = [False] * len(idx.edge_event_ids)
+        w.scene, w.return_scene, w.step = entry, None, offset
+        return self.act.id, target.id, entry, offset
+
 
 def _make_state(w: _Work, visited: int) -> State:
     return State(
@@ -413,6 +486,9 @@ def _make_state(w: _Work, visited: int) -> State:
         tuple(w.edge_prev),
         w.ended,
         visited,
+        w.seen_knowledge,
+        w.export_bank,
+        w.hook_spent,
     )
 
 
@@ -426,8 +502,16 @@ def _action_changed(s: State, w: _Work) -> bool:
     )
 
 
-def step(sc: Scenario, idx: ScenarioIndex, s: State, action: str, oracle: Oracle) -> StepResult:
-    """C0 11.1：step 执行顺序（写死）。不修改入参 s。"""
+def step(
+    sc: RunnableScenario,
+    idx: ScenarioIndex,
+    s: State,
+    action: str,
+    oracle: Oracle,
+    *,
+    _projection: bool = True,
+) -> StepResult:
+    """C0-v2 §4.2。仅分幕对照测试以 _projection=False 保留历史变量。"""
     cs = compile_scenario(sc, idx)
     # C0 11.1 步骤 1：可选性
     a: CAction | None = cs.actions.get(action)
@@ -443,64 +527,63 @@ def step(sc: Scenario, idx: ScenarioIndex, s: State, action: str, oracle: Oracle
         raise IllegalAction(f"一次性行为 {action} 已使用")
 
     w = _Work(s)
-    run = _Run(cs, w, oracle)
+    run = _Run(cs, cs.acts[cur_act(idx, s)], w, oracle)
     # C0 11.1 步骤 2
     if a.once:
         w.used |= a.once_bit
 
-    # C0 11.1 步骤 3：检定
-    outcome: Outcome
-    if a.check is not None:
-        chk = a.check
-        q = CheckQuery(chk.tag, chk.risk, chk.allowed, ActorState(tuple(w.tiers)), a.id)
-        ans = oracle.check(q)
-        run.trace.append((f"check:{a.id}", ans))
-        if ans not in chk.allowed:
-            raise run.fault(
-                F_ORACLE_CONTRACT,
-                f"数值层对 check:{a.id} 返回 {ans!r}，不在 {list(chk.allowed)}",
-                [a.id],
-            )
-        outcome = chk.allowed[chk.allowed.index(ans)]  # 规范为 Outcome 成员
-    else:
-        outcome = Outcome.success
-    block = a.outcomes[outcome]
-    # 结果文本：效果执行前状态选变体（C0 7）
-    run.rendered.append(TextRef(slot=block.text.slot, variant_index=select_compiled(block.text, w)))
+    try:
+        # C0 11.1 步骤 3：检定
+        outcome: Outcome
+        if a.check is not None:
+            chk = a.check
+            q = CheckQuery(chk.tag, chk.risk, chk.allowed, ActorState(tuple(w.tiers)), a.id)
+            ans = oracle.check(q)
+            run.trace.append((f"check:{a.id}", ans))
+            if ans not in chk.allowed:
+                raise run.fault(
+                    F_ORACLE_CONTRACT,
+                    f"数值层对 check:{a.id} 返回 {ans!r}，不在 {list(chk.allowed)}",
+                    [a.id],
+                )
+            outcome = chk.allowed[chk.allowed.index(ans)]  # 规范为 Outcome 成员
+        else:
+            outcome = Outcome.success
+        block = a.outcomes[outcome]
+        # 结果文本：效果执行前状态选变体（C0 7）
+        run.rendered.append(
+            TextRef(slot=block.text.slot, variant_index=select_compiled(block.text, w))
+        )
 
-    spt = idx.steps_per_tick
-    ticks = idx.ticks
-    cross_buf: list[str] = []
-    ticks_crossed: list[int] = []
-    ended_early = False
-    # C0 11.1 步骤 4：结果效果
-    if run.apply_effects(block.effects, a.id):
-        w.step += a.time_cost  # 先计入本步耗时，再跳第 8 步
-        ended_early = True
-    snap_changed = False
-    snap_knowledge = 0
-    if not ended_early:
-        # C0 11.1 步骤 5：结果 tags
-        run.apply_tags(block.tags, a.id, cross_buf)
-        # C0 11.1 步骤 6：时间
-        old = min(w.step // spt, ticks)
+        # 第 4–5 步：首个终止效果跳过 tags 和事件，但仍结清耗时。
+        cross_buf: list[str] = []
+        terminal = run.apply_effects(block.effects, a.id)
+        if not terminal:
+            run.apply_tags(block.tags, a.id, cross_buf)
         snap_changed = _action_changed(s, w)
         snap_knowledge = w.knowledge
+        action_granted = run.granted.copy()
+
+        # 第 6–7 步：先收集所有跨过的格，队列只执行到首个终止效果。
         w.step += a.time_cost
-        new = min(w.step // spt, ticks)
-        ticks_crossed = list(range(old + 1, new + 1))
-        tick_buf: list[str] = []
-        for t in ticks_crossed:
-            tick_buf.extend(cs.tick_events[t - 1])
-        # C0 11.1 步骤 7：事件队列
-        run.run_events(cross_buf, tick_buf)
-    else:
-        snap_changed = _action_changed(s, w)
-        snap_knowledge = w.knowledge
+        ticks_crossed: list[int] = []
+        if not terminal:
+            time = run.act.time
+            old = min(s.step // time.steps_per_tick, time.ticks)
+            new = min(w.step // time.steps_per_tick, time.ticks)
+            ticks_crossed = list(range(old + 1, new + 1))
+            tick_buf: list[str] = []
+            for t in ticks_crossed:
+                tick_buf.extend(cs.tick_events.get((run.act.id, t), ()))
+            run.run_events(cross_buf, tick_buf)
+        advanced = run.advance(sc, idx, _projection)
+    finally:
+        # 故障步也必须取走本步记录，防止泄漏至下次调用。
+        modifiers = oracle.applied()
 
     # C0 11.1 步骤 8：返回
     visited = s.visited
-    entered = w.scene != s.scene
+    entered = advanced is not None or w.scene != s.scene
     if entered:
         visited |= 1 << idx.pos(w.scene)
     log = StepLog(
@@ -520,6 +603,11 @@ def step(sc: Scenario, idx: ScenarioIndex, s: State, action: str, oracle: Oracle
         knowledge_after_action=snap_knowledge,
         event_knowledge_before=run.ek_before,
         event_knowledge_after=run.ek_after,
+        act_advanced=advanced,
+        terminated_by=run.terminated_by,
+        knowledge_granted=run.granted,
+        action_granted=action_granted,
+        modifiers_applied=list(modifiers),
     )
     return StepResult(_make_state(w, visited), log)
 
@@ -534,6 +622,12 @@ class _ExhaustiveOracle:
         self.choices: list[int] = []
         self.domains: list[int] = []
         self.pos = 0
+
+    def applied(self) -> tuple[AppliedModifier, ...]:
+        return ()
+
+    def numeric_state(self) -> tuple[int | None, ...]:
+        return ()
 
     def reset(self) -> None:
         self.pos = 0
@@ -576,17 +670,28 @@ class _ExhaustiveOracle:
 _TIER_DOMAIN: tuple[int, ...] = tuple(range(MAX_TIER_STEP + 1))
 
 
-def successors(sc: Scenario, idx: ScenarioIndex, s: State, action: str) -> list[Branch]:
-    """C0 11 successors：DFS 穷举预言机答案，每个组合都执行同一个 step。"""
+def successors(
+    sc: RunnableScenario,
+    idx: ScenarioIndex,
+    s: State,
+    action: str,
+    *,
+    branch_limit: int | None = None,
+    _projection: bool = True,
+) -> list[Branch]:
+    """DFS 穷举答案，每个叶子执行同一个 step。超限叶的 trace 在异常 args[0] 中。"""
     oracle = _ExhaustiveOracle()
     out: list[Branch] = []
     while True:
         oracle.reset()
         try:
-            result = step(sc, idx, s, action, oracle)
+            result = step(sc, idx, s, action, oracle, _projection=_projection)
         except ScenarioFault as f:
-            out.append(Branch(f.trace, None, f))
+            branch = Branch(f.trace, None, f.with_traceback(None))
         else:
-            out.append(Branch(result.log.trace, result, None))
+            branch = Branch(result.log.trace, result, None)
+        if branch_limit is not None and len(out) >= branch_limit:
+            raise BranchLimitExceeded(branch.trace)
+        out.append(branch)
         if not oracle.advance():
             return out

@@ -4,20 +4,20 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from pathlib import Path
 from typing import Any
+
+import interp_helpers as h
 
 import aimud.interpreter as interp
 from aimud.contracts.enums import Outcome
 from aimud.contracts.oracle import CheckQuery, CostQuery, DispositionQuery
-from aimud.contracts.scenario import Scenario, is_display
+from aimud.contracts.scenario import is_display
 from aimud.contracts.state import State, build_index, logical_key
 
-FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro" / "scenario.json"
 MIN_SECONDS = 3.0
 
 
-class FixedOracle:
+class FixedOracle(h.NoModifiers):
     def check(self, q: CheckQuery) -> Outcome:
         return q.allowed[0]
 
@@ -30,7 +30,7 @@ class FixedOracle:
 
 def main() -> None:
     t0 = time.perf_counter()
-    sc = Scenario.model_validate_json(FIX.read_text(encoding="utf-8"))
+    sc = h.micro().scenario
     idx = build_index(sc)
     s0 = interp.initial_state(sc, idx)
     interp.successors(sc, idx, s0, interp.menu(sc, idx, s0)[0].action)  # 首次 compile

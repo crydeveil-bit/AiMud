@@ -6,9 +6,10 @@ import dataclasses
 import json
 import random
 from collections import deque
-from pathlib import Path
 from typing import Any
 
+import interp_helpers as h
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -20,21 +21,22 @@ from aimud.contracts.oracle import CheckQuery, CostQuery, DispositionQuery, Orac
 from aimud.contracts.scenario import Scenario, is_display
 from aimud.contracts.state import ScenarioIndex, State, build_index, logical_key, logical_key_bytes
 
-FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro" / "scenario.json"
 MAX_CONSECUTIVE_DISPLAY = 4
 MAX_STEPS = 200
 
 
 def load() -> tuple[Scenario, ScenarioIndex]:
     """每次从 JSON 重新读入并新建 Scenario 与 ScenarioIndex。"""
-    sc = Scenario.model_validate_json(FIX.read_text(encoding="utf-8"))
+    sc = h.micro().scenario
     return sc, build_index(sc)
 
 
-SC, IDX = load()
+@pytest.fixture(scope="module")
+def micro_pair() -> tuple[Scenario, ScenarioIndex]:
+    return load()
 
 
-class RandomOracle:
+class RandomOracle(h.NoModifiers):
     """种子化随机 oracle：check 在 allowed 中均匀选，cost / disp 在 0..MAX_TIER_STEP 中选。"""
 
     def __init__(self, rng: random.Random) -> None:
@@ -78,24 +80,25 @@ def reachable(sc: Scenario, idx: ScenarioIndex) -> tuple[dict[Any, State], int, 
     return seen, edges, branches
 
 
-def test_reachable_states_stats() -> None:
-    seen, edges, branches = reachable(SC, IDX)
+def test_reachable_states_stats(micro_pair: tuple[Scenario, ScenarioIndex]) -> None:
+    seen, edges, branches = reachable(*micro_pair)
     assert len(seen) > 20
     assert branches == edges >= len(seen) - 1
     assert any(s.ended is not None for s in seen.values())
 
 
-def test_display_action_preserves_logical_key() -> None:
+def test_display_action_preserves_logical_key(micro_pair: tuple[Scenario, ScenarioIndex]) -> None:
     """标准 4（C0 9.2 引理）：纯展示行为不改变逻辑状态，且只有一个分支。"""
-    seen, _, _ = reachable(SC, IDX)
+    sc, idx = micro_pair
+    seen, _, _ = reachable(sc, idx)
     checked = 0
     for s in seen.values():
         if s.ended is not None:
             continue
-        for m in interp.menu(SC, IDX, s):
-            if not m.enabled or not is_display(_action(m.action)):
+        for m in interp.menu(sc, idx, s):
+            if not m.enabled or not is_display(_action(sc, m.action)):
                 continue
-            brs = interp.successors(SC, IDX, s, m.action)
+            brs = interp.successors(sc, idx, s, m.action)
             assert len(brs) == 1 and brs[0].trace == ()
             r = brs[0].result
             assert r is not None
@@ -104,21 +107,22 @@ def test_display_action_preserves_logical_key() -> None:
     assert checked > 0
 
 
-def _action(aid: str) -> Any:
-    for sc_ in SC.scenes:
+def _action(sc: Scenario, aid: str) -> Any:
+    for sc_ in sc.scenes:
         for a in sc_.actions:
             if a.id == aid:
                 return a
     raise KeyError(aid)
 
 
-def test_branch_count_is_product_of_domains() -> None:
+def test_branch_count_is_product_of_domains(micro_pair: tuple[Scenario, ScenarioIndex]) -> None:
     """AC_well__measure_rope：三结果 check，heavy 代价按结果各自询问（F1 手算）。"""
-    s = interp.initial_state(SC, IDX)
+    sc, idx = micro_pair
+    s = interp.initial_state(sc, idx)
     o = RandomOracle(random.Random(0))
     for a in ["AC_platform__examine_stairs", "AC_platform__descend"]:
-        s = interp.step(SC, IDX, s, a, o).state
-    brs = interp.successors(SC, IDX, s, "AC_well__measure_rope")
+        s = interp.step(sc, idx, s, a, o).state
+    brs = interp.successors(sc, idx, s, "AC_well__measure_rope")
     by_outcome: dict[Outcome, int] = {}
     for b in brs:
         first = b.trace[0][1]
@@ -175,11 +179,11 @@ def walk(sc: Scenario, idx: ScenarioIndex, seed: int, check: bool) -> list[tuple
         enabled = [m.action for m in interp.menu(sc, idx, s) if m.enabled]
         assert enabled, "非终止状态菜单中没有可选行为"
         if disp_run >= MAX_CONSECUTIVE_DISPLAY:
-            non = [a for a in enabled if not is_display(_action(a))]
+            non = [a for a in enabled if not is_display(_action(sc, a))]
             if non:
                 enabled = non
         a = rng.choice(enabled)
-        disp = is_display(_action(a))
+        disp = is_display(_action(sc, a))
         disp_run = disp_run + 1 if disp else 0
         if check:
             brs = interp.successors(sc, idx, s, a)
@@ -216,8 +220,10 @@ def walk(sc: Scenario, idx: ScenarioIndex, seed: int, check: bool) -> list[tuple
 
 @settings(max_examples=500, deadline=None, derandomize=True)
 @given(seed=st.integers(min_value=0, max_value=2**32 - 1))
-def test_random_walk_step_successors_consistent_and_replayable(seed: int) -> None:
-    first = walk(SC, IDX, seed, check=True)
+def test_random_walk_step_successors_consistent_and_replayable(
+    micro_pair: tuple[Scenario, ScenarioIndex], seed: int
+) -> None:
+    first = walk(*micro_pair, seed, check=True)
     sc2, idx2 = load()  # 新构建，不共享缓存 / 对象
     second = walk(sc2, idx2, seed, check=False)
     assert first == second

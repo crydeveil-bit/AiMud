@@ -1,6 +1,6 @@
-"""预编译层：把 Scenario 编译成轻量结构（C0 11；性能说明见 T-M1 任务书）。
+"""预编译层：把 RunnableScenario 编译成轻量结构（C0 11；性能说明见 T-M1 任务书）。
 
-热路径（step / menu / 文本选择）只读本模块产出的元组、闭包与整数下标，不碰 Pydantic 模型。
+条件、行为、事件预编译为元组、闭包与整数下标，按幕索引时钟和条件事件。
 缓存：模块级表，键 ``id(idx)``；``weakref.finalize`` 在 idx 被回收时清理；命中时校验身份。
 """
 
@@ -27,6 +27,7 @@ from aimud.contracts.conditions import (
 )
 from aimud.contracts.effects import (
     AddProgress,
+    AdvanceAct,
     EndScenario,
     EnterInterrupt,
     ExitInterrupt,
@@ -39,17 +40,26 @@ from aimud.contracts.effects import (
 )
 from aimud.contracts.enums import (
     CmpOp,
+    CostClass,
     Direction,
+    DispClass,
     EventKind,
     Intensity,
     Outcome,
+    Polarity,
     Repeat,
     RiskLevel,
     SceneKind,
     TriggerMode,
 )
 from aimud.contracts.ids import RequirementTagId
-from aimud.contracts.scenario import Action, Event, OutcomeBlock, Scenario
+from aimud.contracts.scenario import (
+    Action,
+    PlayAction,
+    PlayEvent,
+    PlayOutcomeBlock,
+    RunnableScenario,
+)
 from aimud.contracts.state import ScenarioIndex
 from aimud.contracts.text import TextVariant, text_slot_id
 
@@ -61,6 +71,8 @@ class StateView(Protocol):
 
     @property
     def scene(self) -> str: ...
+    @property
+    def return_scene(self) -> str | None: ...
     @property
     def step(self) -> int: ...
     @property
@@ -130,9 +142,15 @@ def compile_condition(cond: Condition, idx: ScenarioIndex) -> CondFn:
         p, fv = idx.pos(cond.var), cond.value
         return lambda s: s.flags[p] == fv
     if isinstance(cond, CondClockCmp):
-        # C0 9.3：completed_ticks = min(step // steps_per_tick, ticks)
-        spt, ticks, v, op = idx.steps_per_tick, idx.ticks, cond.value, _CMP[cond.cmp]
-        return lambda s: op(min(s.step // spt, ticks), v)
+        # 闭包不能捕获 idx，它会强引用整个剧本。
+        scene_act, act_time = idx.scene_act, idx.act_time
+        v, op = cond.value, _CMP[cond.cmp]
+
+        def clock_cmp(s: StateView) -> bool:
+            time = act_time[scene_act[s.return_scene or s.scene]]
+            return op(min(s.step // time.steps_per_tick, time.ticks), v)
+
+        return clock_cmp
     if isinstance(cond, CondAtScene):
         scene = cond.scene
         return lambda s: s.scene == scene
@@ -171,15 +189,15 @@ OP_MOVE_TO = 6
 OP_ENTER = 7
 OP_EXIT = 8
 OP_END = 9
+OP_ADVANCE = 10
 
 
 class CEffect(NamedTuple):
     """通用效果槽。字段含义随 op 而定：
 
     set/add_progress: pos, a=值/增量, b=min, c=max；grant: a=位掩码；
-    give: pos, a=count, c=max；take: pos, a=count；set_flag: pos, a=新值(0/1), b=可逆(0/1)；
-    move_to: id=目标场景, a=目标是否打断, b=目标幕 order；enter: id=目标场景, a=目标是否打断；
-    end: id=结局。
+    give: pos, a=count, c=max；take: pos, a=count, b=钩子位；set_flag: pos, a=新值, b=可逆；
+    move_to / enter: id=目标场景；end: id=结局；advance: id=目标幕, entry=入口。
     """
 
     op: int
@@ -188,12 +206,14 @@ class CEffect(NamedTuple):
     a: int
     b: int
     c: int
+    entry: str = ""
 
 
 class CTag(NamedTuple):
     """一个 cost / disposition tag（C0 11.1 步骤 5）。"""
 
-    is_disp: bool
+    category: CostClass | DispClass
+    beneficial: bool
     var: str
     pos: int
     intensity: Intensity
@@ -249,7 +269,7 @@ class COverlay(NamedTuple):
 class CScene(NamedTuple):
     id: str
     is_interrupt: bool
-    act_order: int
+    act: str
     first_visit: CVariants
     revisit: CVariants
     actions: tuple[CAction, ...]
@@ -257,27 +277,25 @@ class CScene(NamedTuple):
 
 
 class CompiledScenario:
-    """Scenario 的预编译形态。持有 sc 的强引用、idx 的弱引用（C0 11 / 任务书缓存方式）。"""
+    """只弱引用索引，剧本的生命周期由调用方和索引管理。"""
 
     __slots__ = (
         "actions",
+        "acts",
         "cond_cache",
         "cond_events",
         "cross_map",
-        "edge_events",
         "endings",
         "events",
         "idx_ref",
-        "sc",
         "scenes",
         "tick_events",
     )
 
-    def __init__(self, sc: Scenario, idx: ScenarioIndex) -> None:
-        self.sc = sc
+    def __init__(self, sc: RunnableScenario, idx: ScenarioIndex) -> None:
+        self.acts = {a.id: a for a in sc.structure.acts}
         self.idx_ref: weakref.ReferenceType[ScenarioIndex] = weakref.ref(idx)
         self.cond_cache: dict[int, tuple[Condition, CondFn]] = {}
-        act_order = idx.act_order
 
         def cc(cond: Condition) -> CondFn:
             ent = self.cond_cache.get(id(cond))
@@ -294,9 +312,10 @@ class CompiledScenario:
                 tuple(v.text for v in variants),
             )
 
-        scene_kind = {s.id: s.kind for s in sc.scenes}
-        scene_order = {s.id: act_order[s.act] for s in sc.scenes}
-        tiered_n = {t.id: len(t.tiers) for t in sc.qualities.tiered}
+        tiered = {t.id: t for t in sc.qualities.tiered}
+        hooks: dict[str, int] = {}
+        for hook in sc.structure.entry_hooks:
+            hooks[hook.grants_item] = hooks.get(hook.grants_item, 0) | (1 << idx.pos(hook.id))
         self.cross_map: dict[tuple[int, int, Direction], str] = {
             (idx.pos(t.id), c.tier, c.direction): c.event
             for t in sc.qualities.tiered
@@ -326,71 +345,63 @@ class CompiledScenario:
                         CEffect(OP_GIVE, e.var, idx.pos(e.var), e.count, 0, item_def[e.var].max)
                     )
                 elif isinstance(e, TakeItem):
-                    out.append(CEffect(OP_TAKE, e.var, idx.pos(e.var), e.count, 0, 0))
+                    out.append(
+                        CEffect(OP_TAKE, e.var, idx.pos(e.var), e.count, hooks.get(e.var, 0), 0)
+                    )
                 elif isinstance(e, SetFlag):
                     rev = 1 if flag_def[e.var].reversible else 0
                     out.append(CEffect(OP_SET_FLAG, e.var, idx.pos(e.var), int(e.value), rev, 0))
                 elif isinstance(e, MoveTo):
-                    out.append(
-                        CEffect(
-                            OP_MOVE_TO,
-                            e.scene,
-                            0,
-                            int(scene_kind[e.scene] == SceneKind.interrupt),
-                            scene_order[e.scene],
-                            0,
-                        )
-                    )
+                    out.append(CEffect(OP_MOVE_TO, e.scene, 0, 0, 0, 0))
                 elif isinstance(e, EnterInterrupt):
-                    out.append(
-                        CEffect(
-                            OP_ENTER,
-                            e.scene,
-                            0,
-                            int(scene_kind[e.scene] == SceneKind.interrupt),
-                            0,
-                            0,
-                        )
-                    )
+                    out.append(CEffect(OP_ENTER, e.scene, 0, 0, 0, 0))
                 elif isinstance(e, ExitInterrupt):
                     out.append(CEffect(OP_EXIT, "", 0, 0, 0, 0))
                 elif isinstance(e, EndScenario):
                     out.append(CEffect(OP_END, e.ending, 0, 0, 0, 0))
+                elif isinstance(e, AdvanceAct):
+                    out.append(CEffect(OP_ADVANCE, e.act, 0, 0, 0, 0, e.entry))
                 else:  # pragma: no cover
                     raise TypeError(f"未知效果：{e!r}")
             return tuple(out)
 
-        def ctags(block: OutcomeBlock | Event) -> tuple[CTag, ...]:
+        def ctags(block: PlayOutcomeBlock | PlayEvent) -> tuple[CTag, ...]:
             tags: list[CTag] = []
             for c in block.cost_tags:
+                t = tiered[c.var]
+                assert t.cost_class is not None
                 tags.append(
                     CTag(
+                        t.cost_class,
                         False,
                         c.var,
                         idx.pos(c.var),
                         c.intensity,
                         Direction.up,
                         1,
-                        tiered_n[c.var],
+                        len(t.tiers),
                         f"cost:{c.var}@",
                     )
                 )
             for d in block.disposition_tags:
+                t = tiered[d.var]
+                assert t.disp_class is not None
                 tags.append(
                     CTag(
-                        True,
+                        t.disp_class,
+                        (d.direction == Direction.up) == (t.polarity == Polarity.positive_up),
                         d.var,
                         idx.pos(d.var),
                         d.intensity,
                         d.direction,
                         1 if d.direction == Direction.up else -1,
-                        tiered_n[d.var],
+                        len(t.tiers),
                         f"disp:{d.var}@",
                     )
                 )
             return tuple(tags)
 
-        def caction(scene_id: str, a: Action) -> CAction:
+        def caction(scene_id: str, a: Action | PlayAction) -> CAction:
             once = a.repeat == Repeat.once
             chk = (
                 CCheck(a.check.tag, a.check.risk, tuple(a.check.outcomes_allowed))
@@ -434,7 +445,7 @@ class CompiledScenario:
             self.scenes[s.id] = CScene(
                 s.id,
                 s.kind == SceneKind.interrupt,
-                scene_order[s.id],
+                s.act,
                 cv(text_slot_id("first_visit", s.id), s.text.first_visit),
                 cv(text_slot_id("revisit", s.id), s.text.revisit),
                 acts,
@@ -457,16 +468,16 @@ class CompiledScenario:
                 ctags(e),
                 cv(text_slot_id("event", e.id), e.text),
             )
-        # C0 11.1 步骤 7.2：scan 按 events 声明顺序遍历全部 conditional 事件
-        self.cond_events: tuple[CEvent, ...] = tuple(
-            self.events[e.id] for e in sc.events if e.kind == EventKind.conditional
-        )
-        self.edge_events: tuple[CEvent, ...] = tuple(self.events[eid] for eid in idx.edge_event_ids)
-        # C0 8.3：格 t（1..ticks）→ 事件 ID 列表，下标 t-1
-        by_tick = {t.tick: tuple(t.events) for t in sc.clock.ticks}
-        self.tick_events: tuple[tuple[str, ...], ...] = tuple(
-            by_tick.get(t, ()) for t in range(1, idx.ticks + 1)
-        )
+        # 分幕后仍按声明顺序扫描。局部事件的归属由索引从场景推导。
+        self.cond_events = {
+            aid: tuple(
+                e for e in self.events.values() if e.conditional and idx.owner_act[e.id] == aid
+            )
+            for aid in idx.act_ids
+        }
+        self.tick_events = {
+            (act.id, t.tick): tuple(t.events) for act in sc.structure.acts for t in act.clock.ticks
+        }
         self.endings: dict[str, CVariants] = {
             e.id: cv(text_slot_id("ending", e.id), e.text) for e in sc.endings
         }
@@ -490,11 +501,14 @@ def _ov_key(t: tuple[int, str, COverlay]) -> tuple[int, str]:
 _CACHE: dict[int, CompiledScenario] = {}
 
 
-def compile_scenario(sc: Scenario, idx: ScenarioIndex) -> CompiledScenario:
+def compile_scenario(sc: RunnableScenario, idx: ScenarioIndex) -> CompiledScenario:
     """取预编译结果；键 ``id(idx)``，命中时校验 ``sc`` 与 ``idx`` 的身份。"""
     key = id(idx)
     ent = _CACHE.get(key)
-    if ent is not None and ent.sc is sc and ent.idx_ref() is idx:
+    if idx.scenario is not sc:
+        # 仅缓存索引自身对应的剧本，避免另存剧本引用。
+        return CompiledScenario(sc, idx)
+    if ent is not None and ent.idx_ref() is idx:
         return ent
     ent = CompiledScenario(sc, idx)
     if key not in _CACHE:

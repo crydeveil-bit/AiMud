@@ -5,41 +5,24 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
+import interp_helpers as h
 import pytest
 
 import aimud.interpreter as interp
 from aimud.contracts.enums import Outcome
 from aimud.contracts.interpreter_api import IllegalAction, InterpreterModule, StepResult
-from aimud.contracts.oracle import CheckQuery, CostQuery, DispositionQuery
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import ScenarioIndex, State, build_index, logical_key
-
-FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro" / "scenario.json"
 
 _check: InterpreterModule = interp  # type: ignore[assignment]
 
 
-class ScriptedOracle:
-    """check 按行为 ID 取脚本答案（默认 success）；cost / disposition 恒答 0。"""
-
-    def __init__(self, checks: dict[str, Outcome] | None = None) -> None:
-        self.checks = checks or {}
-
-    def check(self, q: CheckQuery) -> Outcome:
-        return self.checks.get(q.source, Outcome.success)
-
-    def cost(self, q: CostQuery) -> int:
-        return 0
-
-    def disposition(self, q: DispositionQuery) -> int:
-        return 0
+ScriptedOracle = h.ScriptedOracle
 
 
 @pytest.fixture(scope="module")
 def sc() -> Scenario:
-    return Scenario.model_validate_json(FIX.read_text(encoding="utf-8"))
+    return h.micro().scenario
 
 
 @pytest.fixture(scope="module")

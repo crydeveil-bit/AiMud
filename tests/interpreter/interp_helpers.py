@@ -20,6 +20,7 @@ import copy
 import dataclasses
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,7 +28,8 @@ import pytest
 import aimud.interpreter as interp
 from aimud.contracts.enums import OUTCOME_ORDER, Outcome
 from aimud.contracts.interpreter_api import ScenarioFault, StepResult
-from aimud.contracts.oracle import CheckQuery, CostQuery, DispositionQuery
+from aimud.contracts.migrations import MigrationResult, migrate_v1_to_v2
+from aimud.contracts.oracle import AppliedModifier, CheckQuery, CostQuery, DispositionQuery
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import ScenarioIndex, State, build_index, knowledge_mask
 
@@ -115,6 +117,10 @@ def e_enter(scene: str) -> D:
 
 def e_exit() -> D:
     return {"type": "exit_interrupt"}
+
+
+def e_advance(act: str = "AT_two", entry: str = "SC_c") -> D:
+    return {"type": "advance_act", "act": act, "entry": entry}
 
 
 def e_end(ending: str) -> D:
@@ -206,6 +212,7 @@ def event(
     eid: str,
     *,
     kind: str = "conditional",
+    act: str = "AT_one",
     when: D | None = None,
     mode: str = "once",
     effects: Iterable[D] = (),
@@ -220,6 +227,7 @@ def event(
     b = block(effects, cost, disp, text, omen)
     return {
         "id": eid,
+        **({"act": act} if cond and "__" not in eid else {}),
         "kind": kind,
         "when": when if cond else None,
         "trigger_mode": mode if cond else None,
@@ -257,13 +265,34 @@ def _scene(sid: str, kind: str, act: str, first: str) -> D:
     }
 
 
+def _act(aid: str, order: int, entry: str) -> D:
+    return {
+        "id": aid,
+        "order": order,
+        "entry_scenes": [entry],
+        "interface_vars": [],
+        "time": {"ticks": 4, "steps_per_tick": 3},
+        "clock": {"ticks": [{"tick": t, "events": []} for t in (1, 2, 3, 4)]},
+    }
+
+
+def _ending(eid: str, kind: str, text: str, outcome: str, reward: str) -> D:
+    return {
+        "id": eid,
+        "type": kind,
+        "text": variants(text),
+        "meta": {"reward_key": eid, "outcome": outcome, "reward_class": reward},
+    }
+
+
 def base() -> D:
     """基础剧本 dict（每次返回全新对象）。"""
     return {
         "meta": {
             "id": "interp_test",
             "title": "解释器测试",
-            "schema_version": "1.0",
+            "schema_version": "2.0",
+            "difficulty": "D1",
             "seed": 1,
             "archetype": "investigation",
             "genre_shell": "都市异闻",
@@ -298,16 +327,43 @@ def base() -> D:
             "twists": [{"id": "TW_a", "statement": "你才是守夜人", "reinterprets": ["FC_a"]}],
         },
         "qualities": {
-            "knowledge": [{"id": k, "fact_refs": ["FC_a"], "note": "n"} for k in _KN],
-            "progress": [{"id": "PG_main", "min": 0, "max": 3, "initial": 0, "note": "主线"}],
-            "items": [{"id": "IT_key", "name": "钥匙", "max": 2, "initial": 0, "note": "钥匙"}],
+            "knowledge": [
+                {"id": k, "act": "AT_one", "journal": k, "fact_refs": ["FC_a"], "note": "n"}
+                for k in _KN
+            ],
+            "progress": [
+                {"id": "PG_main", "act": "AT_one", "min": 0, "max": 3, "initial": 0, "note": "主线"}
+            ],
+            "items": [
+                {
+                    "id": "IT_key",
+                    "act": "AT_one",
+                    "name": "钥匙",
+                    "max": 2,
+                    "initial": 0,
+                    "note": "钥匙",
+                }
+            ],
             "flags": [
-                {"id": "FL_irr", "reversible": False, "initial": False, "note": "不可逆"},
-                {"id": "FL_rev", "reversible": True, "initial": False, "note": "可逆"},
+                {
+                    "id": "FL_irr",
+                    "act": "AT_one",
+                    "reversible": False,
+                    "initial": False,
+                    "note": "不可逆",
+                },
+                {
+                    "id": "FL_rev",
+                    "act": "AT_one",
+                    "reversible": True,
+                    "initial": False,
+                    "note": "可逆",
+                },
             ],
             "tiered": [
                 {
                     "id": "CS_a",
+                    "cost_class": "CC_mind",
                     "kind": "cost",
                     "tiers": _tiers(3),
                     "initial": 0,
@@ -316,6 +372,7 @@ def base() -> D:
                 },
                 {
                     "id": "CS_s",
+                    "cost_class": "CC_body",
                     "kind": "cost",
                     "tiers": _tiers(2),
                     "initial": 1,
@@ -324,6 +381,8 @@ def base() -> D:
                 },
                 {
                     "id": "DP_a",
+                    "disp_class": "DC_folk",
+                    "polarity": "positive_up",
                     "kind": "disposition",
                     "tiers": _tiers(5),
                     "initial": 2,
@@ -337,14 +396,12 @@ def base() -> D:
                 },
             ],
         },
-        "time": {"ticks": 4, "steps_per_tick": 3},
-        "clock": {"ticks": [{"tick": t, "events": []} for t in (1, 2, 3, 4)]},
         "structure": {
             "start_scene": "SC_a",
             "acts": [
-                {"id": "AT_one", "order": 0, "interface_vars": []},
-                {"id": "AT_two", "order": 1, "interface_vars": []},
-                {"id": "AT_three", "order": 2, "interface_vars": []},
+                _act("AT_one", 0, "SC_a"),
+                _act("AT_two", 1, "SC_c"),
+                _act("AT_three", 2, "SC_d"),
             ],
             "progress_spines": ["PG_main"],
             "archetype_data": {
@@ -376,9 +433,9 @@ def base() -> D:
             cross_event("EV_dp_up4"),
         ],
         "endings": [
-            {"id": "ED_true", "type": "true_end", "text": variants("真相。")},
-            {"id": "ED_fail", "type": "fail", "text": variants("失败。")},
-            {"id": "ED_safe", "type": "survive", "text": variants("幸存。")},
+            _ending("ED_true", "true_end", "真相。", "escaped", "standard"),
+            _ending("ED_fail", "fail", "失败。", "dead", "none"),
+            _ending("ED_safe", "survive", "幸存。", "escaped", "minor"),
         ],
         "overlays": [],
     }
@@ -407,8 +464,8 @@ def add_events(d: D, *events: D) -> D:
     return d
 
 
-def set_tick(d: D, tick: int, *event_ids: str) -> D:
-    for t in d["clock"]["ticks"]:
+def set_tick(d: D, tick: int, *event_ids: str, act: int = 0) -> D:
+    for t in d["structure"]["acts"][act]["clock"]["ticks"]:
         if t["tick"] == tick:
             t["events"] = list(event_ids)
             return d
@@ -440,6 +497,21 @@ def set_ending_text(d: D, eid: str, text: list[D]) -> D:
 
 
 # ---------------------------------------------------------------- build / 状态辅助
+
+
+def micro() -> MigrationResult:
+    """只读迁移 F1，测试和基准共享同一份已审核补录。"""
+    directory = Path(__file__).resolve().parents[2] / "fixtures" / "micro"
+    raw = (directory / "migration_v2.json").read_bytes()
+    return migrate_v1_to_v2(
+        (directory / "scenario.json").read_bytes(),
+        raw,
+        raw,
+        old_scale=(directory / "scale.json").read_bytes(),
+        old_metrics=(directory / "metrics.json").read_bytes(),
+        validator_version="test",
+        migrated_at="2026-12-13T00:00:00Z",
+    )
 
 
 def build(d: D) -> tuple[Scenario, ScenarioIndex]:
@@ -543,7 +615,15 @@ def _take(table: _Answers, key: str, default: Any) -> Any:
     return v
 
 
-class ScriptedOracle:
+class NoModifiers:
+    def applied(self) -> tuple[AppliedModifier, ...]:
+        return ()
+
+    def numeric_state(self) -> tuple[int | None, ...]:
+        return ()
+
+
+class ScriptedOracle(NoModifiers):
     """按脚本作答的桩 oracle，可返回非法值（测 F_ORACLE_CONTRACT），记录每次收到的 Query。
 
     - ``checks``：键 = 行为 ID；值 = Outcome（恒答）或 list（依次消耗，耗尽后答 default_check）。

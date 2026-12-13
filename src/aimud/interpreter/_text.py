@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from aimud.contracts.ids import OverlayId
 from aimud.contracts.interpreter_api import StepResult
-from aimud.contracts.scenario import Scenario
+from aimud.contracts.scenario import RunnableScenario
 from aimud.contracts.state import ScenarioIndex, State
 from aimud.contracts.text import TextRef, TextVariant, text_slot_id
 
@@ -15,7 +15,7 @@ from ._compiled import compile_scenario, select_compiled
 
 
 def select_variant(
-    sc: Scenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
+    sc: RunnableScenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
 ) -> int:
     """C0 7：第一个 when 成立项的下标；都不成立返回 default（最后一项）的下标。"""
     cs = compile_scenario(sc, idx)
@@ -25,13 +25,13 @@ def select_variant(
     return len(variants) - 1
 
 
-def active_overlays(sc: Scenario, idx: ScenarioIndex, s: State) -> list[OverlayId]:
+def active_overlays(sc: RunnableScenario, idx: ScenarioIndex, s: State) -> list[OverlayId]:
     """C0 7：scene == s.scene 且 when 成立的叠加段落，按 (order, id) 升序。"""
     cs = compile_scenario(sc, idx)
     return [o.id for o in cs.scenes[s.scene].overlays if o.when(s)]
 
 
-def render_opening(sc: Scenario, idx: ScenarioIndex, s0: State) -> list[TextRef]:
+def render_opening(sc: RunnableScenario, idx: ScenarioIndex, s0: State) -> list[TextRef]:
     """C0 11.2：起始场景 first_visit 选中的变体 + s0 下的全部叠加段落。"""
     cs = compile_scenario(sc, idx)
     scene = cs.scenes[s0.scene]
@@ -43,7 +43,7 @@ def render_opening(sc: Scenario, idx: ScenarioIndex, s0: State) -> list[TextRef]
 
 
 def render_turn(
-    sc: Scenario, idx: ScenarioIndex, before: State, result: StepResult
+    sc: RunnableScenario, idx: ScenarioIndex, before: State, result: StepResult
 ) -> list[TextRef]:
     """C0 11.2：结果/事件文本 → 结局文本 或 新场景文本+叠加段落 或 新命中的叠加段落。"""
     cs = compile_scenario(sc, idx)
@@ -72,10 +72,10 @@ def render_turn(
 
 # ---- resolve_text：slot → 文本表（按 id(sc) 缓存，身份校验 + finalize 清理）
 
-_SLOTS: dict[int, tuple[weakref.ReferenceType[Scenario], dict[str, tuple[str, ...]]]] = {}
+_SLOTS: dict[int, tuple[weakref.ReferenceType[RunnableScenario], dict[str, tuple[str, ...]]]] = {}
 
 
-def _slot_table(sc: Scenario) -> dict[str, tuple[str, ...]]:
+def _slot_table(sc: RunnableScenario) -> dict[str, tuple[str, ...]]:
     key = id(sc)
     ent = _SLOTS.get(key)
     if ent is not None and ent[0]() is sc:
@@ -103,6 +103,6 @@ def _slot_table(sc: Scenario) -> dict[str, tuple[str, ...]]:
     return t
 
 
-def resolve_text(sc: Scenario, ref: TextRef) -> str:
+def resolve_text(sc: RunnableScenario, ref: TextRef) -> str:
     """C0 7 文本位 ID：取 ``ref.slot`` 第 ``variant_index`` 个变体文本；slot 不存在抛 KeyError。"""
     return _slot_table(sc)[ref.slot][ref.variant_index]
