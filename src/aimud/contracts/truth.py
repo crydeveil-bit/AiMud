@@ -5,8 +5,9 @@ import re
 from pydantic import Field, field_validator
 from pydantic_core import PydanticCustomError
 
-from aimud.contracts.constants import ContractModel
+from aimud.contracts.constants import ContractModel, Unordered
 from aimud.contracts.ids import EntityId, FactId, LawId, TimePointId, TwistId
+from aimud.contracts.issues import E_SCHEMA
 from aimud.contracts.text import Text
 
 _ATTR_RE = re.compile(r"[a-z][a-z0-9_]*")
@@ -15,8 +16,8 @@ _ATTR_RE = re.compile(r"[a-z][a-z0-9_]*")
 class Entity(ContractModel):
     id: EntityId
     name: Text
-    aliases: list[Text] = Field(default_factory=list)
-    anchors: list[Text] = Field(min_length=1, max_length=3)
+    aliases: Unordered[Text] = Field(default_factory=list)
+    anchors: Unordered[Text] = Field(min_length=1, max_length=3)
 
 
 class TimePoint(ContractModel):
@@ -26,7 +27,7 @@ class TimePoint(ContractModel):
 
 class Timeline(ContractModel):
     points: list[TimePoint]
-    before: list[tuple[TimePointId, TimePointId]]
+    before: Unordered[tuple[TimePointId, TimePointId]]
 
 
 class Fact(ContractModel):
@@ -36,13 +37,13 @@ class Fact(ContractModel):
     value: Text
     time: TimePointId | None = None
     statement: Text
-    spoiler_terms: list[Text]
+    spoiler_terms: Unordered[Text]
 
     @field_validator("attr")
     @classmethod
     def _check_attr(cls, v: str) -> str:
         if _ATTR_RE.fullmatch(v) is None:
-            raise PydanticCustomError("E_SCHEMA", "attr 必须匹配 [a-z][a-z0-9_]*：{v}", {"v": v})
+            raise PydanticCustomError(E_SCHEMA, "attr 必须匹配 [a-z][a-z0-9_]*：{v}", {"v": v})
         return v
 
 
@@ -56,7 +57,7 @@ class Law(ContractModel):
 class Twist(ContractModel):
     id: TwistId
     statement: Text
-    reinterprets: list[FactId] = Field(min_length=1)
+    reinterprets: Unordered[FactId] = Field(min_length=1)
 
 
 class Truth(ContractModel):

@@ -1,0 +1,2625 @@
+{
+  "$defs": {
+    "Act": {
+      "additionalProperties": false,
+      "properties": {
+        "clock": {
+          "$ref": "#/$defs/ClockDef"
+        },
+        "entry_offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OffsetTable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entry_scenes": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Entry Scenes",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "goal_text": {
+          "default": "",
+          "title": "Goal Text",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "interface_vars": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Interface Vars",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "order": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        },
+        "time": {
+          "$ref": "#/$defs/TimeModel"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "interface_vars",
+        "time",
+        "clock",
+        "entry_scenes"
+      ],
+      "title": "Act",
+      "type": "object"
+    },
+    "ActionTag": {
+      "enum": [
+        "investigate",
+        "move",
+        "social",
+        "trade",
+        "risk",
+        "wait"
+      ],
+      "title": "ActionTag",
+      "type": "string"
+    },
+    "AddProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "delta": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Delta",
+          "type": "integer"
+        },
+        "type": {
+          "const": "add_progress",
+          "title": "Type",
+          "type": "string"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "var",
+        "delta"
+      ],
+      "title": "AddProgress",
+      "type": "object"
+    },
+    "AdvanceAct": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "maxLength": 64,
+          "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Act",
+          "type": "string"
+        },
+        "entry": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Entry",
+          "type": "string"
+        },
+        "type": {
+          "const": "advance_act",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "act",
+        "entry"
+      ],
+      "title": "AdvanceAct",
+      "type": "object"
+    },
+    "Archetype": {
+      "enum": [
+        "investigation"
+      ],
+      "title": "Archetype",
+      "type": "string"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "outcomes_allowed": {
+          "items": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "title": "Outcomes Allowed",
+          "type": "array"
+        },
+        "risk": {
+          "$ref": "#/$defs/RiskLevel"
+        },
+        "tag": {
+          "enum": [
+            "RQ_perception",
+            "RQ_stealth",
+            "RQ_persuasion",
+            "RQ_physique",
+            "RQ_lore",
+            "RQ_will",
+            "RQ_finesse",
+            "RQ_intuition"
+          ],
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag",
+        "risk",
+        "outcomes_allowed"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "ClockDef": {
+      "additionalProperties": false,
+      "properties": {
+        "ticks": {
+          "items": {
+            "$ref": "#/$defs/TickEntry"
+          },
+          "title": "Ticks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ticks"
+      ],
+      "title": "ClockDef",
+      "type": "object"
+    },
+    "CmpOp": {
+      "enum": [
+        "eq",
+        "ne",
+        "lt",
+        "le",
+        "gt",
+        "ge"
+      ],
+      "title": "CmpOp",
+      "type": "string"
+    },
+    "CondAll": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "all": "#/$defs/CondAll",
+                "any": "#/$defs/CondAny",
+                "at_scene": "#/$defs/CondAtScene",
+                "clock_cmp": "#/$defs/CondClockCmp",
+                "flag": "#/$defs/CondFlag",
+                "has": "#/$defs/CondHas",
+                "item_cmp": "#/$defs/CondItemCmp",
+                "not": "#/$defs/CondNot",
+                "progress_cmp": "#/$defs/CondProgressCmp",
+                "tier_cmp": "#/$defs/CondTierCmp",
+                "true": "#/$defs/CondTrue"
+              },
+              "propertyName": "op"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CondTrue"
+              },
+              {
+                "$ref": "#/$defs/CondAll"
+              },
+              {
+                "$ref": "#/$defs/CondAny"
+              },
+              {
+                "$ref": "#/$defs/CondNot"
+              },
+              {
+                "$ref": "#/$defs/CondHas"
+              },
+              {
+                "$ref": "#/$defs/CondProgressCmp"
+              },
+              {
+                "$ref": "#/$defs/CondItemCmp"
+              },
+              {
+                "$ref": "#/$defs/CondTierCmp"
+              },
+              {
+                "$ref": "#/$defs/CondFlag"
+              },
+              {
+                "$ref": "#/$defs/CondClockCmp"
+              },
+              {
+                "$ref": "#/$defs/CondAtScene"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Args",
+          "type": "array"
+        },
+        "op": {
+          "const": "all",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "args"
+      ],
+      "title": "CondAll",
+      "type": "object"
+    },
+    "CondAny": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "all": "#/$defs/CondAll",
+                "any": "#/$defs/CondAny",
+                "at_scene": "#/$defs/CondAtScene",
+                "clock_cmp": "#/$defs/CondClockCmp",
+                "flag": "#/$defs/CondFlag",
+                "has": "#/$defs/CondHas",
+                "item_cmp": "#/$defs/CondItemCmp",
+                "not": "#/$defs/CondNot",
+                "progress_cmp": "#/$defs/CondProgressCmp",
+                "tier_cmp": "#/$defs/CondTierCmp",
+                "true": "#/$defs/CondTrue"
+              },
+              "propertyName": "op"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CondTrue"
+              },
+              {
+                "$ref": "#/$defs/CondAll"
+              },
+              {
+                "$ref": "#/$defs/CondAny"
+              },
+              {
+                "$ref": "#/$defs/CondNot"
+              },
+              {
+                "$ref": "#/$defs/CondHas"
+              },
+              {
+                "$ref": "#/$defs/CondProgressCmp"
+              },
+              {
+                "$ref": "#/$defs/CondItemCmp"
+              },
+              {
+                "$ref": "#/$defs/CondTierCmp"
+              },
+              {
+                "$ref": "#/$defs/CondFlag"
+              },
+              {
+                "$ref": "#/$defs/CondClockCmp"
+              },
+              {
+                "$ref": "#/$defs/CondAtScene"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Args",
+          "type": "array"
+        },
+        "op": {
+          "const": "any",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "args"
+      ],
+      "title": "CondAny",
+      "type": "object"
+    },
+    "CondAtScene": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "at_scene",
+          "title": "Op",
+          "type": "string"
+        },
+        "scene": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "scene"
+      ],
+      "title": "CondAtScene",
+      "type": "object"
+    },
+    "CondClockCmp": {
+      "additionalProperties": false,
+      "properties": {
+        "cmp": {
+          "$ref": "#/$defs/CmpOp"
+        },
+        "op": {
+          "const": "clock_cmp",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "op",
+        "cmp",
+        "value"
+      ],
+      "title": "CondClockCmp",
+      "type": "object"
+    },
+    "CondFlag": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "flag",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "boolean"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "var",
+        "value"
+      ],
+      "title": "CondFlag",
+      "type": "object"
+    },
+    "CondHas": {
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "maxLength": 64,
+          "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "K",
+          "type": "string"
+        },
+        "op": {
+          "const": "has",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "k"
+      ],
+      "title": "CondHas",
+      "type": "object"
+    },
+    "CondItemCmp": {
+      "additionalProperties": false,
+      "properties": {
+        "cmp": {
+          "$ref": "#/$defs/CmpOp"
+        },
+        "op": {
+          "const": "item_cmp",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "var",
+        "cmp",
+        "value"
+      ],
+      "title": "CondItemCmp",
+      "type": "object"
+    },
+    "CondNot": {
+      "additionalProperties": false,
+      "properties": {
+        "arg": {
+          "discriminator": {
+            "mapping": {
+              "all": "#/$defs/CondAll",
+              "any": "#/$defs/CondAny",
+              "at_scene": "#/$defs/CondAtScene",
+              "clock_cmp": "#/$defs/CondClockCmp",
+              "flag": "#/$defs/CondFlag",
+              "has": "#/$defs/CondHas",
+              "item_cmp": "#/$defs/CondItemCmp",
+              "not": "#/$defs/CondNot",
+              "progress_cmp": "#/$defs/CondProgressCmp",
+              "tier_cmp": "#/$defs/CondTierCmp",
+              "true": "#/$defs/CondTrue"
+            },
+            "propertyName": "op"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CondTrue"
+            },
+            {
+              "$ref": "#/$defs/CondAll"
+            },
+            {
+              "$ref": "#/$defs/CondAny"
+            },
+            {
+              "$ref": "#/$defs/CondNot"
+            },
+            {
+              "$ref": "#/$defs/CondHas"
+            },
+            {
+              "$ref": "#/$defs/CondProgressCmp"
+            },
+            {
+              "$ref": "#/$defs/CondItemCmp"
+            },
+            {
+              "$ref": "#/$defs/CondTierCmp"
+            },
+            {
+              "$ref": "#/$defs/CondFlag"
+            },
+            {
+              "$ref": "#/$defs/CondClockCmp"
+            },
+            {
+              "$ref": "#/$defs/CondAtScene"
+            }
+          ],
+          "title": "Arg"
+        },
+        "op": {
+          "const": "not",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "arg"
+      ],
+      "title": "CondNot",
+      "type": "object"
+    },
+    "CondProgressCmp": {
+      "additionalProperties": false,
+      "properties": {
+        "cmp": {
+          "$ref": "#/$defs/CmpOp"
+        },
+        "op": {
+          "const": "progress_cmp",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "var",
+        "cmp",
+        "value"
+      ],
+      "title": "CondProgressCmp",
+      "type": "object"
+    },
+    "CondTierCmp": {
+      "additionalProperties": false,
+      "properties": {
+        "cmp": {
+          "$ref": "#/$defs/CmpOp"
+        },
+        "op": {
+          "const": "tier_cmp",
+          "title": "Op",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*|DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "var",
+        "cmp",
+        "value"
+      ],
+      "title": "CondTierCmp",
+      "type": "object"
+    },
+    "CondTrue": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "true",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "CondTrue",
+      "type": "object"
+    },
+    "CostClass": {
+      "enum": [
+        "CC_mind",
+        "CC_body",
+        "CC_exposure"
+      ],
+      "title": "CostClass",
+      "type": "string"
+    },
+    "CostTag": {
+      "additionalProperties": false,
+      "properties": {
+        "intensity": {
+          "$ref": "#/$defs/Intensity"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "intensity"
+      ],
+      "title": "CostTag",
+      "type": "object"
+    },
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "Direction": {
+      "enum": [
+        "up",
+        "down"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "DispClass": {
+      "enum": [
+        "DC_authority",
+        "DC_folk",
+        "DC_other"
+      ],
+      "title": "DispClass",
+      "type": "string"
+    },
+    "DispositionTag": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "intensity": {
+          "$ref": "#/$defs/Intensity"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "var",
+        "direction",
+        "intensity"
+      ],
+      "title": "DispositionTag",
+      "type": "object"
+    },
+    "EndScenario": {
+      "additionalProperties": false,
+      "properties": {
+        "ending": {
+          "maxLength": 64,
+          "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Ending",
+          "type": "string"
+        },
+        "type": {
+          "const": "end_scenario",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ending"
+      ],
+      "title": "EndScenario",
+      "type": "object"
+    },
+    "Ending": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "meta": {
+          "$ref": "#/$defs/EndingMeta"
+        },
+        "text": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "Text",
+          "type": "array"
+        },
+        "type": {
+          "$ref": "#/$defs/EndingType"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "text",
+        "meta"
+      ],
+      "title": "Ending",
+      "type": "object"
+    },
+    "EndingMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/EndingOutcome"
+        },
+        "reward_class": {
+          "$ref": "#/$defs/RewardClass"
+        },
+        "reward_key": {
+          "minLength": 1,
+          "title": "Reward Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "reward_class",
+        "reward_key"
+      ],
+      "title": "EndingMeta",
+      "type": "object"
+    },
+    "EndingOutcome": {
+      "enum": [
+        "escaped",
+        "escaped_wounded",
+        "dead",
+        "lost"
+      ],
+      "title": "EndingOutcome",
+      "type": "string"
+    },
+    "EndingType": {
+      "enum": [
+        "true_end",
+        "survive",
+        "fail",
+        "hidden"
+      ],
+      "title": "EndingType",
+      "type": "string"
+    },
+    "EnterInterrupt": {
+      "additionalProperties": false,
+      "properties": {
+        "scene": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "type": {
+          "const": "enter_interrupt",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "scene"
+      ],
+      "title": "EnterInterrupt",
+      "type": "object"
+    },
+    "EntryHook": {
+      "additionalProperties": false,
+      "properties": {
+        "consume_on_use": {
+          "title": "Consume On Use",
+          "type": "boolean"
+        },
+        "grants_item": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Grants Item",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:HK_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "requires_tag": {
+          "$ref": "#/$defs/ItemTag"
+        }
+      },
+      "required": [
+        "id",
+        "requires_tag",
+        "grants_item",
+        "consume_on_use"
+      ],
+      "title": "EntryHook",
+      "type": "object"
+    },
+    "EventKind": {
+      "enum": [
+        "conditional",
+        "tick",
+        "tier_cross"
+      ],
+      "title": "EventKind",
+      "type": "string"
+    },
+    "ExitInterrupt": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "exit_interrupt",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ExitInterrupt",
+      "type": "object"
+    },
+    "GiveItem": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "give_item",
+          "title": "Type",
+          "type": "string"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "var",
+        "count"
+      ],
+      "title": "GiveItem",
+      "type": "object"
+    },
+    "GrantKnowledge": {
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "maxLength": 64,
+          "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "K",
+          "type": "string"
+        },
+        "type": {
+          "const": "grant_knowledge",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "k"
+      ],
+      "title": "GrantKnowledge",
+      "type": "object"
+    },
+    "Intensity": {
+      "enum": [
+        "light",
+        "mid",
+        "heavy"
+      ],
+      "title": "Intensity",
+      "type": "string"
+    },
+    "ItemTag": {
+      "enum": [
+        "TG_light",
+        "TG_ward",
+        "TG_lockpick",
+        "TG_medicine",
+        "TG_record",
+        "TG_weapon",
+        "TG_key"
+      ],
+      "title": "ItemTag",
+      "type": "string"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "archetype": {
+          "$ref": "#/$defs/Archetype"
+        },
+        "difficulty": {
+          "$ref": "#/$defs/Difficulty"
+        },
+        "genre_shell": {
+          "title": "Genre Shell",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "scale": {
+          "$ref": "#/$defs/ScaleTier"
+        },
+        "schema_version": {
+          "const": "2.0",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "style_profile": {
+          "title": "Style Profile",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "world_anchors": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "World Anchors",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "schema_version",
+        "seed",
+        "archetype",
+        "genre_shell",
+        "scale",
+        "style_profile",
+        "difficulty"
+      ],
+      "title": "Meta",
+      "type": "object"
+    },
+    "MoveTo": {
+      "additionalProperties": false,
+      "properties": {
+        "scene": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "type": {
+          "const": "move_to",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "scene"
+      ],
+      "title": "MoveTo",
+      "type": "object"
+    },
+    "OffsetTable": {
+      "additionalProperties": false,
+      "properties": {
+        "offsets": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "title": "Offsets",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "thresholds",
+        "offsets"
+      ],
+      "title": "OffsetTable",
+      "type": "object"
+    },
+    "Outcome": {
+      "enum": [
+        "success",
+        "failure",
+        "partial"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "PlayAction": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Check"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "enabled_when": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "all": "#/$defs/CondAll",
+                  "any": "#/$defs/CondAny",
+                  "at_scene": "#/$defs/CondAtScene",
+                  "clock_cmp": "#/$defs/CondClockCmp",
+                  "flag": "#/$defs/CondFlag",
+                  "has": "#/$defs/CondHas",
+                  "item_cmp": "#/$defs/CondItemCmp",
+                  "not": "#/$defs/CondNot",
+                  "progress_cmp": "#/$defs/CondProgressCmp",
+                  "tier_cmp": "#/$defs/CondTierCmp",
+                  "true": "#/$defs/CondTrue"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CondTrue"
+                },
+                {
+                  "$ref": "#/$defs/CondAll"
+                },
+                {
+                  "$ref": "#/$defs/CondAny"
+                },
+                {
+                  "$ref": "#/$defs/CondNot"
+                },
+                {
+                  "$ref": "#/$defs/CondHas"
+                },
+                {
+                  "$ref": "#/$defs/CondProgressCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondItemCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondTierCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondFlag"
+                },
+                {
+                  "$ref": "#/$defs/CondClockCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondAtScene"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled When"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "Label",
+          "type": "array"
+        },
+        "outcomes": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/Outcome"
+              },
+              {
+                "$ref": "#/$defs/PlayOutcomeBlock"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Outcomes",
+          "type": "array"
+        },
+        "repeat": {
+          "$ref": "#/$defs/Repeat"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/ActionTag"
+          },
+          "title": "Tags",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "time_cost": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Time Cost",
+          "type": "integer"
+        },
+        "visible_when": {
+          "discriminator": {
+            "mapping": {
+              "all": "#/$defs/CondAll",
+              "any": "#/$defs/CondAny",
+              "at_scene": "#/$defs/CondAtScene",
+              "clock_cmp": "#/$defs/CondClockCmp",
+              "flag": "#/$defs/CondFlag",
+              "has": "#/$defs/CondHas",
+              "item_cmp": "#/$defs/CondItemCmp",
+              "not": "#/$defs/CondNot",
+              "progress_cmp": "#/$defs/CondProgressCmp",
+              "tier_cmp": "#/$defs/CondTierCmp",
+              "true": "#/$defs/CondTrue"
+            },
+            "propertyName": "op"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CondTrue"
+            },
+            {
+              "$ref": "#/$defs/CondAll"
+            },
+            {
+              "$ref": "#/$defs/CondAny"
+            },
+            {
+              "$ref": "#/$defs/CondNot"
+            },
+            {
+              "$ref": "#/$defs/CondHas"
+            },
+            {
+              "$ref": "#/$defs/CondProgressCmp"
+            },
+            {
+              "$ref": "#/$defs/CondItemCmp"
+            },
+            {
+              "$ref": "#/$defs/CondTierCmp"
+            },
+            {
+              "$ref": "#/$defs/CondFlag"
+            },
+            {
+              "$ref": "#/$defs/CondClockCmp"
+            },
+            {
+              "$ref": "#/$defs/CondAtScene"
+            }
+          ],
+          "title": "Visible When"
+        },
+        "xp_key": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xp Key"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "visible_when",
+        "repeat",
+        "time_cost",
+        "outcomes"
+      ],
+      "title": "PlayAction",
+      "type": "object"
+    },
+    "PlayCodexEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:CX_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unlock_on": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Unlock On",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "world_anchors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "World Anchors",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "text",
+        "world_anchors",
+        "unlock_on"
+      ],
+      "title": "PlayCodexEntry",
+      "type": "object"
+    },
+    "PlayEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "cost_tags": {
+          "items": {
+            "$ref": "#/$defs/CostTag"
+          },
+          "title": "Cost Tags",
+          "type": "array"
+        },
+        "disposition_tags": {
+          "items": {
+            "$ref": "#/$defs/DispositionTag"
+          },
+          "title": "Disposition Tags",
+          "type": "array"
+        },
+        "effects": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "add_progress": "#/$defs/AddProgress",
+                "advance_act": "#/$defs/AdvanceAct",
+                "end_scenario": "#/$defs/EndScenario",
+                "enter_interrupt": "#/$defs/EnterInterrupt",
+                "exit_interrupt": "#/$defs/ExitInterrupt",
+                "give_item": "#/$defs/GiveItem",
+                "grant_knowledge": "#/$defs/GrantKnowledge",
+                "move_to": "#/$defs/MoveTo",
+                "set_flag": "#/$defs/SetFlag",
+                "set_progress": "#/$defs/SetProgress",
+                "take_item": "#/$defs/TakeItem"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SetProgress"
+              },
+              {
+                "$ref": "#/$defs/AddProgress"
+              },
+              {
+                "$ref": "#/$defs/GrantKnowledge"
+              },
+              {
+                "$ref": "#/$defs/GiveItem"
+              },
+              {
+                "$ref": "#/$defs/TakeItem"
+              },
+              {
+                "$ref": "#/$defs/SetFlag"
+              },
+              {
+                "$ref": "#/$defs/MoveTo"
+              },
+              {
+                "$ref": "#/$defs/EnterInterrupt"
+              },
+              {
+                "$ref": "#/$defs/ExitInterrupt"
+              },
+              {
+                "$ref": "#/$defs/EndScenario"
+              },
+              {
+                "$ref": "#/$defs/AdvanceAct"
+              }
+            ]
+          },
+          "title": "Effects",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_doom_omen": {
+          "default": false,
+          "title": "Is Doom Omen",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "text": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "Text",
+          "type": "array"
+        },
+        "trigger_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TriggerMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "when": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "all": "#/$defs/CondAll",
+                  "any": "#/$defs/CondAny",
+                  "at_scene": "#/$defs/CondAtScene",
+                  "clock_cmp": "#/$defs/CondClockCmp",
+                  "flag": "#/$defs/CondFlag",
+                  "has": "#/$defs/CondHas",
+                  "item_cmp": "#/$defs/CondItemCmp",
+                  "not": "#/$defs/CondNot",
+                  "progress_cmp": "#/$defs/CondProgressCmp",
+                  "tier_cmp": "#/$defs/CondTierCmp",
+                  "true": "#/$defs/CondTrue"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CondTrue"
+                },
+                {
+                  "$ref": "#/$defs/CondAll"
+                },
+                {
+                  "$ref": "#/$defs/CondAny"
+                },
+                {
+                  "$ref": "#/$defs/CondNot"
+                },
+                {
+                  "$ref": "#/$defs/CondHas"
+                },
+                {
+                  "$ref": "#/$defs/CondProgressCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondItemCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondTierCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondFlag"
+                },
+                {
+                  "$ref": "#/$defs/CondClockCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondAtScene"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "effects",
+        "text"
+      ],
+      "title": "PlayEvent",
+      "type": "object"
+    },
+    "PlayFlag": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "initial": {
+          "default": false,
+          "title": "Initial",
+          "type": "boolean"
+        },
+        "reversible": {
+          "title": "Reversible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "reversible"
+      ],
+      "title": "PlayFlag",
+      "type": "object"
+    },
+    "PlayItem": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "exportable": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exportable"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "initial": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Initial",
+          "type": "integer"
+        },
+        "max": {
+          "maximum": 99,
+          "minimum": 1,
+          "title": "Max",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "max",
+        "initial"
+      ],
+      "title": "PlayItem",
+      "type": "object"
+    },
+    "PlayOutcomeBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_tags": {
+          "items": {
+            "$ref": "#/$defs/CostTag"
+          },
+          "title": "Cost Tags",
+          "type": "array"
+        },
+        "disposition_tags": {
+          "items": {
+            "$ref": "#/$defs/DispositionTag"
+          },
+          "title": "Disposition Tags",
+          "type": "array"
+        },
+        "effects": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "add_progress": "#/$defs/AddProgress",
+                "advance_act": "#/$defs/AdvanceAct",
+                "end_scenario": "#/$defs/EndScenario",
+                "enter_interrupt": "#/$defs/EnterInterrupt",
+                "exit_interrupt": "#/$defs/ExitInterrupt",
+                "give_item": "#/$defs/GiveItem",
+                "grant_knowledge": "#/$defs/GrantKnowledge",
+                "move_to": "#/$defs/MoveTo",
+                "set_flag": "#/$defs/SetFlag",
+                "set_progress": "#/$defs/SetProgress",
+                "take_item": "#/$defs/TakeItem"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/SetProgress"
+              },
+              {
+                "$ref": "#/$defs/AddProgress"
+              },
+              {
+                "$ref": "#/$defs/GrantKnowledge"
+              },
+              {
+                "$ref": "#/$defs/GiveItem"
+              },
+              {
+                "$ref": "#/$defs/TakeItem"
+              },
+              {
+                "$ref": "#/$defs/SetFlag"
+              },
+              {
+                "$ref": "#/$defs/MoveTo"
+              },
+              {
+                "$ref": "#/$defs/EnterInterrupt"
+              },
+              {
+                "$ref": "#/$defs/ExitInterrupt"
+              },
+              {
+                "$ref": "#/$defs/EndScenario"
+              },
+              {
+                "$ref": "#/$defs/AdvanceAct"
+              }
+            ]
+          },
+          "title": "Effects",
+          "type": "array"
+        },
+        "is_doom_omen": {
+          "default": false,
+          "title": "Is Doom Omen",
+          "type": "boolean"
+        },
+        "text": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "Text",
+          "type": "array"
+        }
+      },
+      "required": [
+        "effects",
+        "text"
+      ],
+      "title": "PlayOutcomeBlock",
+      "type": "object"
+    },
+    "PlayProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "initial": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Initial",
+          "type": "integer"
+        },
+        "max": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Max",
+          "type": "integer"
+        },
+        "min": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "max",
+        "initial"
+      ],
+      "title": "PlayProgress",
+      "type": "object"
+    },
+    "PlayQualities": {
+      "additionalProperties": false,
+      "properties": {
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/PlayFlag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/PlayItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "knowledge": {
+          "items": {
+            "$ref": "#/$defs/PublishedKnowledge"
+          },
+          "title": "Knowledge",
+          "type": "array"
+        },
+        "progress": {
+          "items": {
+            "$ref": "#/$defs/PlayProgress"
+          },
+          "title": "Progress",
+          "type": "array"
+        },
+        "tiered": {
+          "items": {
+            "$ref": "#/$defs/PlayTiered"
+          },
+          "title": "Tiered",
+          "type": "array"
+        }
+      },
+      "required": [
+        "knowledge",
+        "progress",
+        "items",
+        "flags",
+        "tiered"
+      ],
+      "title": "PlayQualities",
+      "type": "object"
+    },
+    "PlayScenario": {
+      "additionalProperties": false,
+      "properties": {
+        "codex_entries": {
+          "items": {
+            "$ref": "#/$defs/PlayCodexEntry"
+          },
+          "title": "Codex Entries",
+          "type": "array"
+        },
+        "endings": {
+          "items": {
+            "$ref": "#/$defs/Ending"
+          },
+          "title": "Endings",
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/PlayEvent"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "meta": {
+          "$ref": "#/$defs/Meta"
+        },
+        "overlays": {
+          "items": {
+            "$ref": "#/$defs/SceneOverlay"
+          },
+          "title": "Overlays",
+          "type": "array"
+        },
+        "qualities": {
+          "$ref": "#/$defs/PlayQualities"
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/PlayScene"
+          },
+          "title": "Scenes",
+          "type": "array"
+        },
+        "structure": {
+          "$ref": "#/$defs/PlayStructure"
+        }
+      },
+      "required": [
+        "meta",
+        "qualities",
+        "structure",
+        "scenes",
+        "events",
+        "endings",
+        "overlays",
+        "codex_entries"
+      ],
+      "title": "PlayScenario",
+      "type": "object"
+    },
+    "PlayScene": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "maxLength": 64,
+          "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Act",
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/PlayAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SceneKind"
+        },
+        "text": {
+          "$ref": "#/$defs/SceneText"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "act",
+        "text",
+        "actions"
+      ],
+      "title": "PlayScene",
+      "type": "object"
+    },
+    "PlayStructure": {
+      "additionalProperties": false,
+      "properties": {
+        "acts": {
+          "items": {
+            "$ref": "#/$defs/Act"
+          },
+          "title": "Acts",
+          "type": "array"
+        },
+        "entry_hooks": {
+          "items": {
+            "$ref": "#/$defs/EntryHook"
+          },
+          "title": "Entry Hooks",
+          "type": "array"
+        },
+        "progress_spines": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+            "type": "string"
+          },
+          "title": "Progress Spines",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "start_scene": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Start Scene",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_scene",
+        "acts",
+        "progress_spines"
+      ],
+      "title": "PlayStructure",
+      "type": "object"
+    },
+    "PlayTiered": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "cost_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cross_events": {
+          "items": {
+            "$ref": "#/$defs/TierCrossDef"
+          },
+          "title": "Cross Events",
+          "type": "array"
+        },
+        "disp_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DispClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entry_binding": {
+          "anyOf": [
+            {
+              "const": "erosion",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entry Binding"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*|DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "initial": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Initial",
+          "type": "integer"
+        },
+        "kind": {
+          "enum": [
+            "cost",
+            "disposition"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "meta_binding": {
+          "anyOf": [
+            {
+              "const": "erosion",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meta Binding"
+        },
+        "polarity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Polarity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tiers": {
+          "items": {
+            "$ref": "#/$defs/TierDef"
+          },
+          "maxItems": 5,
+          "minItems": 2,
+          "title": "Tiers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "tiers",
+        "initial"
+      ],
+      "title": "PlayTiered",
+      "type": "object"
+    },
+    "Polarity": {
+      "enum": [
+        "positive_up",
+        "negative_up"
+      ],
+      "title": "Polarity",
+      "type": "string"
+    },
+    "PublishedKnowledge": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_key": {
+          "title": "Is Key",
+          "type": "boolean"
+        },
+        "journal": {
+          "title": "Journal",
+          "type": "string"
+        },
+        "summary_of": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+            "type": "string"
+          },
+          "title": "Summary Of",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "journal",
+        "is_key"
+      ],
+      "title": "PublishedKnowledge",
+      "type": "object"
+    },
+    "Repeat": {
+      "enum": [
+        "once",
+        "repeatable"
+      ],
+      "title": "Repeat",
+      "type": "string"
+    },
+    "RewardClass": {
+      "enum": [
+        "none",
+        "minor",
+        "standard",
+        "major"
+      ],
+      "title": "RewardClass",
+      "type": "string"
+    },
+    "RiskLevel": {
+      "enum": [
+        "low",
+        "mid",
+        "high",
+        "extreme"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    },
+    "ScaleTier": {
+      "enum": [
+        "small",
+        "medium",
+        "acts_test"
+      ],
+      "title": "ScaleTier",
+      "type": "string"
+    },
+    "SceneKind": {
+      "enum": [
+        "normal",
+        "interrupt"
+      ],
+      "title": "SceneKind",
+      "type": "string"
+    },
+    "SceneOverlay": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:OV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        },
+        "scene": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Scene",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "when": {
+          "discriminator": {
+            "mapping": {
+              "all": "#/$defs/CondAll",
+              "any": "#/$defs/CondAny",
+              "at_scene": "#/$defs/CondAtScene",
+              "clock_cmp": "#/$defs/CondClockCmp",
+              "flag": "#/$defs/CondFlag",
+              "has": "#/$defs/CondHas",
+              "item_cmp": "#/$defs/CondItemCmp",
+              "not": "#/$defs/CondNot",
+              "progress_cmp": "#/$defs/CondProgressCmp",
+              "tier_cmp": "#/$defs/CondTierCmp",
+              "true": "#/$defs/CondTrue"
+            },
+            "propertyName": "op"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CondTrue"
+            },
+            {
+              "$ref": "#/$defs/CondAll"
+            },
+            {
+              "$ref": "#/$defs/CondAny"
+            },
+            {
+              "$ref": "#/$defs/CondNot"
+            },
+            {
+              "$ref": "#/$defs/CondHas"
+            },
+            {
+              "$ref": "#/$defs/CondProgressCmp"
+            },
+            {
+              "$ref": "#/$defs/CondItemCmp"
+            },
+            {
+              "$ref": "#/$defs/CondTierCmp"
+            },
+            {
+              "$ref": "#/$defs/CondFlag"
+            },
+            {
+              "$ref": "#/$defs/CondClockCmp"
+            },
+            {
+              "$ref": "#/$defs/CondAtScene"
+            }
+          ],
+          "title": "When"
+        }
+      },
+      "required": [
+        "id",
+        "scene",
+        "when",
+        "order",
+        "text"
+      ],
+      "title": "SceneOverlay",
+      "type": "object"
+    },
+    "SceneText": {
+      "additionalProperties": false,
+      "properties": {
+        "first_visit": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "First Visit",
+          "type": "array"
+        },
+        "revisit": {
+          "items": {
+            "$ref": "#/$defs/TextVariant"
+          },
+          "title": "Revisit",
+          "type": "array"
+        }
+      },
+      "required": [
+        "first_visit",
+        "revisit"
+      ],
+      "title": "SceneText",
+      "type": "object"
+    },
+    "SetFlag": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "set_flag",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "boolean"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "var",
+        "value"
+      ],
+      "title": "SetFlag",
+      "type": "object"
+    },
+    "SetProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "set_progress",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Value",
+          "type": "integer"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "var",
+        "value"
+      ],
+      "title": "SetProgress",
+      "type": "object"
+    },
+    "TakeItem": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "type": {
+          "const": "take_item",
+          "title": "Type",
+          "type": "string"
+        },
+        "var": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Var",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "var",
+        "count"
+      ],
+      "title": "TakeItem",
+      "type": "object"
+    },
+    "TextVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "all": "#/$defs/CondAll",
+                  "any": "#/$defs/CondAny",
+                  "at_scene": "#/$defs/CondAtScene",
+                  "clock_cmp": "#/$defs/CondClockCmp",
+                  "flag": "#/$defs/CondFlag",
+                  "has": "#/$defs/CondHas",
+                  "item_cmp": "#/$defs/CondItemCmp",
+                  "not": "#/$defs/CondNot",
+                  "progress_cmp": "#/$defs/CondProgressCmp",
+                  "tier_cmp": "#/$defs/CondTierCmp",
+                  "true": "#/$defs/CondTrue"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CondTrue"
+                },
+                {
+                  "$ref": "#/$defs/CondAll"
+                },
+                {
+                  "$ref": "#/$defs/CondAny"
+                },
+                {
+                  "$ref": "#/$defs/CondNot"
+                },
+                {
+                  "$ref": "#/$defs/CondHas"
+                },
+                {
+                  "$ref": "#/$defs/CondProgressCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondItemCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondTierCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondFlag"
+                },
+                {
+                  "$ref": "#/$defs/CondClockCmp"
+                },
+                {
+                  "$ref": "#/$defs/CondAtScene"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TextVariant",
+      "type": "object"
+    },
+    "TickEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "events": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+            "type": "string"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "tick": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Tick",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tick",
+        "events"
+      ],
+      "title": "TickEntry",
+      "type": "object"
+    },
+    "TierCrossDef": {
+      "additionalProperties": false,
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "event": {
+          "maxLength": 64,
+          "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+          "title": "Event",
+          "type": "string"
+        },
+        "tier": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Tier",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tier",
+        "direction",
+        "event"
+      ],
+      "title": "TierCrossDef",
+      "type": "object"
+    },
+    "TierDef": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "name"
+      ],
+      "title": "TierDef",
+      "type": "object"
+    },
+    "TimeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "steps_per_tick": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Steps Per Tick",
+          "type": "integer"
+        },
+        "ticks": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Ticks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ticks",
+        "steps_per_tick"
+      ],
+      "title": "TimeModel",
+      "type": "object"
+    },
+    "TriggerMode": {
+      "enum": [
+        "once",
+        "on_edge"
+      ],
+      "title": "TriggerMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "catalog_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Catalog Version"
+    },
+    "key_knowledge_ids": {
+      "items": {
+        "maxLength": 64,
+        "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+        "type": "string"
+      },
+      "title": "Key Knowledge Ids",
+      "type": "array"
+    },
+    "play": {
+      "$ref": "#/$defs/PlayScenario"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "play",
+    "key_knowledge_ids",
+    "source_sha256",
+    "sha256"
+  ],
+  "title": "PlayPackage",
+  "type": "object"
+}

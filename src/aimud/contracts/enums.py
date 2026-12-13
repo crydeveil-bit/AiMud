@@ -38,12 +38,6 @@ class EndingType(StrEnum):
     hidden = "hidden"
 
 
-NON_FAILURE_ENDING_TYPES: frozenset[EndingType] = frozenset(
-    {EndingType.true_end, EndingType.survive, EndingType.hidden}
-)
-"""非失败结局类型。"""
-
-
 class SceneKind(StrEnum):
     normal = "normal"
     interrupt = "interrupt"
@@ -77,7 +71,7 @@ class ActionTag(StrEnum):
 class ScaleTier(StrEnum):
     small = "small"
     medium = "medium"
-    large = "large"
+    acts_test = "acts_test"
 
 
 class Archetype(StrEnum):
@@ -104,3 +98,69 @@ class CmpOp(StrEnum):
 class Severity(StrEnum):
     error = "error"
     warning = "warning"
+
+
+class EndingOutcome(StrEnum):
+    escaped = "escaped"
+    escaped_wounded = "escaped_wounded"
+    dead = "dead"
+    lost = "lost"
+
+
+class RewardClass(StrEnum):
+    none = "none"
+    minor = "minor"
+    standard = "standard"
+    major = "major"
+
+
+class Polarity(StrEnum):
+    positive_up = "positive_up"
+    negative_up = "negative_up"
+
+
+class Difficulty(StrEnum):
+    D1 = "D1"
+    D2 = "D2"
+    D3 = "D3"
+    D4 = "D4"
+
+
+class Rarity(StrEnum):
+    common = "common"
+    rare = "rare"
+    relic = "relic"
+
+
+class ItemKind(StrEnum):
+    passive = "passive"
+    consumable = "consumable"
+
+
+class CostClass(StrEnum):
+    CC_mind = "CC_mind"
+    CC_body = "CC_body"
+    CC_exposure = "CC_exposure"
+
+
+class DispClass(StrEnum):
+    DC_authority = "DC_authority"
+    DC_folk = "DC_folk"
+    DC_other = "DC_other"
+
+
+class ItemTag(StrEnum):
+    TG_light = "TG_light"
+    TG_ward = "TG_ward"
+    TG_lockpick = "TG_lockpick"
+    TG_medicine = "TG_medicine"
+    TG_record = "TG_record"
+    TG_weapon = "TG_weapon"
+    TG_key = "TG_key"
+
+
+SAFE_OUTCOMES = frozenset({EndingOutcome.escaped, EndingOutcome.escaped_wounded})
+
+
+def is_safe_outcome(outcome: EndingOutcome) -> bool:
+    return outcome in SAFE_OUTCOMES

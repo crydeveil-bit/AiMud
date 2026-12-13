@@ -1,0 +1,228 @@
+{
+  "$defs": {
+    "CatalogItem": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "numeric": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CheckShift"
+              },
+              {
+                "$ref": "#/$defs/CostDamp"
+              },
+              {
+                "$ref": "#/$defs/DispShift"
+              }
+            ]
+          },
+          "title": "Numeric",
+          "type": "array"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Price"
+        },
+        "rarity": {
+          "$ref": "#/$defs/Rarity"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/ItemTag"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Tags",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "uses": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uses"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "tags",
+        "kind",
+        "numeric",
+        "rarity"
+      ],
+      "title": "CatalogItem",
+      "type": "object"
+    },
+    "CheckShift": {
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Levels",
+          "type": "integer"
+        },
+        "tag": {
+          "enum": [
+            "RQ_perception",
+            "RQ_stealth",
+            "RQ_persuasion",
+            "RQ_physique",
+            "RQ_lore",
+            "RQ_will",
+            "RQ_finesse",
+            "RQ_intuition"
+          ],
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag",
+        "levels"
+      ],
+      "title": "CheckShift",
+      "type": "object"
+    },
+    "CostClass": {
+      "enum": [
+        "CC_mind",
+        "CC_body",
+        "CC_exposure"
+      ],
+      "title": "CostClass",
+      "type": "string"
+    },
+    "CostDamp": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_class": {
+          "$ref": "#/$defs/CostClass"
+        }
+      },
+      "required": [
+        "cost_class"
+      ],
+      "title": "CostDamp",
+      "type": "object"
+    },
+    "DispClass": {
+      "enum": [
+        "DC_authority",
+        "DC_folk",
+        "DC_other"
+      ],
+      "title": "DispClass",
+      "type": "string"
+    },
+    "DispShift": {
+      "additionalProperties": false,
+      "properties": {
+        "disp_class": {
+          "$ref": "#/$defs/DispClass"
+        },
+        "levels": {
+          "maximum": 1,
+          "minimum": 1,
+          "title": "Levels",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "disp_class",
+        "levels"
+      ],
+      "title": "DispShift",
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "passive",
+        "consumable"
+      ],
+      "title": "ItemKind",
+      "type": "string"
+    },
+    "ItemTag": {
+      "enum": [
+        "TG_light",
+        "TG_ward",
+        "TG_lockpick",
+        "TG_medicine",
+        "TG_record",
+        "TG_weapon",
+        "TG_key"
+      ],
+      "title": "ItemTag",
+      "type": "string"
+    },
+    "Rarity": {
+      "enum": [
+        "common",
+        "rare",
+        "relic"
+      ],
+      "title": "Rarity",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/$defs/CatalogItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "version": {
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "items"
+  ],
+  "title": "Catalog",
+  "type": "object"
+}

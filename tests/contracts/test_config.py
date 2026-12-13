@@ -1,17 +1,21 @@
 """配置常量与 C0 13.1–13.3 逐项一致。"""
 
+from decimal import Decimal
+
 import pytest
 
 from aimud.contracts.config import (
-    LARGE_SCALE,
+    ACTS_TEST_SCALE,
     MEDIUM_SCALE,
     REQUIREMENT_TAGS,
-    SMALL_METRICS,
     SMALL_SCALE,
     MetricsConfig,
     ScaleConfig,
+    release_metrics_config,
 )
-from aimud.contracts.enums import ScaleTier
+from aimud.contracts.enums import Difficulty, ScaleTier
+
+SMALL_METRICS = release_metrics_config(ScaleTier.small, Difficulty.D3, "2.0")
 
 
 @pytest.mark.parametrize(
@@ -21,16 +25,22 @@ from aimud.contracts.enums import ScaleTier
             SMALL_SCALE,
             dict(
                 tier=ScaleTier.small,
+                acts=(1, 1),
+                max_knowledge_per_act=25,
+                max_interface_vars=0,
+                requires_cross_act_cp=False,
+                act_state_target=150000,
+                edge_budget_per_act=4000000,
                 scenes=(8, 12),
                 actions=(60, 100),
-                ticks=(4, 6),
-                max_total_steps=24,
+                ticks_per_act=(4, 6),
+                max_steps_per_act=24,
                 max_tiered_vars=2,
                 max_irreversible_flags=8,
                 max_reversible_flags=4,
                 max_effectful_once=12,
                 max_knowledge=25,
-                state_budget=1_000_000,
+                state_budget_per_act=1_000_000,
                 redundancy_key=2,
                 redundancy_final=3,
                 min_choice_points=2,
@@ -40,47 +50,61 @@ from aimud.contracts.enums import ScaleTier
             MEDIUM_SCALE,
             dict(
                 tier=ScaleTier.medium,
+                acts=(3, 4),
+                max_knowledge_per_act=12,
+                max_interface_vars=5,
+                requires_cross_act_cp=True,
+                act_state_target=150000,
+                edge_budget_per_act=4000000,
                 scenes=(20, 30),
                 actions=(200, 300),
-                ticks=(6, 8),
-                max_total_steps=60,
+                ticks_per_act=(4, 6),
+                max_steps_per_act=18,
                 max_tiered_vars=3,
                 max_irreversible_flags=8,
-                max_reversible_flags=4,
-                max_effectful_once=12,
+                max_reversible_flags=2,
+                max_effectful_once=6,
                 max_knowledge=60,
-                state_budget=1_000_000,
+                state_budget_per_act=1_000_000,
                 redundancy_key=3,
                 redundancy_final=3,
                 min_choice_points=3,
             ),
         ),
         (
-            LARGE_SCALE,
+            ACTS_TEST_SCALE,
             dict(
-                tier=ScaleTier.large,
-                scenes=(50, 80),
-                actions=(500, 800),
-                ticks=(8, 12),
-                max_total_steps=120,
-                max_tiered_vars=4,
-                max_irreversible_flags=8,
-                max_reversible_flags=4,
-                max_effectful_once=12,
-                max_knowledge=120,
-                state_budget=1_000_000,
-                redundancy_key=3,
-                redundancy_final=3,
-                min_choice_points=4,
+                tier=ScaleTier.acts_test,
+                acts=(2, 3),
+                max_knowledge_per_act=8,
+                max_interface_vars=3,
+                requires_cross_act_cp=False,
+                act_state_target=None,
+                edge_budget_per_act=400000,
+                scenes=(4, 10),
+                actions=(15, 60),
+                ticks_per_act=(2, 4),
+                max_steps_per_act=12,
+                max_tiered_vars=2,
+                max_irreversible_flags=6,
+                max_reversible_flags=2,
+                max_effectful_once=6,
+                max_knowledge=12,
+                state_budget_per_act=100000,
+                redundancy_key=1,
+                redundancy_final=1,
+                min_choice_points=1,
             ),
         ),
     ],
 )
 def test_scale_values(cfg: ScaleConfig, expected: dict[str, object]) -> None:
-    assert cfg.model_dump() == expected
+    assert cfg.model_dump() == expected | dict(
+        max_hooks=1, max_entry_bindings=0, max_step_branches=256
+    )
 
 
-@pytest.mark.parametrize("cfg", [SMALL_SCALE, MEDIUM_SCALE, LARGE_SCALE])
+@pytest.mark.parametrize("cfg", [SMALL_SCALE, MEDIUM_SCALE, ACTS_TEST_SCALE])
 def test_scale_json_roundtrip(cfg: ScaleConfig) -> None:
     assert ScaleConfig.model_validate_json(cfg.model_dump_json()) == cfg
 
@@ -101,14 +125,23 @@ SMALL_METRIC_TABLE = [
     ("mid_divergence", "soft", None, None),
     ("safe_min_turns", "soft", 8, None),
     ("timeout_silent_turns", "soft", None, None),
+    ("act_states_max", "soft", None, None),
+    ("weak_informed_true_rate", "hard", 0.30, None),
+    ("strong_knowledge_gap", "hard", 0.25, None),
+    ("hook_knowledge_gap", "soft", None, None),
+    ("turn_chars_p95", "hard", None, 350),
+    ("survive_floor_ratio", "soft", None, None),
 ]
 
 
 def test_small_metrics_table() -> None:
     assert SMALL_METRICS.tier == ScaleTier.small
-    assert len(SMALL_METRICS.thresholds) == 14
+    assert len(SMALL_METRICS.thresholds) == 20
     got = [(t.name, t.kind, t.min, t.max) for t in SMALL_METRICS.thresholds]
-    assert got == SMALL_METRIC_TABLE
+    assert got == [
+        tuple(Decimal(str(v)) if isinstance(v, float) else v for v in row)
+        for row in SMALL_METRIC_TABLE
+    ]
     assert SMALL_METRICS.sim_runs == 500
     assert SMALL_METRICS.sim_seed == 20261211
     assert MetricsConfig.model_validate_json(SMALL_METRICS.model_dump_json()) == SMALL_METRICS
@@ -130,7 +163,12 @@ def test_requirement_tags() -> None:
 
 @pytest.mark.parametrize(
     "update",
-    [{"max_knowledge": -1}, {"scenes": (-1, 5)}, {"ticks": (4, -2)}, {"state_budget": -5}],
+    [
+        {"max_knowledge": -1},
+        {"scenes": (-1, 5)},
+        {"ticks_per_act": (4, -2)},
+        {"state_budget_per_act": -5},
+    ],
 )
 def test_scale_negative_rejected(update: dict[str, object]) -> None:
     from pydantic import ValidationError

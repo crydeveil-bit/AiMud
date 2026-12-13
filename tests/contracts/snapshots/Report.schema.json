@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "EntryContext": {
+      "additionalProperties": false,
+      "properties": {
+        "erosion_band": {
+          "anyOf": [
+            {
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erosion Band"
+        },
+        "hooks": {
+          "default": [],
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:HK_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "title": "Hooks",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "title": "EntryContext",
+      "type": "object"
+    },
     "Issue": {
       "additionalProperties": false,
       "properties": {
@@ -15,7 +47,9 @@
             "V4",
             "LOAD",
             "TEXT",
-            "MODEL"
+            "MODEL",
+            "CATALOG",
+            "RELEASE"
           ],
           "title": "Layer",
           "type": "string"
@@ -81,6 +115,7 @@
       "additionalProperties": false,
       "properties": {
         "action": {
+          "maxLength": 64,
           "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Action",
           "type": "string"
@@ -99,6 +134,8 @@
                     "$ref": "#/$defs/Outcome"
                   },
                   {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
                     "type": "integer"
                   }
                 ]
@@ -108,6 +145,17 @@
           },
           "title": "Answers",
           "type": "array"
+        },
+        "entry_context": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntryContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -146,6 +194,23 @@
         "type": "array"
       },
       "title": "Stats",
+      "type": "array"
+    },
+    "stats_missing": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "title": "Stats Missing",
       "type": "array"
     }
   },

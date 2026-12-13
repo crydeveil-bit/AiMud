@@ -2,28 +2,22 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from aimud.contracts.conditions import knowledge_polarity
-from aimud.contracts.config import MetricsConfig, ScaleConfig
 from aimud.contracts.scenario import Scenario, is_display
 
-FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro"
+
+@pytest.fixture(scope="module")
+def sc(migrated) -> Scenario:
+    return migrated["micro"].scenario
 
 
 @pytest.fixture(scope="module")
-def sc() -> Scenario:
-    return Scenario.model_validate_json((FIX / "scenario.json").read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def raw() -> dict[str, Any]:
-    data: dict[str, Any] = json.loads((FIX / "scenario.json").read_text(encoding="utf-8"))
-    return data
+def raw(sc) -> dict[str, Any]:
+    return sc.model_dump(mode="json")
 
 
 def _actions(sc: Scenario) -> list[Any]:
@@ -34,17 +28,17 @@ def _blocks(sc: Scenario) -> list[Any]:
     return [b for a in _actions(sc) for _, b in a.outcomes]
 
 
-def test_loads_config() -> None:
-    scale = ScaleConfig.model_validate_json((FIX / "scale.json").read_text(encoding="utf-8"))
-    metrics = MetricsConfig.model_validate_json((FIX / "metrics.json").read_text(encoding="utf-8"))
+def test_loads_config(migrated) -> None:
+    scale = migrated["micro"].scale
+    metrics = migrated["micro"].metrics
     assert scale.redundancy_key == 2
     assert scale.redundancy_final == 2
     assert scale.min_choice_points == 2
-    assert metrics.thresholds == []
+    assert metrics.thresholds == ()
 
 
-def test_reversible_flags_within_scale(sc: Scenario) -> None:
-    scale = ScaleConfig.model_validate_json((FIX / "scale.json").read_text(encoding="utf-8"))
+def test_reversible_flags_within_scale(sc: Scenario, migrated) -> None:
+    scale = migrated["micro"].scale
     assert sum(1 for f in sc.qualities.flags if f.reversible) <= scale.max_reversible_flags
 
 
@@ -54,19 +48,19 @@ def test_scale_and_time(sc: Scenario) -> None:
     assert 3 <= len(normal) <= 4
     assert len(interrupt) == 1
     assert 15 <= len(_actions(sc)) <= 25
-    assert len(sc.structure.acts) == 2
-    assert sc.time.ticks == 4
-    assert sc.time.steps_per_tick == 2
+    assert len(sc.structure.acts) == 1
+    assert sc.structure.acts[0].time.ticks == 4
+    assert sc.structure.acts[0].time.steps_per_tick == 2
 
 
 def test_clock_end_and_omens(sc: Scenario) -> None:
     ev = {e.id: e for e in sc.events}
     endings = {e.id: e for e in sc.endings}
-    last = sc.clock.ticks[-1]
+    last = sc.structure.acts[0].clock.ticks[-1]
     ends = [f.ending for eid in last.events for f in ev[eid].effects if f.type == "end_scenario"]
     assert ends
     assert all(endings[e].type == "fail" for e in ends)
-    for entry in sc.clock.ticks[-2:]:
+    for entry in sc.structure.acts[0].clock.ticks[-2:]:
         assert any(ev[eid].is_doom_omen for eid in entry.events)
 
 
@@ -213,7 +207,7 @@ def test_v3_references(raw: dict[str, Any]) -> None:
         refs.append(o["scene"])
     for t in q["tiered"]:
         refs += [c["event"] for c in t["cross_events"]]
-    for entry in raw["clock"]["ticks"]:
+    for entry in st["acts"][0]["clock"]["ticks"]:
         refs += entry["events"]
     refs.append(st["start_scene"])
     refs += st["progress_spines"]
@@ -243,7 +237,7 @@ def test_v3_references(raw: dict[str, Any]) -> None:
     assert not missing, f"引用了未声明的 ID：{missing}"
 
     # tick 事件恰好在 clock 出现一次；tier_cross 事件恰好被引用一次
-    clocked = [e for entry in raw["clock"]["ticks"] for e in entry["events"]]
+    clocked = [e for entry in st["acts"][0]["clock"]["ticks"] for e in entry["events"]]
     ticks = [e["id"] for e in raw["events"] if e["kind"] == "tick"]
     assert sorted(clocked) == sorted(ticks)
     crossed = [c["event"] for t in q["tiered"] for c in t["cross_events"]]

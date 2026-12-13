@@ -1,7 +1,6 @@
 """C0 第 1 节「默认值」：可空字段默认 None，几个列表字段默认 []，且不影响哈希。"""
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,8 +15,7 @@ from aimud.contracts.scenario import Action, Event, OutcomeBlock, Scenario
 from aimud.contracts.text import TextVariant
 from aimud.contracts.truth import Entity, Fact
 
-FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro"
-F1_SHA256 = "3a932e3d56a46a6397df21502781d86f3549a7422189028446bafb613711665e"
+F1_SHA256 = "56213d4200f84bbf373cad74fe646027b9849ab05a8cc1b5db1312df7f02a7bc"
 
 # (构造器名 / 额外基底, 模型, 省略字段 -> 期望默认)
 _CASES: list[tuple[str, Any, dict[str, Any]]] = [
@@ -117,8 +115,8 @@ def test_omitting_defaults_does_not_change_hash(scenario_dict: Any) -> None:
     assert '"when": null' in dumped
 
 
-def test_f1_hash_and_slim_equivalence() -> None:
-    raw = json.loads((FIX / "scenario.json").read_text(encoding="utf-8"))
+def test_f1_hash_and_slim_equivalence(migrated) -> None:
+    raw = migrated["micro"].scenario.model_dump(mode="json")
     full = Scenario.model_validate(raw)
     slim = Scenario.model_validate(_strip(raw))
     assert scenario_sha256(full) == F1_SHA256

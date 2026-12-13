@@ -1,0 +1,530 @@
+{
+  "$defs": {
+    "CodexSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "codex_id": {
+          "maxLength": 64,
+          "pattern": "^(?:CX_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Codex Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "world_anchors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "World Anchors",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "scenario_id",
+        "codex_id",
+        "title",
+        "text",
+        "world_anchors"
+      ],
+      "title": "CodexSnapshot",
+      "type": "object"
+    },
+    "EndingOutcome": {
+      "enum": [
+        "escaped",
+        "escaped_wounded",
+        "dead",
+        "lost"
+      ],
+      "title": "EndingOutcome",
+      "type": "string"
+    },
+    "FirstClear": {
+      "additionalProperties": false,
+      "properties": {
+        "reward_key": {
+          "minLength": 1,
+          "title": "Reward Key",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "reward_key"
+      ],
+      "title": "FirstClear",
+      "type": "object"
+    },
+    "ItemInstance": {
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "minLength": 1,
+          "title": "Instance Id",
+          "type": "string"
+        },
+        "item": {
+          "maxLength": 64,
+          "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Item",
+          "type": "string"
+        },
+        "uses_left": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uses Left"
+        }
+      },
+      "required": [
+        "instance_id",
+        "item"
+      ],
+      "title": "ItemInstance",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "active_run": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Active Run"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:BG_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Background"
+        },
+        "carry": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Carry",
+          "type": "array"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "erosion": {
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Erosion",
+          "type": "integer"
+        },
+        "hardcore": {
+          "title": "Hardcore",
+          "type": "boolean"
+        },
+        "inventory": {
+          "items": {
+            "$ref": "#/$defs/ItemInstance"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "points": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Points",
+          "type": "integer"
+        },
+        "proficiency": {
+          "items": {
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency",
+          "type": "array"
+        },
+        "proficiency_xp": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency Xp",
+          "type": "array"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "retired"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "created_at",
+        "name",
+        "proficiency",
+        "proficiency_xp",
+        "erosion",
+        "points",
+        "inventory",
+        "carry",
+        "status",
+        "hardcore"
+      ],
+      "title": "Profile",
+      "type": "object"
+    },
+    "RelicClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "maxLength": 64,
+          "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Item",
+          "type": "string"
+        },
+        "reward_key": {
+          "minLength": 1,
+          "title": "Reward Key",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "reward_key",
+        "item"
+      ],
+      "title": "RelicClaim",
+      "type": "object"
+    },
+    "SettlementSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "ending": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "const": "ABANDON",
+              "type": "string"
+            }
+          ],
+          "title": "Ending"
+        },
+        "erosion_delta": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Erosion Delta",
+          "type": "integer"
+        },
+        "items_consumed": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Items Consumed",
+          "type": "array"
+        },
+        "items_destroyed": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Items Destroyed",
+          "type": "array"
+        },
+        "items_gained": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Items Gained",
+          "type": "array"
+        },
+        "items_lost": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Items Lost",
+          "type": "array"
+        },
+        "items_transferred": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Items Transferred",
+          "type": "array"
+        },
+        "outcome": {
+          "$ref": "#/$defs/EndingOutcome"
+        },
+        "package_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Package Sha256",
+          "type": "string"
+        },
+        "points_delta": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Points Delta",
+          "type": "integer"
+        },
+        "points_earned": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Points Earned",
+          "type": "integer"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "settled_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+          "title": "Settled At",
+          "type": "string"
+        },
+        "xp_gained": {
+          "additionalProperties": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "RQ_perception",
+              "RQ_stealth",
+              "RQ_persuasion",
+              "RQ_physique",
+              "RQ_lore",
+              "RQ_will",
+              "RQ_finesse",
+              "RQ_intuition"
+            ]
+          },
+          "title": "Xp Gained",
+          "type": "object"
+        }
+      },
+      "required": [
+        "run_id",
+        "profile_id",
+        "scenario_id",
+        "package_sha256",
+        "ending",
+        "outcome",
+        "points_earned",
+        "points_delta",
+        "erosion_delta",
+        "settled_at"
+      ],
+      "title": "SettlementSummary",
+      "type": "object"
+    },
+    "XPClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "xp_key": {
+          "minLength": 1,
+          "title": "Xp Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "xp_key"
+      ],
+      "title": "XPClaim",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "catalog_version": {
+      "minLength": 1,
+      "title": "Catalog Version",
+      "type": "string"
+    },
+    "codex": {
+      "items": {
+        "$ref": "#/$defs/CodexSnapshot"
+      },
+      "title": "Codex",
+      "type": "array"
+    },
+    "first_clears": {
+      "items": {
+        "$ref": "#/$defs/FirstClear"
+      },
+      "title": "First Clears",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/SettlementSummary"
+      },
+      "title": "History",
+      "type": "array"
+    },
+    "library_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Library Sha256",
+      "type": "string"
+    },
+    "main_arc": {
+      "default": 0,
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Main Arc",
+      "type": "integer"
+    },
+    "main_arc_scenarios": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Main Arc Scenarios",
+      "type": "array"
+    },
+    "profiles": {
+      "items": {
+        "$ref": "#/$defs/Profile"
+      },
+      "title": "Profiles",
+      "type": "array"
+    },
+    "relics_claimed": {
+      "items": {
+        "$ref": "#/$defs/RelicClaim"
+      },
+      "title": "Relics Claimed",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "rest_claimed": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Rest Claimed",
+      "type": "array",
+      "uniqueItems": true
+    },
+    "rules_version": {
+      "minLength": 1,
+      "title": "Rules Version",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "2.0",
+      "minLength": 1,
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "xp_claimed": {
+      "items": {
+        "$ref": "#/$defs/XPClaim"
+      },
+      "title": "Xp Claimed",
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "rules_version",
+    "catalog_version",
+    "library_sha256",
+    "profiles"
+  ],
+  "title": "World",
+  "type": "object"
+}

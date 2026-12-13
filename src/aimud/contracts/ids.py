@@ -43,8 +43,10 @@ class IdSpec:
 
     def validate(self, value: str) -> str:
         if len(value) > ID_MAX_LEN or re.fullmatch(self.pattern, value) is None:
+            from aimud.contracts.issues import E_ID_FORMAT
+
             raise PydanticCustomError(
-                "E_ID_FORMAT",
+                E_ID_FORMAT,
                 "ID 格式错误：{value}（要求 {pattern}，长度 ≤ {max_len}）",
                 {"value": value, "pattern": self.pattern, "max_len": ID_MAX_LEN},
             )
@@ -59,6 +61,7 @@ class IdSpec:
         self, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
     ) -> JsonSchemaValue:
         js = handler(schema)
+        js["maxLength"] = ID_MAX_LEN
         js["pattern"] = self.pattern
         return js
 
@@ -66,6 +69,11 @@ class IdSpec:
 def _spec(**modes: Locality) -> IdSpec:
     return IdSpec(modes)
 
+
+HookId = Annotated[str, _spec(HK="global")]
+CodexId = Annotated[str, _spec(CX="global")]
+CatalogItemId = Annotated[str, _spec(CI="global")]
+BackgroundId = Annotated[str, _spec(BG="global")]
 
 EntityId = Annotated[str, _spec(EN="global")]
 TimePointId = Annotated[str, _spec(TM="global")]
@@ -95,8 +103,10 @@ SupportItemId = Annotated[str, _spec(KN="either", CN="global")]
 
 def _check_requirement_tag(value: Any) -> Any:
     if value not in REQUIREMENT_TAG_IDS:
+        from aimud.contracts.issues import E_CHECK_DEF
+
         raise PydanticCustomError(
-            "E_CHECK_DEF",
+            E_CHECK_DEF,
             "检定标签不在全局标签表中：{value}",
             {"value": str(value)},
         )

@@ -8,7 +8,21 @@ import pytest
 from aimud.contracts.schema_export import dumps_schema, export_schemas, main
 
 SNAP_DIR = Path(__file__).parent / "snapshots"
-NAMES = ["Scenario", "FrozenScenario", "Report", "ScaleConfig", "MetricsConfig"]
+NAMES = [
+    "Scenario",
+    "FrozenScenario",
+    "Report",
+    "ScaleConfig",
+    "MetricsConfig",
+    "Catalog",
+    "MetaConfig",
+    "World",
+    "RunSave",
+    "PlayScenario",
+    "PlayPackage",
+    "MigrationSupplement",
+    "MigrationResult",
+]
 
 
 def test_export_names() -> None:
@@ -28,7 +42,7 @@ def test_schema_snapshot(name: str) -> None:
     )
 
 
-def test_cli_writes_five_files(tmp_path: Path) -> None:
+def test_cli_writes_all_files(tmp_path: Path) -> None:
     out = tmp_path / "schemas"
     assert main([str(out)]) == 0
     files = sorted(p.name for p in out.iterdir())

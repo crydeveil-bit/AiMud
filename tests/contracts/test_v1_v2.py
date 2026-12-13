@@ -47,7 +47,13 @@ def _model_validator(name: str) -> Callable[[Any], Any]:
 
 
 _EXTRA_BASES: dict[str, dict[str, Any]] = {
-    "knowledge": {"id": "KN_a", "fact_refs": ["FC_a"], "note": "n"},
+    "knowledge": {
+        "id": "KN_a",
+        "journal": "j",
+        "act": "AT_one",
+        "fact_refs": ["FC_a"],
+        "note": "n",
+    },
     "entity": {"id": "EN_a", "name": "名", "aliases": [], "anchors": ["a"]},
     "fact": {
         "id": "FC_a",
@@ -113,6 +119,8 @@ def _blk() -> dict[str, Any]:
 
 
 def _kid(v: str) -> Mutator:
+    if v.startswith("KN_") and "__" in v:
+        return lambda d: d.update(id=v, act=None)
     return _set("id", v)
 
 
@@ -173,7 +181,7 @@ def test_tiered_id_accepts_cs_dp_only(builders: Any) -> None:
 
     def dp(d: dict[str, Any]) -> None:
         d["id"] = "DP_x"
-        d["kind"] = "disposition"
+        d.update(kind="disposition", cost_class=None, disp_class="DC_other", polarity="negative_up")
 
     _expect_ok("tiered", dp, builders)
     _expect_err("tiered", _set("id", "IT_x"), I.E_ID_FORMAT, builders)
@@ -299,7 +307,9 @@ def test_schema_version_ok(scenario_dict: Any) -> None:
     Scenario.model_validate(scenario_dict())
 
 
-@pytest.mark.parametrize("v", ["1.1", "2.0", "1", "", "1.0.0", "0.9"])
+@pytest.mark.parametrize(
+    "v", ["1.1", "1.0", "2.1", "02.0", "2.00", "２.０", "2.0\n", " 2.0", "1", "", "1.0.0", "0.9"]
+)
 def test_schema_version_bad(v: str, scenario_dict: Any) -> None:
     d = scenario_dict()
     d["meta"]["schema_version"] = v
@@ -395,7 +405,7 @@ def test_schema_builtin_errors_are_outside_catalog(builders: Any, scenario_dict:
 
     def wrong_type() -> None:
         d = scenario_dict()
-        d["time"]["ticks"] = "many"
+        d["structure"]["acts"][0]["time"]["ticks"] = "many"
         Scenario.model_validate(d)
 
     def extra() -> None:
@@ -667,7 +677,16 @@ TIER_OK = [
         ),
         id="all_possible_crossings",
     ),
-    pytest.param(_ev(id="DP_attitude", kind="disposition"), id="disposition"),
+    pytest.param(
+        _ev(
+            id="DP_attitude",
+            kind="disposition",
+            cost_class=None,
+            disp_class="DC_other",
+            polarity="positive_up",
+        ),
+        id="disposition",
+    ),
 ]
 TIER_BAD = [
     pytest.param(

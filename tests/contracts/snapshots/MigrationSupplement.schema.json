@@ -1,0 +1,275 @@
+{
+  "$defs": {
+    "CostClass": {
+      "enum": [
+        "CC_mind",
+        "CC_body",
+        "CC_exposure"
+      ],
+      "title": "CostClass",
+      "type": "string"
+    },
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "DispClass": {
+      "enum": [
+        "DC_authority",
+        "DC_folk",
+        "DC_other"
+      ],
+      "title": "DispClass",
+      "type": "string"
+    },
+    "EndingOutcome": {
+      "enum": [
+        "escaped",
+        "escaped_wounded",
+        "dead",
+        "lost"
+      ],
+      "title": "EndingOutcome",
+      "type": "string"
+    },
+    "HiddenEnding": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/EndingOutcome"
+        },
+        "reward_class": {
+          "$ref": "#/$defs/RewardClass"
+        }
+      },
+      "required": [
+        "outcome",
+        "reward_class"
+      ],
+      "title": "HiddenEnding",
+      "type": "object"
+    },
+    "Polarity": {
+      "enum": [
+        "positive_up",
+        "negative_up"
+      ],
+      "title": "Polarity",
+      "type": "string"
+    },
+    "RewardClass": {
+      "enum": [
+        "none",
+        "minor",
+        "standard",
+        "major"
+      ],
+      "title": "RewardClass",
+      "type": "string"
+    },
+    "TextOverride": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "slot": {
+          "minLength": 1,
+          "title": "Slot",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "variant_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Variant Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "variant_index",
+        "text",
+        "reason"
+      ],
+      "title": "TextOverride",
+      "type": "object"
+    },
+    "TierSupplement": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "disp_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DispClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "meta_binding": {
+          "anyOf": [
+            {
+              "const": "erosion",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meta Binding"
+        },
+        "polarity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Polarity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "TierSupplement",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "difficulty": {
+      "$ref": "#/$defs/Difficulty"
+    },
+    "from_version": {
+      "const": "1.0",
+      "title": "From Version",
+      "type": "string"
+    },
+    "hidden_endings": {
+      "patternProperties": {
+        "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$": {
+          "$ref": "#/$defs/HiddenEnding"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Hidden Endings",
+      "type": "object"
+    },
+    "journal": {
+      "patternProperties": {
+        "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$": {
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Journal",
+      "type": "object"
+    },
+    "merge_acts_into": {
+      "maxLength": 64,
+      "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+      "title": "Merge Acts Into",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    },
+    "reviewed_at": {
+      "minLength": 1,
+      "title": "Reviewed At",
+      "type": "string"
+    },
+    "reviewed_by": {
+      "minLength": 1,
+      "title": "Reviewed By",
+      "type": "string"
+    },
+    "scenario_id": {
+      "minLength": 1,
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "schema": {
+      "const": "aimud.migration_supplement/1",
+      "title": "Schema",
+      "type": "string"
+    },
+    "source_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Sha256",
+      "type": "string"
+    },
+    "text_overrides": {
+      "items": {
+        "$ref": "#/$defs/TextOverride"
+      },
+      "title": "Text Overrides",
+      "type": "array"
+    },
+    "tiered": {
+      "patternProperties": {
+        "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*|DP_[a-z0-9]+(?:_[a-z0-9]+)*)$": {
+          "$ref": "#/$defs/TierSupplement"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Tiered",
+      "type": "object"
+    },
+    "to_version": {
+      "const": "2.0",
+      "title": "To Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "from_version",
+    "to_version",
+    "scenario_id",
+    "source_sha256",
+    "merge_acts_into",
+    "difficulty",
+    "tiered",
+    "hidden_endings",
+    "journal",
+    "text_overrides",
+    "reviewed_by",
+    "reviewed_at"
+  ],
+  "title": "MigrationSupplement",
+  "type": "object"
+}

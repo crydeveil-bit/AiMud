@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
 
+from aimud.contracts import issues
 from aimud.contracts.conditions import Condition
 from aimud.contracts.constants import ContractModel, NonNegInt
 from aimud.contracts.enums import Outcome
@@ -16,7 +17,7 @@ def _check_text(value: str) -> str:
     for ch in value:
         if ch != "\n" and unicodedata.category(ch) == "Cc":
             raise PydanticCustomError(
-                "E_TEXT_CHARS",
+                issues.E_TEXT_CHARS,
                 "文本含非法控制字符 U+{code:04X}",
                 {"code": ord(ch)},
             )
@@ -25,7 +26,7 @@ def _check_text(value: str) -> str:
 
 def _check_seed(value: str) -> str:
     if value.strip() == "":
-        raise PydanticCustomError("E_SEED_EMPTY", "narration_seed 不得为空")
+        raise PydanticCustomError(issues.E_SEED_EMPTY, "narration_seed 不得为空")
     return value
 
 
@@ -53,7 +54,7 @@ def _check_variants(value: list[TextVariant]) -> list[TextVariant]:
         msg = "default 变体必须是最后一项"
     else:
         return value
-    raise PydanticCustomError("E_VARIANT_DEFAULT", msg)
+    raise PydanticCustomError(issues.E_VARIANT_DEFAULT, msg)
 
 
 VariantList = Annotated[list[TextVariant], AfterValidator(_check_variants)]
@@ -115,3 +116,18 @@ def text_slot_id(kind: SlotKind, owner: str, outcome: Outcome | None = None) -> 
     if kind == "ending":
         return f"{owner}/text"
     return owner  # overlay
+
+
+def text_length(value: str) -> int:
+    return sum(not c.isspace() for c in value)
+
+
+def _journal(value: str) -> str:
+    if not text_length(value):
+        raise PydanticCustomError(issues.E_TEXT_EMPTY, "笔记不得为空")
+    if text_length(value) > 60:
+        raise PydanticCustomError(issues.E_SCHEMA, "笔记不得超过 60 字")
+    return value
+
+
+Journal = Annotated[Text, AfterValidator(_journal)]

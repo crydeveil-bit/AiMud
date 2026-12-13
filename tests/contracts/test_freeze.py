@@ -22,6 +22,8 @@ from aimud.contracts.scenario import Provenance, Scenario
 
 def _prov() -> Provenance:
     return Provenance(
+        contracts_version="2.0.0",
+        validator_version="test",
         layer_hashes=[("G1", "abc")],
         prompt_versions=[("truth", "v1")],
         model_ids=[("truth", "model-x")],
@@ -70,7 +72,7 @@ def test_canonical_bytes_independent_of_dict_key_order(scenario_dict: Any) -> No
     assert canonical_bytes(a) == canonical_bytes(b)
     assert canonical_bytes(a) == rfc8785.dumps(json.loads(a.model_dump_json()))
     # 规范化输出的键是排序的
-    assert canonical_bytes(a).startswith(b'{"clock":')
+    assert canonical_bytes(a).startswith(b'{"codex_entries":')
 
 
 def test_freeze_roundtrip(scenario_dict: Any) -> None:

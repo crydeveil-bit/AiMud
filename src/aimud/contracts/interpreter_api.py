@@ -8,17 +8,20 @@ from typing import TYPE_CHECKING, Protocol
 
 from aimud.contracts.conditions import Condition
 from aimud.contracts.config import MetricsConfig, ScaleConfig
+from aimud.contracts.constants import Mask, NonNegInt
+from aimud.contracts.entry import EntryContext
 from aimud.contracts.enums import Direction, Outcome
-from aimud.contracts.ids import ActionId, EndingId, EventId, OverlayId, SceneId
+from aimud.contracts.ids import ActId, ActionId, EndingId, EventId, KnowledgeId, OverlayId, SceneId
 from aimud.contracts.issues import Issue, Report
-from aimud.contracts.oracle import ChoiceTrace, Oracle
-from aimud.contracts.scenario import Scenario
+from aimud.contracts.oracle import ActorProfile, AppliedModifier, ChoiceTrace, Oracle
+from aimud.contracts.scenario import RunnableScenario, Scenario
 from aimud.contracts.state import ScenarioIndex, State
 from aimud.contracts.text import TextRef, TextVariant
 
 if TYPE_CHECKING:
     from aimud.contracts.analysis import Analysis
     from aimud.contracts.archetypes import ArchetypePlugin
+    from aimud.contracts.meta import Catalog, Loadout, MetaConfig
     from aimud.contracts.simulation import Policy, RunRecord
 
 
@@ -36,8 +39,8 @@ class StepLog:
     action: ActionId
     outcome: Outcome
     trace: ChoiceTrace
-    tier_crossings: list[tuple[str, int, Direction]]
-    ticks_crossed: list[int]
+    tier_crossings: list[tuple[str, NonNegInt, Direction]]
+    ticks_crossed: list[NonNegInt]
     events_fired: list[EventId]
     scene_before: SceneId
     scene_after: SceneId
@@ -45,10 +48,15 @@ class StepLog:
     ended: EndingId | None
     rendered: list[TextRef]
     action_changed: bool
-    knowledge_before_action: int
-    knowledge_after_action: int
-    event_knowledge_before: list[int]
-    event_knowledge_after: list[int]
+    knowledge_before_action: Mask
+    knowledge_after_action: Mask
+    event_knowledge_before: list[Mask]
+    event_knowledge_after: list[Mask]
+    act_advanced: tuple[ActId, ActId, SceneId, NonNegInt] | None
+    terminated_by: str | None
+    knowledge_granted: list[KnowledgeId]
+    action_granted: list[KnowledgeId]
+    modifiers_applied: list[AppliedModifier]
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +87,10 @@ class ScenarioFault(Exception):
         self.trace = trace
 
 
+class BranchLimitExceeded(Exception):
+    """单步答案叶超限。"""
+
+
 class IllegalAction(Exception):
     """行为在当前状态下不可选。"""
 
@@ -93,85 +105,107 @@ class Branch:
 
 
 class InitialStateFn(Protocol):
-    def __call__(self, sc: Scenario, idx: ScenarioIndex) -> State: ...
+    def __call__(
+        self, sc: RunnableScenario, idx: ScenarioIndex, ctx: EntryContext | None = None
+    ) -> State: ...
 
 
 class MenuFn(Protocol):
-    def __call__(self, sc: Scenario, idx: ScenarioIndex, s: State) -> list[MenuItem]: ...
+    def __call__(self, sc: RunnableScenario, idx: ScenarioIndex, s: State) -> list[MenuItem]: ...
 
 
 class StepFn(Protocol):
     def __call__(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, action: ActionId, oracle: Oracle
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, action: ActionId, oracle: Oracle
     ) -> StepResult: ...
 
 
 class SuccessorsFn(Protocol):
     def __call__(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, action: ActionId
+        self,
+        sc: RunnableScenario,
+        idx: ScenarioIndex,
+        s: State,
+        action: ActionId,
+        *,
+        branch_limit: int | None = None,
     ) -> list[Branch]: ...
 
 
 class EvalConditionFn(Protocol):
-    def __call__(self, sc: Scenario, idx: ScenarioIndex, s: State, cond: Condition) -> bool: ...
+    def __call__(
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, cond: Condition
+    ) -> bool: ...
 
 
 class SelectVariantFn(Protocol):
     def __call__(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
     ) -> int: ...
 
 
 class ActiveOverlaysFn(Protocol):
-    def __call__(self, sc: Scenario, idx: ScenarioIndex, s: State) -> list[OverlayId]: ...
+    def __call__(self, sc: RunnableScenario, idx: ScenarioIndex, s: State) -> list[OverlayId]: ...
 
 
 class RenderOpeningFn(Protocol):
-    def __call__(self, sc: Scenario, idx: ScenarioIndex, s0: State) -> list[TextRef]: ...
+    def __call__(self, sc: RunnableScenario, idx: ScenarioIndex, s0: State) -> list[TextRef]: ...
 
 
 class RenderTurnFn(Protocol):
     def __call__(
-        self, sc: Scenario, idx: ScenarioIndex, before: State, result: StepResult
+        self, sc: RunnableScenario, idx: ScenarioIndex, before: State, result: StepResult
     ) -> list[TextRef]: ...
 
 
 class ResolveTextFn(Protocol):
-    def __call__(self, sc: Scenario, ref: TextRef) -> str: ...
+    def __call__(self, sc: RunnableScenario, ref: TextRef) -> str: ...
 
 
 class InterpreterModule(Protocol):
     """解释器模块应满足的结构类型（M1 可写 ``_check: InterpreterModule = aimud.interpreter``）。"""
 
-    def initial_state(self, sc: Scenario, idx: ScenarioIndex) -> State: ...
+    def initial_state(
+        self, sc: RunnableScenario, idx: ScenarioIndex, ctx: EntryContext | None = None
+    ) -> State: ...
 
-    def menu(self, sc: Scenario, idx: ScenarioIndex, s: State) -> list[MenuItem]: ...
+    def menu(self, sc: RunnableScenario, idx: ScenarioIndex, s: State) -> list[MenuItem]: ...
 
     def step(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, action: ActionId, oracle: Oracle
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, action: ActionId, oracle: Oracle
     ) -> StepResult: ...
 
     def successors(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, action: ActionId
+        self,
+        sc: RunnableScenario,
+        idx: ScenarioIndex,
+        s: State,
+        action: ActionId,
+        *,
+        branch_limit: int | None = None,
     ) -> list[Branch]: ...
 
     def eval_condition(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, cond: Condition
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, cond: Condition
     ) -> bool: ...
 
     def select_variant(
-        self, sc: Scenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State, variants: Sequence[TextVariant]
     ) -> int: ...
 
-    def active_overlays(self, sc: Scenario, idx: ScenarioIndex, s: State) -> list[OverlayId]: ...
+    def active_overlays(
+        self, sc: RunnableScenario, idx: ScenarioIndex, s: State
+    ) -> list[OverlayId]: ...
 
-    def render_opening(self, sc: Scenario, idx: ScenarioIndex, s0: State) -> list[TextRef]: ...
-
-    def render_turn(
-        self, sc: Scenario, idx: ScenarioIndex, before: State, result: StepResult
+    def render_opening(
+        self, sc: RunnableScenario, idx: ScenarioIndex, s0: State
     ) -> list[TextRef]: ...
 
-    def resolve_text(self, sc: Scenario, ref: TextRef) -> str: ...
+    def render_turn(
+        self, sc: RunnableScenario, idx: ScenarioIndex, before: State, result: StepResult
+    ) -> list[TextRef]: ...
+
+    def resolve_text(self, sc: RunnableScenario, ref: TextRef) -> str: ...
 
 
 # ---- 第 11.3 节：模拟与分析的入口签名
@@ -183,11 +217,14 @@ class SimulateFn(Protocol):
         sc: Scenario,
         idx: ScenarioIndex,
         policy: Policy,
-        oracle_factory: Callable[[int], Oracle],
+        oracle_factory: Callable[[int, ActorProfile, Catalog], Oracle],
         n: int,
         seed: int,
         analysis: Analysis,
         plugin: ArchetypePlugin,
+        *,
+        loadout: Loadout,
+        catalog: Catalog,
     ) -> list[RunRecord]: ...
 
 
@@ -196,8 +233,11 @@ class SimMetricsFn(Protocol):
         self,
         sc: Scenario,
         idx: ScenarioIndex,
-        records: Mapping[str, list[RunRecord]],
+        records: Mapping[tuple[str, EntryContext, str], list[RunRecord]],
         metrics: MetricsConfig,
+        *,
+        config: MetaConfig,
+        key_knowledge_ids: tuple[KnowledgeId, ...],
     ) -> tuple[list[Issue], list[tuple[str, float]]]: ...
 
 
@@ -208,4 +248,5 @@ class ValidateFn(Protocol):
         scale: ScaleConfig,
         metrics: MetricsConfig,
         plugin: ArchetypePlugin,
+        catalog: Catalog | None = None,
     ) -> tuple[Report, Analysis | None]: ...

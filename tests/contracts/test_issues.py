@@ -18,6 +18,7 @@ V1 = [
     "E_SEED_RANGE",
     "E_TEXT_CHARS",
     "E_SUPPORT_EMPTY",
+    "E_TEXT_EMPTY",
 ]
 V2 = [
     "E_OUTCOME_KEYS",
@@ -26,6 +27,9 @@ V2 = [
     "E_RANGE_DEF",
     "E_TIER_DEF",
     "E_EFFECT_AFTER_END",
+    "E_ACT_FIELD",
+    "E_OFFSET_DEF",
+    "E_TERMINAL_TAGS",
 ]
 V3 = [
     "E_ID_DUP",
@@ -54,11 +58,27 @@ V3 = [
     "E_CP_SHARED",
     "E_CP_GATED",
     "E_CP_COUNT",
+    "E_ACT_SCOPE",
+    "E_ACT_ADVANCE",
+    "E_ENDING_META",
+    "E_HOOK_DEF",
+    "E_HOOK_NO_WITNESS",
+    "E_CODEX_DEF",
+    "E_SUMMARY_DEF",
+    "E_CATALOG_REQUIRED",
+    "E_QUERY_LIMIT",
 ]
-LOAD = ["E_HASH_MISMATCH", "E_METRIC_UNKNOWN"]
+LOAD = [
+    "E_HASH_MISMATCH",
+    "E_METRIC_UNKNOWN",
+    "E_ACTIVE_RUN_UPGRADE",
+    "E_REPLAY_DIVERGED",
+    "E_VERSION_LOCK",
+]
 V4 = [
+    "E_BRANCH_BUDGET",
+    "E_EDGE_BUDGET",
     "E_STATE_BUDGET",
-    "E_METRIC_MISSING",
     "E_FAULT_REACHABLE",
     "E_DEAD_SCENE",
     "E_DEAD_ACTION",
@@ -73,8 +93,21 @@ V4 = [
     "E_REDUNDANCY",
     "E_REDUNDANCY_FINAL",
     "W_DEAD_DISPLAY",
+    "E_SUMMARY_UNDELIVERED",
+    "E_EVENT_AT_ENTRY",
+    "E_CP_CROSS_ACT",
+    "E_CP_FINAL_NO_EFFECT",
+    "E_CP_FINAL_BYPASS",
+    "W_HOOK_EXCLUSIVE",
+    "W_ACT_STATES",
 ]
-TEXT = ["E_TEXT_DEAD_VARIANT", "E_SPOILER_TERM", "E_INTERACTABLE_UNCOVERED", "E_CP_ASYMMETRIC"]
+TEXT = [
+    "E_TEXT_DEAD_VARIANT",
+    "E_SPOILER_TERM",
+    "E_INTERACTABLE_UNCOVERED",
+    "E_CP_ASYMMETRIC",
+    "E_TEXT_LENGTH",
+]
 MODEL = [
     "M_UNDECLARED_INTERACTABLE",
     "M_SEMANTIC_SPOILER",
@@ -93,9 +126,12 @@ FAULT = [
     "F_NOT_IN_INTERRUPT",
     "F_CASCADE_DEPTH",
     "F_ORACLE_CONTRACT",
+    "F_ACT_SCOPE",
+    "F_ACT_ADVANCE",
 ]
-
-ALL = V1 + V2 + V3 + LOAD + V4 + TEXT + MODEL + PATCH + FAULT
+CATALOG = ["E_CATALOG_DEF"]
+RELEASE = ["E_METRIC_MISSING", "E_NO_MENU_PLAN"]
+ALL = V1 + V2 + V3 + LOAD + V4 + TEXT + MODEL + PATCH + FAULT + CATALOG + RELEASE
 
 
 @pytest.mark.parametrize("code", ALL)
@@ -108,6 +144,9 @@ def test_no_duplicate_codes() -> None:
 
 
 def test_layer_sets_match_catalog() -> None:
+    assert frozenset(CATALOG) == I.CATALOG_CODES
+    assert frozenset(RELEASE) == I.RELEASE_CODES
+    assert tuple(V2) == I.V2_ORDER
     assert frozenset(V1) == I.V1_CODES
     assert frozenset(V2) == I.V2_CODES
     assert frozenset(V3) == I.V3_CODES

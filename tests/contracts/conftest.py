@@ -76,6 +76,7 @@ def check_action() -> dict[str, Any]:
 def conditional_event() -> dict[str, Any]:
     return {
         "id": "EV_cond",
+        "act": "AT_one",
         "kind": "conditional",
         "when": {"op": "has", "k": "KN_a"},
         "trigger_mode": "once",
@@ -122,6 +123,7 @@ def tiered_def() -> dict[str, Any]:
     return {
         "id": "CS_sanity",
         "kind": "cost",
+        "cost_class": "CC_mind",
         "tiers": [
             {"index": 0, "name": "清醒"},
             {"index": 1, "name": "动摇"},
@@ -134,15 +136,15 @@ def tiered_def() -> dict[str, Any]:
 
 
 def progress_def() -> dict[str, Any]:
-    return {"id": "PG_main", "min": 0, "max": 3, "initial": 0, "note": "主线"}
+    return {"id": "PG_main", "act": "AT_one", "min": 0, "max": 3, "initial": 0, "note": "主线"}
 
 
 def item_def() -> dict[str, Any]:
-    return {"id": "IT_key", "name": "钥匙", "max": 1, "initial": 0, "note": "钥匙"}
+    return {"id": "IT_key", "act": "AT_one", "name": "钥匙", "max": 1, "initial": 0, "note": "钥匙"}
 
 
 def flag_def() -> dict[str, Any]:
-    return {"id": "FL_seen", "reversible": False, "initial": False, "note": "见过"}
+    return {"id": "FL_seen", "act": "AT_one", "reversible": False, "initial": False, "note": "见过"}
 
 
 def check_def() -> dict[str, Any]:
@@ -155,7 +157,8 @@ def scenario() -> dict[str, Any]:
         "meta": {
             "id": "mini",
             "title": "最小剧本",
-            "schema_version": "1.0",
+            "schema_version": "2.0",
+            "difficulty": "D2",
             "seed": 1,
             "archetype": "investigation",
             "genre_shell": "都市异闻",
@@ -190,17 +193,32 @@ def scenario() -> dict[str, Any]:
             "twists": [{"id": "TW_a", "statement": "你才是守夜人", "reinterprets": ["FC_a"]}],
         },
         "qualities": {
-            "knowledge": [{"id": "KN_a", "fact_refs": ["FC_a"], "note": "守夜人已死"}],
+            "knowledge": [
+                {
+                    "id": "KN_a",
+                    "act": "AT_one",
+                    "journal": "已死",
+                    "fact_refs": ["FC_a"],
+                    "note": "守夜人已死",
+                }
+            ],
             "progress": [progress_def()],
             "items": [item_def()],
             "flags": [flag_def()],
             "tiered": [tiered_def()],
         },
-        "time": {"ticks": 1, "steps_per_tick": 3},
-        "clock": {"ticks": [{"tick": 1, "events": ["EV_tick1"]}]},
         "structure": {
             "start_scene": "SC_start",
-            "acts": [{"id": "AT_one", "order": 0, "interface_vars": []}],
+            "acts": [
+                {
+                    "id": "AT_one",
+                    "entry_scenes": ["SC_start"],
+                    "time": {"ticks": 1, "steps_per_tick": 3},
+                    "clock": {"ticks": [{"tick": 1, "events": ["EV_tick1"]}]},
+                    "order": 0,
+                    "interface_vars": [],
+                }
+            ],
             "progress_spines": ["PG_main"],
             "archetype_data": {
                 "archetype": "investigation",
@@ -229,9 +247,24 @@ def scenario() -> dict[str, Any]:
         ],
         "events": [tick_event(), tier_cross_event()],
         "endings": [
-            {"id": "ED_true", "type": "true_end", "text": variants("真相。")},
-            {"id": "ED_fail", "type": "fail", "text": variants("失败。")},
-            {"id": "ED_safe", "type": "survive", "text": variants("幸存。")},
+            {
+                "id": "ED_true",
+                "meta": {"reward_key": "ED_true", "outcome": "escaped", "reward_class": "standard"},
+                "type": "true_end",
+                "text": variants("真相。"),
+            },
+            {
+                "id": "ED_fail",
+                "meta": {"reward_key": "ED_fail", "outcome": "dead", "reward_class": "none"},
+                "type": "fail",
+                "text": variants("失败。"),
+            },
+            {
+                "id": "ED_safe",
+                "meta": {"reward_key": "ED_safe", "outcome": "escaped", "reward_class": "minor"},
+                "type": "survive",
+                "text": variants("幸存。"),
+            },
         ],
         "overlays": [
             {
@@ -270,3 +303,25 @@ def builders() -> dict[str, Builder]:
 @pytest.fixture
 def scenario_dict() -> Builder:
     return scenario
+
+
+@pytest.fixture(scope="session")
+def migrated():
+    from pathlib import Path
+
+    from aimud.contracts.migrations import migrate_v1_to_v2
+
+    def load(name):
+        directory = Path(__file__).resolve().parents[2] / "fixtures" / name
+        raw = (directory / "migration_v2.json").read_bytes()
+        return migrate_v1_to_v2(
+            (directory / "scenario.json").read_bytes(),
+            raw,
+            raw,
+            old_scale=(directory / "scale.json").read_bytes() if name == "micro" else None,
+            old_metrics=(directory / "metrics.json").read_bytes() if name == "micro" else None,
+            validator_version="test",
+            migrated_at="2026-12-13T00:00:00Z",
+        )
+
+    return {name: load(name) for name in ("micro", "handwritten")}

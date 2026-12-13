@@ -1,13 +1,16 @@
 """状态变量定义（C0 第 8.2 节）。"""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 from pydantic_core import PydanticCustomError
 
-from aimud.contracts.constants import MAX_TIERS, ContractModel, NonNegInt
-from aimud.contracts.enums import Direction
+from aimud.contracts import issues
+from aimud.contracts.constants import MAX_TIERS, ContractModel, NonNegInt, PositiveInt, Unordered
+from aimud.contracts.enums import CostClass, Direction, DispClass, Polarity
 from aimud.contracts.ids import (
+    ActId,
+    CatalogItemId,
     EventId,
     FactId,
     FlagId,
@@ -15,55 +18,89 @@ from aimud.contracts.ids import (
     KnowledgeId,
     ProgressId,
     TieredId,
+    is_local_id,
 )
-from aimud.contracts.text import Text
+from aimud.contracts.text import Journal, Text
 
 
-class KnowledgeDef(ContractModel):
+class ActField(ContractModel):
+    id: str
+    act: ActId | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    def check_act(self, required: bool) -> None:
+        if required != (self.act is not None):
+            raise PydanticCustomError(issues.E_ACT_FIELD, "归属幕字段与类型或局部性不符")
+
+
+class PlayKnowledge(ActField):
     id: KnowledgeId
-    fact_refs: list[FactId] = Field(min_length=1)
+    journal: Journal
+    # 摘要触发条件按材料声明顺序匹配，不可排序。
+    summary_of: list[KnowledgeId] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _act(self) -> "PlayKnowledge":
+        self.check_act(not is_local_id(self.id))
+        return self
+
+
+class KnowledgeDef(PlayKnowledge):
+    fact_refs: Unordered[FactId] = Field(min_length=1)
     note: Text
 
 
-class ProgressDef(ContractModel):
+class PlayProgress(ActField):
     id: ProgressId
     min: NonNegInt = 0
     max: NonNegInt
     initial: NonNegInt
-    note: Text
 
     @model_validator(mode="after")
-    def _range(self) -> "ProgressDef":
+    def _range(self) -> "PlayProgress":
         if not (self.min <= self.initial <= self.max):
-            raise PydanticCustomError("E_RANGE_DEF", "进度初值须满足 min ≤ initial ≤ max")
+            raise PydanticCustomError(issues.E_RANGE_DEF, "进度初值须满足 min ≤ initial ≤ max")
+        self.check_act(not is_local_id(self.id))
         return self
 
 
-class ItemDef(ContractModel):
+class ProgressDef(PlayProgress):
+    note: Text
+
+
+class PlayItem(ActField):
     id: ItemId
     name: Text
-    max: int = Field(ge=1)
+    max: Annotated[PositiveInt, Field(le=99)]
+    exportable: CatalogItemId | None = None
     initial: NonNegInt
-    note: Text
 
     @model_validator(mode="after")
-    def _range(self) -> "ItemDef":
-        if not (0 <= self.initial <= self.max):
-            raise PydanticCustomError("E_RANGE_DEF", "物品初值须满足 0 ≤ initial ≤ max")
+    def _range(self) -> "PlayItem":
+        if self.initial > self.max or (self.exportable is not None and self.initial != 0):
+            raise PydanticCustomError(issues.E_RANGE_DEF, "物品初值越界或可带出物初值非零")
+        self.check_act(not is_local_id(self.id))
         return self
 
 
-class FlagDef(ContractModel):
+class ItemDef(PlayItem):
+    note: Text
+
+
+class PlayFlag(ActField):
     id: FlagId
     reversible: bool
     initial: bool = False
-    note: Text
 
     @model_validator(mode="after")
-    def _range(self) -> "FlagDef":
+    def _range(self) -> "PlayFlag":
         if not self.reversible and self.initial:
-            raise PydanticCustomError("E_RANGE_DEF", "不可逆 flag 的初值必须为 False")
+            raise PydanticCustomError(issues.E_RANGE_DEF, "不可逆 flag 的初值必须为 False")
+        self.check_act(not is_local_id(self.id))
         return self
+
+
+class FlagDef(PlayFlag):
+    note: Text
 
 
 class TierDef(ContractModel):
@@ -77,16 +114,20 @@ class TierCrossDef(ContractModel):
     event: EventId
 
 
-class TieredDef(ContractModel):
+class PlayTiered(ActField):
+    cost_class: CostClass | None = None
+    disp_class: DispClass | None = None
+    polarity: Polarity | None = None
+    meta_binding: Literal["erosion"] | None = None
+    entry_binding: Literal["erosion"] | None = None
     id: TieredId
     kind: Literal["cost", "disposition"]
     tiers: list[TierDef] = Field(min_length=2, max_length=MAX_TIERS)
     initial: NonNegInt
     cross_events: list[TierCrossDef] = Field(default_factory=list)
-    note: Text
 
     @model_validator(mode="after")
-    def _tier_def(self) -> "TieredDef":
+    def _tier_def(self) -> "PlayTiered":
         n = len(self.tiers)
         problem: str | None = None
         if [t.index for t in self.tiers] != list(range(n)):
@@ -109,9 +150,25 @@ class TieredDef(ContractModel):
                 for c in self.cross_events
             ):
                 problem = "不得出现不可能发生的跨档 (0, up) 或 (n-1, down)"
+        cost = self.kind == "cost"
+        if (
+            (self.cost_class is not None) != cost
+            or (self.disp_class is None) != cost
+            or (self.polarity is None) != cost
+        ):
+            problem = "类别或极性与 kind 不一致"
+        if ((self.meta_binding or self.entry_binding) and not cost) or (
+            self.entry_binding and n < 3
+        ):
+            problem = "侵蚀绑定只能用于代价，入口绑定至少三档"
         if problem is not None:
-            raise PydanticCustomError("E_TIER_DEF", problem)
+            raise PydanticCustomError(issues.E_TIER_DEF, problem)
+        self.check_act(False)
         return self
+
+
+class TieredDef(PlayTiered):
+    note: Text
 
 
 class Qualities(ContractModel):

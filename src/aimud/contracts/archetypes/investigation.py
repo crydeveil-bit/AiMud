@@ -1,14 +1,13 @@
 """调查原型数据与纯函数（C0 第 8.9 节）。"""
 
-from collections.abc import Iterator
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_core import PydanticCustomError
 
 from aimud.contracts.conditions import Condition, knowledge_polarity
-from aimud.contracts.constants import ContractModel
-from aimud.contracts.effects import AddProgress, MoveTo, SetProgress
+from aimud.contracts.constants import ContractModel, Unordered
+from aimud.contracts.effects import AddProgress, AdvanceAct, MoveTo, SetProgress
 from aimud.contracts.enums import Outcome
 from aimud.contracts.ids import (
     ActionId,
@@ -30,8 +29,10 @@ if TYPE_CHECKING:
 class Conclusion(ContractModel):
     id: ConclusionId
     statement: Text
-    fact_refs: list[FactId] = Field(min_length=1)
-    support_sets: list[Annotated[list[SupportItemId], Field(min_length=1)]] = Field(min_length=1)
+    fact_refs: Unordered[FactId] = Field(min_length=1)
+    support_sets: Unordered[Annotated[Unordered[SupportItemId], Field(min_length=1)]] = Field(
+        min_length=1
+    )
 
     @field_validator("support_sets", mode="before")
     @classmethod
@@ -53,7 +54,7 @@ class ChoicePoint(ContractModel):
     id: ChoicePointId
     scene: SceneId
     stage: Literal["mid", "final"]
-    infer_from: list[ConclusionId] = Field(min_length=1)
+    infer_from: Unordered[ConclusionId] = Field(min_length=1)
     candidates: list[ChoiceCandidate]
     consume_flag: FlagId
 
@@ -93,35 +94,41 @@ def derivable(
     return frozenset(derived)
 
 
-def _expand_knowledge(
-    data: InvestigationData, conclusion_id: ConclusionId, seen: set[ConclusionId]
-) -> Iterator[KnowledgeId]:
-    if conclusion_id in seen:
-        return
-    seen.add(conclusion_id)
+def infer_closure(
+    sc: "Scenario|InvestigationData", x: ChoicePoint | Conclusion | str
+) -> frozenset[KnowledgeId]:
+    """递归展开全部可选证据，遇到知识（包括摘要）即停止。"""
+    data = sc if isinstance(sc, InvestigationData) else sc.structure.archetype_data
     by_id = {c.id: c for c in data.conclusions}
-    concl = by_id.get(conclusion_id)
-    if concl is None:
-        return
-    for ss in concl.support_sets:
-        for it in ss:
-            if _is_knowledge(it):
-                yield it
-            else:
-                yield from _expand_knowledge(data, it, seen)
+    if isinstance(x, str) and x.startswith("CP_"):
+        x = next(cp for cp in data.choice_points if cp.id == x)
+    if isinstance(x, Conclusion):
+        by_id[x.id] = x
+        x = x.id
+    todo = list(x.infer_from) if isinstance(x, ChoicePoint) else [x]
+    seen: set[str] = set()
+    while todo:
+        item = todo.pop()
+        if item not in seen:
+            seen.add(item)
+            if item in by_id:
+                todo.extend(it for ss in by_id[item].support_sets for it in ss)
+    return frozenset(k for k in seen if _is_knowledge(k))
+
+
+def _materials(sc: "Scenario", keys: set[str]) -> frozenset[KnowledgeId]:
+    return frozenset(keys).union(
+        it for k in sc.qualities.knowledge if k.id in keys for it in k.summary_of
+    )
+
+
+def proof_closure(sc: "Scenario", x: ChoicePoint | Conclusion | str) -> frozenset[KnowledgeId]:
+    return _materials(sc, set(infer_closure(sc, x)))
 
 
 def key_knowledge(sc: "Scenario") -> frozenset[KnowledgeId]:
-    """关键知识 = 抉择点所需知识 ∪ 推进主线 / 移动行为的正极性前置知识。"""
-    data = sc.structure.archetype_data
-    keys: set[KnowledgeId] = set()
-    # 第 1 部分：每个抉择点的 infer_from 递归展开后出现的全部知识
-    for cp in data.choice_points:
-        seen: set[ConclusionId] = set()
-        for cn in cp.infer_from:
-            keys.update(_expand_knowledge(data, cn, seen))
-    # 第 2 部分：推进 progress_spines 或含 move_to 的行为，
-    # 其 visible_when / enabled_when 中正极性的 has
+    """抉择依赖、结构性行为的正极性门控及其摘要材料。"""
+    keys = {k for cp in sc.structure.archetype_data.choice_points for k in infer_closure(sc, cp)}
     spines = set(sc.structure.progress_spines)
     for scene in sc.scenes:
         for action in scene.actions:
@@ -132,7 +139,7 @@ def key_knowledge(sc: "Scenario") -> frozenset[KnowledgeId]:
                 conds.append(action.enabled_when)
             for cond in conds:
                 keys.update(k for k, positive in knowledge_polarity(cond) if positive)
-    return frozenset(keys)
+    return _materials(sc, keys)
 
 
 def _advances(outcomes: "list[tuple[Outcome, OutcomeBlock]]", spines: set[str]) -> bool:
@@ -140,6 +147,6 @@ def _advances(outcomes: "list[tuple[Outcome, OutcomeBlock]]", spines: set[str]) 
         for eff in block.effects:
             if isinstance(eff, SetProgress | AddProgress) and eff.var in spines:
                 return True
-            if isinstance(eff, MoveTo):
+            if isinstance(eff, MoveTo | AdvanceAct):
                 return True
     return False

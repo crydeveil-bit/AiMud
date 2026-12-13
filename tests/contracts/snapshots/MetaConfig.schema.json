@@ -1,0 +1,247 @@
+{
+  "$defs": {
+    "Background": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:BG_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "proficiency_delta": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency Delta",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "proficiency_delta"
+      ],
+      "title": "Background",
+      "type": "object"
+    },
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "RewardClass": {
+      "enum": [
+        "none",
+        "minor",
+        "standard",
+        "major"
+      ],
+      "title": "RewardClass",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "BASE_R": {
+      "additionalProperties": {
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "default": {
+        "major": 160,
+        "minor": 20,
+        "none": 0,
+        "standard": 100
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/RewardClass"
+      },
+      "title": "Base R",
+      "type": "object"
+    },
+    "DIFF_MULT_PCT": {
+      "additionalProperties": {
+        "maximum": 9007199254740991,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "default": {
+        "D1": 80,
+        "D2": 100,
+        "D3": 130,
+        "D4": 160
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Difficulty"
+      },
+      "title": "Diff Mult Pct",
+      "type": "object"
+    },
+    "HARDCORE_KEEP_POINTS_PCT": {
+      "default": 40,
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Hardcore Keep Points Pct",
+      "type": "integer"
+    },
+    "HEAL_BASE": {
+      "default": 30,
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Heal Base",
+      "type": "integer"
+    },
+    "HEAL_CAP": {
+      "default": 120,
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Heal Cap",
+      "type": "integer"
+    },
+    "HEAL_STEP": {
+      "default": 10,
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Heal Step",
+      "type": "integer"
+    },
+    "NEW_CHARACTER_POINTS": {
+      "default": 4,
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "New Character Points",
+      "type": "integer"
+    },
+    "NEW_CHARACTER_SINGLE_MAX": {
+      "default": 3,
+      "maximum": 4,
+      "minimum": 1,
+      "title": "New Character Single Max",
+      "type": "integer"
+    },
+    "REPEAT_RATIO_PCT": {
+      "default": 10,
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Repeat Ratio Pct",
+      "type": "integer"
+    },
+    "REST_RELIEF": {
+      "default": 1,
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Rest Relief",
+      "type": "integer"
+    },
+    "TRAIN_COST": {
+      "default": [
+        60,
+        120,
+        200,
+        300
+      ],
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      ],
+      "title": "Train Cost",
+      "type": "array"
+    },
+    "XP_CAP_PER_RUN": {
+      "default": 3,
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Xp Cap Per Run",
+      "type": "integer"
+    },
+    "XP_PER_LEVEL": {
+      "default": [
+        3,
+        5,
+        8,
+        12
+      ],
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      ],
+      "title": "Xp Per Level",
+      "type": "array"
+    },
+    "backgrounds": {
+      "items": {
+        "$ref": "#/$defs/Background"
+      },
+      "title": "Backgrounds",
+      "type": "array"
+    },
+    "version": {
+      "default": "2.0",
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "title": "MetaConfig",
+  "type": "object"
+}

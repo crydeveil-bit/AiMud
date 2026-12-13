@@ -1,0 +1,465 @@
+{
+  "$defs": {
+    "EntryContext": {
+      "additionalProperties": false,
+      "properties": {
+        "erosion_band": {
+          "anyOf": [
+            {
+              "maximum": 2,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erosion Band"
+        },
+        "hooks": {
+          "default": [],
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:HK_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "title": "Hooks",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "title": "EntryContext",
+      "type": "object"
+    },
+    "HeirSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:BG_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Background"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "proficiency": {
+          "items": {
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency",
+          "type": "array"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "name",
+        "created_at",
+        "proficiency"
+      ],
+      "title": "HeirSpec",
+      "type": "object"
+    },
+    "ItemInstance": {
+      "additionalProperties": false,
+      "properties": {
+        "instance_id": {
+          "minLength": 1,
+          "title": "Instance Id",
+          "type": "string"
+        },
+        "item": {
+          "maxLength": 64,
+          "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Item",
+          "type": "string"
+        },
+        "uses_left": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uses Left"
+        }
+      },
+      "required": [
+        "instance_id",
+        "item"
+      ],
+      "title": "ItemInstance",
+      "type": "object"
+    },
+    "Outcome": {
+      "enum": [
+        "success",
+        "failure",
+        "partial"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "active_run": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Active Run"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:BG_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Background"
+        },
+        "carry": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Carry",
+          "type": "array"
+        },
+        "created_at": {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+          "title": "Created At",
+          "type": "string"
+        },
+        "erosion": {
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Erosion",
+          "type": "integer"
+        },
+        "hardcore": {
+          "title": "Hardcore",
+          "type": "boolean"
+        },
+        "inventory": {
+          "items": {
+            "$ref": "#/$defs/ItemInstance"
+          },
+          "title": "Inventory",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "points": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Points",
+          "type": "integer"
+        },
+        "proficiency": {
+          "items": {
+            "maximum": 4,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency",
+          "type": "array"
+        },
+        "proficiency_xp": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "title": "Proficiency Xp",
+          "type": "array"
+        },
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "retired"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "created_at",
+        "name",
+        "proficiency",
+        "proficiency_xp",
+        "erosion",
+        "points",
+        "inventory",
+        "carry",
+        "status",
+        "hardcore"
+      ],
+      "title": "Profile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "items": {
+        "maxLength": 64,
+        "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
+        "type": "string"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "carried": {
+      "items": {
+        "$ref": "#/$defs/ItemInstance"
+      },
+      "title": "Carried",
+      "type": "array"
+    },
+    "catalog_version": {
+      "minLength": 1,
+      "title": "Catalog Version",
+      "type": "string"
+    },
+    "checkpoint_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Checkpoint Sha256"
+    },
+    "contracts_version": {
+      "minLength": 1,
+      "title": "Contracts Version",
+      "type": "string"
+    },
+    "entry_context": {
+      "$ref": "#/$defs/EntryContext"
+    },
+    "final_logical_key": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Final Logical Key"
+    },
+    "heir": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HeirSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "hook_instance": {
+      "patternProperties": {
+        "^(?:HK_[a-z0-9]+(?:_[a-z0-9]+)*)$": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Hook Instance",
+      "type": "object"
+    },
+    "numeric_state": {
+      "items": {
+        "anyOf": [
+          {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Numeric State",
+      "type": "array"
+    },
+    "oracle_answers": {
+      "items": {
+        "items": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Outcome"
+                },
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        "type": "array"
+      },
+      "title": "Oracle Answers",
+      "type": "array"
+    },
+    "oracle_seed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Oracle Seed",
+      "type": "integer"
+    },
+    "package_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Package Sha256",
+      "type": "string"
+    },
+    "profile_at_entry": {
+      "$ref": "#/$defs/Profile"
+    },
+    "profile_id": {
+      "minLength": 1,
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "reserved": {
+      "items": {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "title": "Reserved",
+      "type": "array"
+    },
+    "rules_version": {
+      "minLength": 1,
+      "title": "Rules Version",
+      "type": "string"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "saved_at": {
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+      "title": "Saved At",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "2.0",
+      "minLength": 1,
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "settled_at": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Settled At"
+    }
+  },
+  "required": [
+    "run_id",
+    "profile_id",
+    "package_sha256",
+    "contracts_version",
+    "catalog_version",
+    "rules_version",
+    "profile_at_entry",
+    "entry_context",
+    "carried",
+    "reserved",
+    "hook_instance",
+    "oracle_seed",
+    "actions",
+    "oracle_answers",
+    "numeric_state",
+    "saved_at"
+  ],
+  "title": "RunSave",
+  "type": "object"
+}

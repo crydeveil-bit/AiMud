@@ -13,6 +13,9 @@ from pydantic import BaseModel
 
 from aimud.contracts.config import MetricsConfig, ScaleConfig
 from aimud.contracts.issues import Report
+from aimud.contracts.meta import Catalog, MetaConfig, RunSave, World
+from aimud.contracts.migrations import MigrationResult, MigrationSupplement
+from aimud.contracts.play import PlayPackage, PlayScenario
 from aimud.contracts.scenario import FrozenScenario, Scenario
 
 EXPORTED_MODELS: tuple[type[BaseModel], ...] = (
@@ -21,6 +24,14 @@ EXPORTED_MODELS: tuple[type[BaseModel], ...] = (
     Report,
     ScaleConfig,
     MetricsConfig,
+    Catalog,
+    MetaConfig,
+    World,
+    RunSave,
+    PlayScenario,
+    PlayPackage,
+    MigrationSupplement,
+    MigrationResult,
 )
 
 

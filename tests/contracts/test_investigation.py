@@ -174,7 +174,7 @@ def test_key_knowledge_part1_multiple_cps_and_infer_from(builders: Any) -> None:
 
 
 def test_key_knowledge_part1_shared_subconclusion_and_missing_ref(builders: Any) -> None:
-    concls = [concl("CN_a", ["KN_a"]), concl("CN_b", ["CN_a", "CN_a"], ["CN_ghost"])]
+    concls = [concl("CN_a", ["KN_a"]), concl("CN_b", ["CN_a"], ["CN_ghost", "CN_a"])]
     sc = _scenario(builders, [], [_cp(["CN_b", "CN_a"])], concls)
     assert key_knowledge(sc) == ks("KN_a")
 
@@ -210,7 +210,7 @@ def test_key_knowledge_part2_move_to_counts(builders: Any) -> None:
 def test_key_knowledge_part2_non_spine_progress_not_counted(builders: Any) -> None:
     d = builders["scenario"]()
     d["qualities"]["progress"].append(
-        {"id": "PG_other", "min": 0, "max": 3, "initial": 0, "note": "n"}
+        {"id": "PG_other", "act": "AT_one", "min": 0, "max": 3, "initial": 0, "note": "n"}
     )
     a = _action(
         builders,

@@ -9,9 +9,9 @@ from pydantic import ValidationError
 from aimud.contracts import constants
 from aimud.contracts.config import SMALL_SCALE
 from aimud.contracts.enums import (
-    NON_FAILURE_ENDING_TYPES,
     OUTCOME_ORDER,
-    EndingType,
+    SAFE_OUTCOMES,
+    EndingOutcome,
     Outcome,
     ScaleTier,
 )
@@ -51,8 +51,8 @@ def test_extra_forbid_on_several_models(scenario_dict: Any, builders: Any) -> No
 
 
 def test_constants() -> None:
-    assert constants.CONTRACTS_VERSION == "1.0.0"
-    assert constants.SCHEMA_VERSION == "1.0"
+    assert constants.CONTRACTS_VERSION == "2.0.0"
+    assert constants.SCHEMA_VERSION == "2.0"
     assert constants.EPSILON == 0.05
     assert constants.MAX_TIER_STEP == 1
     assert constants.MAX_CASCADE_DEPTH == 3
@@ -63,7 +63,7 @@ def test_constants() -> None:
 
 def test_enums() -> None:
     assert (Outcome.success, Outcome.failure, Outcome.partial) == OUTCOME_ORDER
-    assert {EndingType.true_end, EndingType.survive, EndingType.hidden} == NON_FAILURE_ENDING_TYPES
+    assert {EndingOutcome.escaped, EndingOutcome.escaped_wounded} == SAFE_OUTCOMES
     assert ScaleTier("small") is ScaleTier.small
     assert str(Outcome.success) == "success"
 
@@ -76,7 +76,32 @@ def test_oracle_dataclasses_frozen_slots() -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         q.source = "x"  # type: ignore[misc]
     assert not hasattr(q, "__dict__")
-    c = CostQuery(var="CS_a", intensity="light", actor=actor, source="EV_a")  # type: ignore[arg-type]
-    d = DispositionQuery(var="DP_a", direction="up", intensity="mid", actor=actor, source="EV_a")  # type: ignore[arg-type]
-    assert hash(c) == hash(CostQuery(var="CS_a", intensity="light", actor=actor, source="EV_a"))  # type: ignore[arg-type]
+    c = CostQuery(
+        var="CS_a",
+        intensity="light",
+        cost_class="CC_mind",
+        saturated=False,
+        actor=actor,
+        source="EV_a",
+    )  # type: ignore[arg-type]
+    d = DispositionQuery(
+        var="DP_a",
+        direction="up",
+        intensity="mid",
+        disp_class="DC_folk",
+        beneficial=True,
+        saturated=False,
+        actor=actor,
+        source="EV_a",
+    )  # type: ignore[arg-type]
+    assert hash(c) == hash(
+        CostQuery(
+            var="CS_a",
+            intensity="light",
+            cost_class="CC_mind",
+            saturated=False,
+            actor=actor,
+            source="EV_a",
+        )
+    )  # type: ignore[arg-type]
     assert d.actor.tiers == (0, 1)

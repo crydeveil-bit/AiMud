@@ -1,8 +1,28 @@
 {
   "$defs": {
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
     "MetricThreshold": {
       "additionalProperties": false,
       "properties": {
+        "entry": {
+          "default": "c0",
+          "enum": [
+            "c0",
+            "witness",
+            "union"
+          ],
+          "title": "Entry",
+          "type": "string"
+        },
         "kind": {
           "enum": [
             "hard",
@@ -14,7 +34,12 @@
         "max": {
           "anyOf": [
             {
+              "maximum": 9007199254740991.0,
+              "minimum": 0.0,
               "type": "number"
+            },
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -26,7 +51,12 @@
         "min": {
           "anyOf": [
             {
+              "maximum": 9007199254740991.0,
+              "minimum": 0.0,
               "type": "number"
+            },
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -37,6 +67,52 @@
         },
         "name": {
           "title": "Name",
+          "type": "string"
+        },
+        "policy": {
+          "default": "all",
+          "title": "Policy",
+          "type": "string"
+        },
+        "producer": {
+          "default": "M3",
+          "enum": [
+            "M2",
+            "M3"
+          ],
+          "title": "Producer",
+          "type": "string"
+        },
+        "profile": {
+          "default": "baseline",
+          "enum": [
+            "baseline",
+            "weak",
+            "strong",
+            "all"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "stage": {
+          "default": "structure",
+          "enum": [
+            "structure",
+            "G6"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "unit": {
+          "default": "count",
+          "enum": [
+            "ratio",
+            "count",
+            "turns",
+            "chars",
+            "options"
+          ],
+          "title": "Unit",
           "type": "string"
         }
       },
@@ -51,7 +127,7 @@
       "enum": [
         "small",
         "medium",
-        "large"
+        "acts_test"
       ],
       "title": "ScaleTier",
       "type": "string"
@@ -59,17 +135,47 @@
   },
   "additionalProperties": false,
   "properties": {
+    "difficulty": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Difficulty"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "rules_version": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rules Version"
+    },
     "sim_runs": {
       "default": 500,
+      "maximum": 9007199254740991,
       "minimum": 1,
       "title": "Sim Runs",
       "type": "integer"
     },
     "sim_seed": {
       "default": 20261211,
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Sim Seed",
       "type": "integer"
+    },
+    "technical": {
+      "default": false,
+      "title": "Technical",
+      "type": "boolean"
     },
     "thresholds": {
       "items": {

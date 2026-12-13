@@ -9,21 +9,29 @@ from typing import Any
 
 import rfc8785
 
+from aimud.contracts.entry import EntryContext as EntryContext
+from aimud.contracts.entry import entry_contexts as entry_contexts
 from aimud.contracts.enums import EventKind, Repeat, TriggerMode
 from aimud.contracts.ids import (
     ActId,
     ActionId,
     EndingId,
     EventId,
+    HookId,
+    ItemId,
     KnowledgeId,
     SceneId,
+    local_scene_slug,
 )
-from aimud.contracts.scenario import Scenario
+from aimud.contracts.scenario import RunnableScenario as RunnableScenario
+from aimud.contracts.scenario import TimeModel
 
 
 @dataclass(frozen=True)
 class ScenarioIndex:
-    """由 Scenario 构造的只读索引。各元组按声明顺序；``pos`` 把 ID 映射到其元组下标。"""
+    """索引在其生命周期内强引用剧本。
+
+    除 act_ids 外元组按声明顺序。``pos`` 把 ID 映射到其元组下标。"""
 
     knowledge_ids: tuple[KnowledgeId, ...]
     progress_ids: tuple[str, ...]
@@ -34,8 +42,12 @@ class ScenarioIndex:
     once_event_ids: tuple[EventId, ...]
     edge_event_ids: tuple[EventId, ...]
     scene_ids: tuple[SceneId, ...]
-    ticks: int
-    steps_per_tick: int
+    scenario: RunnableScenario = field(repr=False, compare=False)
+    act_ids: tuple[ActId, ...]
+    owner_act: Mapping[str, ActId | None]
+    act_time: Mapping[ActId, TimeModel]
+    exportable_item_ids: tuple[ItemId, ...]
+    hook_ids: tuple[HookId, ...]
     scene_act: Mapping[SceneId, ActId]
     act_order: Mapping[ActId, int]
     _pos: Mapping[str, int] = field(repr=False, compare=False)
@@ -45,7 +57,7 @@ class ScenarioIndex:
         return self._pos[id_]
 
 
-def build_index(sc: Scenario) -> ScenarioIndex:
+def build_index(sc: RunnableScenario) -> ScenarioIndex:
     """构造索引。假定剧本已通过 V3；同一 ID 重复出现抛 ``ValueError``。"""
     q = sc.qualities
     knowledge_ids = tuple(k.id for k in q.knowledge)
@@ -66,6 +78,8 @@ def build_index(sc: Scenario) -> ScenarioIndex:
     )
     scene_ids = tuple(s.id for s in sc.scenes)
 
+    acts = sorted(sc.structure.acts, key=lambda a: a.order)
+    hooks = tuple(h.id for h in sc.structure.entry_hooks)
     pos: dict[str, int] = {}
     for group in (
         knowledge_ids,
@@ -77,11 +91,23 @@ def build_index(sc: Scenario) -> ScenarioIndex:
         once_event_ids,
         edge_event_ids,
         scene_ids,
+        hooks,
+        tuple(a.id for a in acts),
     ):
         for i, id_ in enumerate(group):
             if id_ in pos:
                 raise ValueError(f"重复的 ID：{id_}")
             pos[id_] = i
+
+    scene_act = {s.id: s.act for s in sc.scenes}
+    owners: dict[str, ActId | None] = {}
+    for var in (*q.knowledge, *q.progress, *q.items, *q.flags, *q.tiered, *sc.events):
+        slug = local_scene_slug(var.id)
+        owners[var.id] = scene_act[f"SC_{slug}"] if slug else var.act
+    for act in acts:
+        for tick in act.clock.ticks:
+            for event in tick.events:
+                owners[event] = act.id
 
     return ScenarioIndex(
         knowledge_ids=knowledge_ids,
@@ -93,9 +119,13 @@ def build_index(sc: Scenario) -> ScenarioIndex:
         once_event_ids=once_event_ids,
         edge_event_ids=edge_event_ids,
         scene_ids=scene_ids,
-        ticks=sc.time.ticks,
-        steps_per_tick=sc.time.steps_per_tick,
-        scene_act={s.id: s.act for s in sc.scenes},
+        scenario=sc,
+        act_ids=tuple(a.id for a in acts),
+        owner_act=owners,
+        act_time={a.id: a.time for a in acts},
+        hook_ids=hooks,
+        exportable_item_ids=tuple(i.id for i in q.items if i.exportable),
+        scene_act=scene_act,
         act_order={a.id: a.order for a in sc.structure.acts},
         _pos=pos,
     )
@@ -103,7 +133,7 @@ def build_index(sc: Scenario) -> ScenarioIndex:
 
 @dataclass(frozen=True, slots=True)
 class State:
-    """解释器状态。前 12 个字段是逻辑状态，``visited`` 是显示状态（不进状态身份）。"""
+    """解释器状态。前 12 个字段是逻辑状态，其余四个字段仅供显示。"""
 
     # —— 逻辑状态 ——
     scene: SceneId
@@ -120,10 +150,13 @@ class State:
     ended: EndingId | None
     # —— 显示状态 ——
     visited: int  # 位掩码，按 index.scene_ids
+    seen_knowledge: int = 0
+    export_bank: tuple[int, ...] = ()
+    hook_spent: int = 0
 
 
 LogicalKey = tuple[Any, ...]
-"""全部逻辑状态字段（不含 visited）按声明顺序组成的可哈希元组。"""
+"""全部逻辑状态字段（不含四个显示字段）按声明顺序组成的可哈希元组。"""
 
 
 def logical_key(s: State) -> LogicalKey:
@@ -223,10 +256,23 @@ def is_terminal(s: State) -> bool:
 
 def completed_ticks(idx: ScenarioIndex, s: State) -> int:
     """已完成的格数：``min(step // steps_per_tick, ticks)``。"""
-    return min(s.step // idx.steps_per_tick, idx.ticks)
+    time = idx.act_time[cur_act(idx, s)]
+    return min(s.step // time.steps_per_tick, time.ticks)
 
 
 def cur_act(idx: ScenarioIndex, s: State) -> ActId:
     """当前幕：打断中取返回点所在的幕，否则取当前场景所在的幕。"""
     scene = s.return_scene if s.return_scene is not None else s.scene
     return idx.scene_act[scene]
+
+
+def seen_knowledge_set(idx: ScenarioIndex, s: State) -> frozenset[KnowledgeId]:
+    return frozenset(_mask_to_ids(s.seen_knowledge, idx.knowledge_ids))
+
+
+def get_export_bank(idx: ScenarioIndex, s: State, item: ItemId) -> int:
+    return s.export_bank[idx.exportable_item_ids.index(item)]
+
+
+def is_hook_spent(idx: ScenarioIndex, s: State, hook: HookId) -> bool:
+    return bool(s.hook_spent & (1 << idx.pos(hook)))

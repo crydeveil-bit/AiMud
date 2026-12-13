@@ -4,8 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from aimud.contracts.constants import ContractModel, NonNegInt
-from aimud.contracts.ids import EndingId, FlagId, ItemId, KnowledgeId, ProgressId, SceneId
+from aimud.contracts.constants import ContractModel, NonNegInt, PositiveInt, SafeInt
+from aimud.contracts.ids import ActId, EndingId, FlagId, ItemId, KnowledgeId, ProgressId, SceneId
 
 
 class SetProgress(ContractModel):
@@ -17,7 +17,7 @@ class SetProgress(ContractModel):
 class AddProgress(ContractModel):
     type: Literal["add_progress"]
     var: ProgressId
-    delta: int  # 可为负
+    delta: SafeInt  # 可为负
 
 
 class GrantKnowledge(ContractModel):
@@ -28,13 +28,13 @@ class GrantKnowledge(ContractModel):
 class GiveItem(ContractModel):
     type: Literal["give_item"]
     var: ItemId
-    count: int = Field(ge=1)
+    count: PositiveInt
 
 
 class TakeItem(ContractModel):
     type: Literal["take_item"]
     var: ItemId
-    count: int = Field(ge=1)
+    count: PositiveInt
 
 
 class SetFlag(ContractModel):
@@ -62,6 +62,12 @@ class EndScenario(ContractModel):
     ending: EndingId
 
 
+class AdvanceAct(ContractModel):
+    type: Literal["advance_act"]
+    act: ActId
+    entry: SceneId
+
+
 Effect = Annotated[
     SetProgress
     | AddProgress
@@ -72,7 +78,8 @@ Effect = Annotated[
     | MoveTo
     | EnterInterrupt
     | ExitInterrupt
-    | EndScenario,
+    | EndScenario
+    | AdvanceAct,
     Field(discriminator="type"),
 ]
 """效果（按 ``type`` 区分的判别联合）。"""

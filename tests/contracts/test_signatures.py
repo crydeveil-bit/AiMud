@@ -47,23 +47,26 @@ C0_FIELDS: dict[type, list[str]] = {
         "knowledge_after_action",
         "event_knowledge_before",
         "event_knowledge_after",
+        "act_advanced",
+        "terminated_by",
+        "knowledge_granted",
+        "action_granted",
+        "modifiers_applied",
     ],
     interpreter_api.StepResult: ["state", "log"],
     interpreter_api.Branch: ["trace", "result", "fault"],
-    analysis.Edge: ["action", "outcome", "trace", "target", "events_fired", "ended"],
-    analysis.Analysis: [
-        "state_count",
-        "s0",
-        "states",
-        "edges",
-        "menus",
-        "dist_true",
-        "dist_safe",
-        "reach_scenes",
-        "reach_events",
-        "text_usage",
-        "path_usage",
+    analysis.Edge: [
+        "action",
+        "outcome",
+        "trace",
+        "target",
+        "events_fired",
+        "ended",
+        "advanced",
+        "terminated_by",
+        "fault",
     ],
+    analysis.ProofDetails: ["safe_win", "doomed", "doom_transitions", "luck", "maxturns"],
     analysis.TextUsage: [
         "slot",
         "variant_index",
@@ -81,6 +84,14 @@ C0_FIELDS: dict[type, list[str]] = {
         "option_counts",
         "new_knowledge",
         "ending",
+        "profile",
+        "entry_context",
+        "scoring_knowledge",
+        "final_seen_knowledge",
+        "final_export_bank",
+        "turn_chars",
+        "guaranteed_at_entry",
+        "fallback_count",
     ],
 }
 
@@ -96,7 +107,7 @@ FROZEN = [
     interpreter_api.StepResult,
     interpreter_api.Branch,
     analysis.Edge,
-    analysis.Analysis,
+    analysis.ProofDetails,
     analysis.TextUsage,
     analysis.PathUsage,
     simulation.RunRecord,
@@ -221,6 +232,12 @@ def test_pipeline_patch_public_names() -> None:
 
 
 class FakeOracle:
+    def applied(self):
+        return ()
+
+    def numeric_state(self):
+        return ()
+
     def check(self, q: CheckQuery) -> Outcome:
         return q.allowed[0]
 
@@ -235,8 +252,13 @@ def test_fake_oracle_usable() -> None:
     o: Oracle = FakeOracle()
     actor = ActorState(tiers=(0,))
     assert o.check(CheckQuery("RQ_lore", "low", (Outcome.success,), actor, "AC_a__b")) == "success"  # type: ignore[arg-type]
-    assert o.cost(CostQuery("CS_a", "light", actor, "AC_a__b")) == 0  # type: ignore[arg-type]
-    assert o.disposition(DispositionQuery("DP_a", "up", "light", actor, "AC_a__b")) == 0  # type: ignore[arg-type]
+    assert o.cost(CostQuery("CS_a", "light", actor, "AC_a__b", "CC_mind", False)) == 0  # type: ignore[arg-type]
+    assert (
+        o.disposition(
+            DispositionQuery("DP_a", "up", "light", actor, "AC_a__b", "DC_folk", True, False)
+        )
+        == 0
+    )  # type: ignore[arg-type]
 
 
 # ------------------------------------------------------------ Policy / ArchetypePlugin 结构类型
@@ -321,6 +343,8 @@ def test_protocol_signature_parameters() -> None:
         "seed",
         "analysis",
         "plugin",
+        "loadout",
+        "catalog",
     ]
     assert list(inspect.signature(interpreter_api.ValidateFn.__call__).parameters) == [
         "self",
@@ -328,6 +352,7 @@ def test_protocol_signature_parameters() -> None:
         "scale",
         "metrics",
         "plugin",
+        "catalog",
     ]
 
 
@@ -398,7 +423,26 @@ def test_pipeline_models_roundtrip_json() -> None:
 
 
 def test_run_record_construct() -> None:
-    r = RunRecord("p", 0, 1, [], [], [], None)
+    from aimud.contracts.entry import EntryContext
+    from aimud.contracts.oracle import BASELINE_PROFILE
+
+    r = RunRecord(
+        "p",
+        0,
+        1,
+        [],
+        [],
+        [],
+        None,
+        BASELINE_PROFILE,
+        EntryContext(),
+        frozenset(),
+        frozenset(),
+        (),
+        [],
+        False,
+        0,
+    )
     assert r.ending is None
 
 

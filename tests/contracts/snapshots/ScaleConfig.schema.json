@@ -4,7 +4,7 @@
       "enum": [
         "small",
         "medium",
-        "large"
+        "acts_test"
       ],
       "title": "ScaleTier",
       "type": "string"
@@ -12,15 +12,30 @@
   },
   "additionalProperties": false,
   "properties": {
+    "act_state_target": {
+      "anyOf": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Act State Target"
+    },
     "actions": {
       "maxItems": 2,
       "minItems": 2,
       "prefixItems": [
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         }
@@ -28,60 +43,129 @@
       "title": "Actions",
       "type": "array"
     },
+    "acts": {
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      ],
+      "title": "Acts",
+      "type": "array"
+    },
+    "edge_budget_per_act": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Edge Budget Per Act",
+      "type": "integer"
+    },
     "max_effectful_once": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Max Effectful Once",
       "type": "integer"
     },
+    "max_entry_bindings": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Max Entry Bindings",
+      "type": "integer"
+    },
+    "max_hooks": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Max Hooks",
+      "type": "integer"
+    },
+    "max_interface_vars": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Max Interface Vars",
+      "type": "integer"
+    },
     "max_irreversible_flags": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Max Irreversible Flags",
       "type": "integer"
     },
     "max_knowledge": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Max Knowledge",
       "type": "integer"
     },
+    "max_knowledge_per_act": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Max Knowledge Per Act",
+      "type": "integer"
+    },
     "max_reversible_flags": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Max Reversible Flags",
       "type": "integer"
     },
+    "max_step_branches": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max Step Branches",
+      "type": "integer"
+    },
+    "max_steps_per_act": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Max Steps Per Act",
+      "type": "integer"
+    },
     "max_tiered_vars": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Max Tiered Vars",
       "type": "integer"
     },
-    "max_total_steps": {
-      "minimum": 0,
-      "title": "Max Total Steps",
-      "type": "integer"
-    },
     "min_choice_points": {
+      "maximum": 9007199254740991,
       "minimum": 0,
       "title": "Min Choice Points",
       "type": "integer"
     },
     "redundancy_final": {
+      "maximum": 3,
       "minimum": 0,
       "title": "Redundancy Final",
       "type": "integer"
     },
     "redundancy_key": {
+      "maximum": 3,
       "minimum": 0,
       "title": "Redundancy Key",
       "type": "integer"
+    },
+    "requires_cross_act_cp": {
+      "title": "Requires Cross Act Cp",
+      "type": "boolean"
     },
     "scenes": {
       "maxItems": 2,
       "minItems": 2,
       "prefixItems": [
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         }
@@ -89,25 +173,28 @@
       "title": "Scenes",
       "type": "array"
     },
-    "state_budget": {
-      "minimum": 0,
-      "title": "State Budget",
+    "state_budget_per_act": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "State Budget Per Act",
       "type": "integer"
     },
-    "ticks": {
+    "ticks_per_act": {
       "maxItems": 2,
       "minItems": 2,
       "prefixItems": [
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         },
         {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "type": "integer"
         }
       ],
-      "title": "Ticks",
+      "title": "Ticks Per Act",
       "type": "array"
     },
     "tier": {
@@ -118,14 +205,23 @@
     "tier",
     "scenes",
     "actions",
-    "ticks",
-    "max_total_steps",
+    "acts",
+    "ticks_per_act",
+    "max_steps_per_act",
     "max_tiered_vars",
     "max_irreversible_flags",
     "max_reversible_flags",
     "max_effectful_once",
     "max_knowledge",
-    "state_budget",
+    "max_knowledge_per_act",
+    "max_interface_vars",
+    "max_hooks",
+    "max_entry_bindings",
+    "state_budget_per_act",
+    "edge_budget_per_act",
+    "max_step_branches",
+    "act_state_target",
+    "requires_cross_act_cp",
     "redundancy_key",
     "redundancy_final",
     "min_choice_points"

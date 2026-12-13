@@ -4,8 +4,11 @@ from dataclasses import dataclass, field
 from random import Random
 from typing import Protocol
 
-from aimud.contracts.ids import ActionId, EndingId
+from aimud.contracts.constants import DerivedSeed, NonNegInt, UnorderedFrozen
+from aimud.contracts.entry import EntryContext
+from aimud.contracts.ids import ActionId, EndingId, KnowledgeId
 from aimud.contracts.interpreter_api import MenuItem, StepLog
+from aimud.contracts.oracle import ActorProfile
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import ScenarioIndex, State
 
@@ -34,9 +37,17 @@ class Policy(Protocol):
 @dataclass(frozen=True, slots=True)
 class RunRecord:
     policy: str
-    run_index: int
-    seed: int
+    run_index: NonNegInt
+    seed: DerivedSeed
     logs: list[StepLog]
-    option_counts: list[int]  # 与 logs 等长：该回合做选择时 A 的大小
-    new_knowledge: list[bool]  # 与 logs 等长：该回合结束时 knowledge 是否比回合开始时多
+    option_counts: list[NonNegInt]  # 与 logs 等长：该回合做选择时 A 的大小
+    new_knowledge: list[bool]  # 与 logs 等长：bool(log.knowledge_granted)
     ending: EndingId | None
+    profile: ActorProfile
+    entry_context: EntryContext
+    scoring_knowledge: UnorderedFrozen[KnowledgeId]
+    final_seen_knowledge: UnorderedFrozen[KnowledgeId]
+    final_export_bank: tuple[NonNegInt, ...]
+    turn_chars: list[NonNegInt]
+    guaranteed_at_entry: bool
+    fallback_count: NonNegInt

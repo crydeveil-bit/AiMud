@@ -45,27 +45,48 @@ def rich_dict(b: Builders) -> dict[str, Any]:
     d = b["scenario"]()
     q = d["qualities"]
     q["knowledge"] = [
-        {"id": "KN_a", "fact_refs": ["FC_a"], "note": "a"},
-        {"id": "KN_b", "fact_refs": ["FC_a"], "note": "b"},
-        {"id": "KN_hall__c", "fact_refs": ["FC_a"], "note": "c"},
-        {"id": "KN_d", "fact_refs": ["FC_a"], "note": "d"},
+        {"id": "KN_a", "act": "AT_one", "journal": "j", "fact_refs": ["FC_a"], "note": "a"},
+        {"id": "KN_b", "act": "AT_one", "journal": "j", "fact_refs": ["FC_a"], "note": "b"},
+        {"id": "KN_hall__c", "act": None, "journal": "j", "fact_refs": ["FC_a"], "note": "c"},
+        {"id": "KN_d", "act": "AT_one", "journal": "j", "fact_refs": ["FC_a"], "note": "d"},
     ]
     q["progress"] = [
         b["progress"](),
-        {"id": "PG_aux", "min": 0, "max": 5, "initial": 1, "note": "aux"},
+        {"id": "PG_aux", "act": "AT_one", "min": 0, "max": 5, "initial": 1, "note": "aux"},
     ]
-    q["items"] = [b["item"](), {"id": "IT_coin", "name": "钱", "max": 9, "initial": 2, "note": "n"}]
-    q["flags"] = [b["flag"](), {"id": "FL_door", "reversible": True, "initial": False, "note": "n"}]
+    q["items"] = [
+        b["item"](),
+        {"id": "IT_coin", "act": "AT_one", "name": "钱", "max": 9, "initial": 2, "note": "n"},
+    ]
+    q["flags"] = [
+        b["flag"](),
+        {"id": "FL_door", "act": "AT_one", "reversible": True, "initial": False, "note": "n"},
+    ]
     tiered2 = b["tiered"]()
     tiered2["id"] = "DP_town"
+    tiered2.update(cost_class=None, disp_class="DC_folk", polarity="positive_up")
     tiered2["kind"] = "disposition"
     tiered2["cross_events"] = []
     q["tiered"] = [b["tiered"](), tiered2]
-    d["time"] = {"ticks": 2, "steps_per_tick": 3}
-    d["clock"] = {"ticks": [{"tick": 1, "events": ["EV_tick1"]}, {"tick": 2, "events": []}]}
+    time = {"ticks": 2, "steps_per_tick": 3}
+    clock = {"ticks": [{"tick": 1, "events": ["EV_tick1"]}, {"tick": 2, "events": []}]}
     d["structure"]["acts"] = [
-        {"id": "AT_one", "order": 0, "interface_vars": []},
-        {"id": "AT_two", "order": 1, "interface_vars": []},
+        {
+            "id": "AT_one",
+            "time": time,
+            "clock": clock,
+            "entry_scenes": ["SC_start"],
+            "order": 0,
+            "interface_vars": [],
+        },
+        {
+            "id": "AT_two",
+            "time": {"ticks": 3, "steps_per_tick": 2},
+            "clock": {"ticks": []},
+            "entry_scenes": ["SC_hall"],
+            "order": 1,
+            "interface_vars": [],
+        },
     ]
 
     def once_action(id_: str) -> dict[str, Any]:
@@ -94,6 +115,8 @@ def rich_dict(b: Builders) -> dict[str, Any]:
     def cond_event(id_: str, mode: str) -> dict[str, Any]:
         e = b["conditional_event"]()
         e["id"] = id_
+        if "__" in id_:
+            e.pop("act")
         e["trigger_mode"] = mode
         return e
 
@@ -162,8 +185,8 @@ def test_event_split_once_vs_edge(idx: ScenarioIndex) -> None:
 
 
 def test_time_and_act_maps(idx: ScenarioIndex) -> None:
-    assert idx.ticks == 2
-    assert idx.steps_per_tick == 3
+    assert idx.act_time["AT_one"].ticks == 2
+    assert idx.act_time["AT_one"].steps_per_tick == 3
     assert dict(idx.scene_act) == {"SC_start": "AT_one", "SC_hall": "AT_two", "SC_vision": "AT_one"}
     assert dict(idx.act_order) == {"AT_one": 0, "AT_two": 1}
 
@@ -188,7 +211,9 @@ def test_pos_unknown_raises(idx: ScenarioIndex) -> None:
 
 def test_duplicate_id_raises(builders: Builders) -> None:
     d = rich_dict(builders)
-    d["qualities"]["knowledge"].append({"id": "KN_a", "fact_refs": ["FC_a"], "note": "dup"})
+    d["qualities"]["knowledge"].append(
+        {"id": "KN_a", "act": "AT_one", "journal": "j", "fact_refs": ["FC_a"], "note": "dup"}
+    )
     with pytest.raises(ValueError, match="KN_a"):
         build_index(Scenario.model_validate(d))
 
@@ -326,6 +351,9 @@ def test_state_field_order_matches_c0() -> None:
         "edge_prev",
         "ended",
         "visited",
+        "seen_knowledge",
+        "export_bank",
+        "hook_spent",
     ]
 
 
@@ -469,7 +497,7 @@ def test_state_frozen_slots(idx: ScenarioIndex) -> None:
 
 def test_index_frozen(idx: ScenarioIndex) -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
-        idx.ticks = 9  # type: ignore[misc]
+        idx.act_ids = ()  # type: ignore[misc]
 
 
 def _builders() -> Builders:
@@ -477,3 +505,27 @@ def _builders() -> Builders:
     import conftest
 
     return {k: (lambda f=f: copy.deepcopy(f())) for k, f in conftest._BUILDERS.items()}  # type: ignore[misc]
+
+
+def test_act_and_display_fields(builders):
+    from aimud.contracts.state import get_export_bank, is_hook_spent, seen_knowledge_set
+
+    d = rich_dict(builders)
+    d["qualities"]["items"][0]["exportable"] = "CI_lamp"
+    d["structure"]["entry_hooks"] = [
+        dict(id="HK_lamp", requires_tag="TG_light", grants_item="IT_coin", consume_on_use=True)
+    ]
+    d["structure"]["acts"].reverse()
+    idx = build_index(Scenario.model_validate(d))
+    assert idx.act_ids == ("AT_one", "AT_two")
+    assert idx.owner_act["KN_hall__c"] == idx.owner_act["EV_hall__c2"] == "AT_two"
+    assert idx.owner_act["EV_tick1"] == "AT_one"
+    assert idx.owner_act["CS_sanity"] is idx.owner_act["EV_cs_up1"] is None
+    before = mk_state(idx, scene="SC_hall", step=2, export_bank=(0,))
+    after = dataclasses.replace(before, seen_knowledge=3, hook_spent=1, export_bank=(2,))
+    assert completed_ticks(idx, before) == 1
+    assert completed_ticks(idx, dataclasses.replace(before, step=33)) == 3
+    assert seen_knowledge_set(idx, after) == {"KN_a", "KN_b"}
+    assert get_export_bank(idx, after, "IT_key") == 2 and is_hook_spent(idx, after, "HK_lamp")
+    assert logical_key(before) == logical_key(after)
+    assert logical_key_bytes(idx, before) == logical_key_bytes(idx, after)

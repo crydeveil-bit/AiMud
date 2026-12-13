@@ -3,7 +3,38 @@
     "Act": {
       "additionalProperties": false,
       "properties": {
+        "clock": {
+          "$ref": "#/$defs/ClockDef"
+        },
+        "entry_offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OffsetTable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entry_scenes": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Entry Scenes",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "goal_text": {
+          "default": "",
+          "title": "Goal Text",
+          "type": "string"
+        },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -13,18 +44,26 @@
             "type": "string"
           },
           "title": "Interface Vars",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "order": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Order",
           "type": "integer"
+        },
+        "time": {
+          "$ref": "#/$defs/TimeModel"
         }
       },
       "required": [
         "id",
         "order",
-        "interface_vars"
+        "interface_vars",
+        "time",
+        "clock",
+        "entry_scenes"
       ],
       "title": "Act",
       "type": "object"
@@ -106,6 +145,7 @@
           "title": "Enabled When"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -142,9 +182,11 @@
             "$ref": "#/$defs/ActionTag"
           },
           "title": "Tags",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "time_cost": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Time Cost",
           "type": "integer"
@@ -202,6 +244,19 @@
             }
           ],
           "title": "Visible When"
+        },
+        "xp_key": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xp Key"
         }
       },
       "required": [
@@ -231,6 +286,8 @@
       "additionalProperties": false,
       "properties": {
         "delta": {
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
           "title": "Delta",
           "type": "integer"
         },
@@ -240,6 +297,7 @@
           "type": "string"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Var",
           "type": "string"
@@ -251,6 +309,35 @@
         "delta"
       ],
       "title": "AddProgress",
+      "type": "object"
+    },
+    "AdvanceAct": {
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "maxLength": 64,
+          "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Act",
+          "type": "string"
+        },
+        "entry": {
+          "maxLength": 64,
+          "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Entry",
+          "type": "string"
+        },
+        "type": {
+          "const": "advance_act",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "act",
+        "entry"
+      ],
+      "title": "AdvanceAct",
       "type": "object"
     },
     "Archetype": {
@@ -300,6 +387,7 @@
       "additionalProperties": false,
       "properties": {
         "action": {
+          "maxLength": 64,
           "pattern": "^(?:AC_[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Action",
           "type": "string"
@@ -332,25 +420,30 @@
           "type": "array"
         },
         "consume_flag": {
+          "maxLength": 64,
           "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Consume Flag",
           "type": "string"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:CP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
         },
         "infer_from": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:CN_[a-z0-9]+(?:_[a-z0-9]+)*)$",
             "type": "string"
           },
           "minItems": 1,
           "title": "Infer From",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Scene",
           "type": "string"
@@ -404,19 +497,81 @@
       "title": "CmpOp",
       "type": "string"
     },
-    "Conclusion": {
+    "CodexEntry": {
       "additionalProperties": false,
       "properties": {
         "fact_refs": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:FC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
             "type": "string"
           },
           "minItems": 1,
           "title": "Fact Refs",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "id": {
+          "maxLength": 64,
+          "pattern": "^(?:CX_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unlock_on": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Unlock On",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "world_anchors": {
+          "items": {
+            "type": "string"
+          },
+          "title": "World Anchors",
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "text",
+        "world_anchors",
+        "unlock_on",
+        "fact_refs"
+      ],
+      "title": "CodexEntry",
+      "type": "object"
+    },
+    "Conclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_refs": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:FC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Fact Refs",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "id": {
+          "maxLength": 64,
           "pattern": "^(?:CN_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -428,15 +583,18 @@
         "support_sets": {
           "items": {
             "items": {
+              "maxLength": 64,
               "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?|CN_[a-z0-9]+(?:_[a-z0-9]+)*)$",
               "type": "string"
             },
             "minItems": 1,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "minItems": 1,
           "title": "Support Sets",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         }
       },
       "required": [
@@ -605,6 +763,7 @@
           "type": "string"
         },
         "scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Scene",
           "type": "string"
@@ -629,6 +788,7 @@
           "type": "string"
         },
         "value": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Value",
           "type": "integer"
@@ -655,6 +815,7 @@
           "type": "boolean"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Var",
           "type": "string"
@@ -672,6 +833,7 @@
       "additionalProperties": false,
       "properties": {
         "k": {
+          "maxLength": 64,
           "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "K",
           "type": "string"
@@ -701,11 +863,13 @@
           "type": "string"
         },
         "value": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Value",
           "type": "integer"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -802,11 +966,13 @@
           "type": "string"
         },
         "value": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Value",
           "type": "integer"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Var",
           "type": "string"
@@ -833,11 +999,13 @@
           "type": "string"
         },
         "value": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Value",
           "type": "integer"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*|DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -867,6 +1035,15 @@
       "title": "CondTrue",
       "type": "object"
     },
+    "CostClass": {
+      "enum": [
+        "CC_mind",
+        "CC_body",
+        "CC_exposure"
+      ],
+      "title": "CostClass",
+      "type": "string"
+    },
     "CostTag": {
       "additionalProperties": false,
       "properties": {
@@ -874,6 +1051,7 @@
           "$ref": "#/$defs/Intensity"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -886,12 +1064,31 @@
       "title": "CostTag",
       "type": "object"
     },
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
     "Direction": {
       "enum": [
         "up",
         "down"
       ],
       "title": "Direction",
+      "type": "string"
+    },
+    "DispClass": {
+      "enum": [
+        "DC_authority",
+        "DC_folk",
+        "DC_other"
+      ],
+      "title": "DispClass",
       "type": "string"
     },
     "DispositionTag": {
@@ -904,6 +1101,7 @@
           "$ref": "#/$defs/Intensity"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -921,6 +1119,7 @@
       "additionalProperties": false,
       "properties": {
         "ending": {
+          "maxLength": 64,
           "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Ending",
           "type": "string"
@@ -942,9 +1141,13 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:ED_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
+        },
+        "meta": {
+          "$ref": "#/$defs/EndingMeta"
         },
         "text": {
           "items": {
@@ -960,10 +1163,44 @@
       "required": [
         "id",
         "type",
-        "text"
+        "text",
+        "meta"
       ],
       "title": "Ending",
       "type": "object"
+    },
+    "EndingMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/EndingOutcome"
+        },
+        "reward_class": {
+          "$ref": "#/$defs/RewardClass"
+        },
+        "reward_key": {
+          "minLength": 1,
+          "title": "Reward Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "outcome",
+        "reward_class",
+        "reward_key"
+      ],
+      "title": "EndingMeta",
+      "type": "object"
+    },
+    "EndingOutcome": {
+      "enum": [
+        "escaped",
+        "escaped_wounded",
+        "dead",
+        "lost"
+      ],
+      "title": "EndingOutcome",
+      "type": "string"
     },
     "EndingType": {
       "enum": [
@@ -979,6 +1216,7 @@
       "additionalProperties": false,
       "properties": {
         "scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Scene",
           "type": "string"
@@ -1004,7 +1242,8 @@
             "type": "string"
           },
           "title": "Aliases",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "anchors": {
           "items": {
@@ -1013,9 +1252,11 @@
           "maxItems": 3,
           "minItems": 1,
           "title": "Anchors",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:EN_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -1033,9 +1274,55 @@
       "title": "Entity",
       "type": "object"
     },
+    "EntryHook": {
+      "additionalProperties": false,
+      "properties": {
+        "consume_on_use": {
+          "title": "Consume On Use",
+          "type": "boolean"
+        },
+        "grants_item": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Grants Item",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:HK_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "requires_tag": {
+          "$ref": "#/$defs/ItemTag"
+        }
+      },
+      "required": [
+        "id",
+        "requires_tag",
+        "grants_item",
+        "consume_on_use"
+      ],
+      "title": "EntryHook",
+      "type": "object"
+    },
     "Event": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
         "cost_tags": {
           "items": {
             "$ref": "#/$defs/CostTag"
@@ -1055,6 +1342,7 @@
             "discriminator": {
               "mapping": {
                 "add_progress": "#/$defs/AddProgress",
+                "advance_act": "#/$defs/AdvanceAct",
                 "end_scenario": "#/$defs/EndScenario",
                 "enter_interrupt": "#/$defs/EnterInterrupt",
                 "exit_interrupt": "#/$defs/ExitInterrupt",
@@ -1097,6 +1385,9 @@
               },
               {
                 "$ref": "#/$defs/EndScenario"
+              },
+              {
+                "$ref": "#/$defs/AdvanceAct"
               }
             ]
           },
@@ -1104,6 +1395,7 @@
           "type": "array"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Id",
           "type": "string"
@@ -1205,8 +1497,8 @@
         "id",
         "kind",
         "effects",
-        "narration_seed",
-        "text"
+        "text",
+        "narration_seed"
       ],
       "title": "Event",
       "type": "object"
@@ -1243,11 +1535,13 @@
           "type": "string"
         },
         "entity": {
+          "maxLength": 64,
           "pattern": "^(?:EN_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Entity",
           "type": "string"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:FC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -1257,7 +1551,8 @@
             "type": "string"
           },
           "title": "Spoiler Terms",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "statement": {
           "title": "Statement",
@@ -1266,6 +1561,7 @@
         "time": {
           "anyOf": [
             {
+              "maxLength": 64,
               "pattern": "^(?:TM_[a-z0-9]+(?:_[a-z0-9]+)*)$",
               "type": "string"
             },
@@ -1295,7 +1591,22 @@
     "FlagDef": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Id",
           "type": "string"
@@ -1326,6 +1637,7 @@
       "additionalProperties": false,
       "properties": {
         "count": {
+          "maximum": 9007199254740991,
           "minimum": 1,
           "title": "Count",
           "type": "integer"
@@ -1336,6 +1648,7 @@
           "type": "string"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -1353,6 +1666,7 @@
       "additionalProperties": false,
       "properties": {
         "k": {
+          "maxLength": 64,
           "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "K",
           "type": "string"
@@ -1413,17 +1727,48 @@
     "ItemDef": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "exportable": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:CI_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exportable"
+        },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
         },
         "initial": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Initial",
           "type": "integer"
         },
         "max": {
+          "maximum": 99,
           "minimum": 1,
           "title": "Max",
           "type": "integer"
@@ -1447,30 +1792,74 @@
       "title": "ItemDef",
       "type": "object"
     },
+    "ItemTag": {
+      "enum": [
+        "TG_light",
+        "TG_ward",
+        "TG_lockpick",
+        "TG_medicine",
+        "TG_record",
+        "TG_weapon",
+        "TG_key"
+      ],
+      "title": "ItemTag",
+      "type": "string"
+    },
     "KnowledgeDef": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
         "fact_refs": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:FC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
             "type": "string"
           },
           "minItems": 1,
           "title": "Fact Refs",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Id",
+          "type": "string"
+        },
+        "journal": {
+          "title": "Journal",
           "type": "string"
         },
         "note": {
           "title": "Note",
           "type": "string"
+        },
+        "summary_of": {
+          "items": {
+            "maxLength": 64,
+            "pattern": "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
+            "type": "string"
+          },
+          "title": "Summary Of",
+          "type": "array"
         }
       },
       "required": [
         "id",
+        "journal",
         "fact_refs",
         "note"
       ],
@@ -1489,6 +1878,7 @@
           "type": "string"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:LW_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -1513,6 +1903,9 @@
         "archetype": {
           "$ref": "#/$defs/Archetype"
         },
+        "difficulty": {
+          "$ref": "#/$defs/Difficulty"
+        },
         "genre_shell": {
           "title": "Genre Shell",
           "type": "string"
@@ -1525,6 +1918,8 @@
           "$ref": "#/$defs/ScaleTier"
         },
         "schema_version": {
+          "const": "2.0",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
           "title": "Schema Version",
           "type": "string"
         },
@@ -1541,6 +1936,15 @@
         "title": {
           "title": "Title",
           "type": "string"
+        },
+        "world_anchors": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "title": "World Anchors",
+          "type": "array",
+          "uniqueItems": true
         }
       },
       "required": [
@@ -1551,7 +1955,8 @@
         "archetype",
         "genre_shell",
         "scale",
-        "style_profile"
+        "style_profile",
+        "difficulty"
       ],
       "title": "Meta",
       "type": "object"
@@ -1560,6 +1965,7 @@
       "additionalProperties": false,
       "properties": {
         "scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Scene",
           "type": "string"
@@ -1575,6 +1981,35 @@
         "scene"
       ],
       "title": "MoveTo",
+      "type": "object"
+    },
+    "OffsetTable": {
+      "additionalProperties": false,
+      "properties": {
+        "offsets": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "title": "Offsets",
+          "type": "array"
+        },
+        "thresholds": {
+          "items": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "title": "Thresholds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "thresholds",
+        "offsets"
+      ],
+      "title": "OffsetTable",
       "type": "object"
     },
     "Outcome": {
@@ -1608,6 +2043,7 @@
             "discriminator": {
               "mapping": {
                 "add_progress": "#/$defs/AddProgress",
+                "advance_act": "#/$defs/AdvanceAct",
                 "end_scenario": "#/$defs/EndScenario",
                 "enter_interrupt": "#/$defs/EnterInterrupt",
                 "exit_interrupt": "#/$defs/ExitInterrupt",
@@ -1650,6 +2086,9 @@
               },
               {
                 "$ref": "#/$defs/EndScenario"
+              },
+              {
+                "$ref": "#/$defs/AdvanceAct"
               }
             ]
           },
@@ -1675,32 +2114,58 @@
       },
       "required": [
         "effects",
-        "narration_seed",
-        "text"
+        "text",
+        "narration_seed"
       ],
       "title": "OutcomeBlock",
       "type": "object"
     },
+    "Polarity": {
+      "enum": [
+        "positive_up",
+        "negative_up"
+      ],
+      "title": "Polarity",
+      "type": "string"
+    },
     "ProgressDef": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Id",
           "type": "string"
         },
         "initial": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Initial",
           "type": "integer"
         },
         "max": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Max",
           "type": "integer"
         },
         "min": {
           "default": 0,
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Min",
           "type": "integer"
@@ -1776,6 +2241,16 @@
       "title": "Repeat",
       "type": "string"
     },
+    "RewardClass": {
+      "enum": [
+        "none",
+        "minor",
+        "standard",
+        "major"
+      ],
+      "title": "RewardClass",
+      "type": "string"
+    },
     "RiskLevel": {
       "enum": [
         "low",
@@ -1790,7 +2265,7 @@
       "enum": [
         "small",
         "medium",
-        "large"
+        "acts_test"
       ],
       "title": "ScaleTier",
       "type": "string"
@@ -1799,6 +2274,7 @@
       "additionalProperties": false,
       "properties": {
         "act": {
+          "maxLength": 64,
           "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Act",
           "type": "string"
@@ -1811,6 +2287,7 @@
           "type": "array"
         },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -1844,16 +2321,19 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:OV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Id",
           "type": "string"
         },
         "order": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Order",
           "type": "integer"
         },
         "scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Scene",
           "type": "string"
@@ -1965,6 +2445,7 @@
           "type": "boolean"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:FL_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Var",
           "type": "string"
@@ -1987,11 +2468,13 @@
           "type": "string"
         },
         "value": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Value",
           "type": "integer"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Var",
           "type": "string"
@@ -2018,15 +2501,25 @@
         "archetype_data": {
           "$ref": "#/$defs/InvestigationData"
         },
+        "entry_hooks": {
+          "items": {
+            "$ref": "#/$defs/EntryHook"
+          },
+          "title": "Entry Hooks",
+          "type": "array"
+        },
         "progress_spines": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:PG_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
             "type": "string"
           },
           "title": "Progress Spines",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "start_scene": {
+          "maxLength": 64,
           "pattern": "^(?:SC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Start Scene",
           "type": "string"
@@ -2045,6 +2538,7 @@
       "additionalProperties": false,
       "properties": {
         "count": {
+          "maximum": 9007199254740991,
           "minimum": 1,
           "title": "Count",
           "type": "integer"
@@ -2055,6 +2549,7 @@
           "type": "string"
         },
         "var": {
+          "maxLength": 64,
           "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Var",
           "type": "string"
@@ -2149,6 +2644,7 @@
       "properties": {
         "events": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
             "type": "string"
           },
@@ -2156,6 +2652,7 @@
           "type": "array"
         },
         "tick": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Tick",
           "type": "integer"
@@ -2175,11 +2672,13 @@
           "$ref": "#/$defs/Direction"
         },
         "event": {
+          "maxLength": 64,
           "pattern": "^(?:EV_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$",
           "title": "Event",
           "type": "string"
         },
         "tier": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Tier",
           "type": "integer"
@@ -2197,6 +2696,7 @@
       "additionalProperties": false,
       "properties": {
         "index": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Index",
           "type": "integer"
@@ -2216,6 +2716,31 @@
     "TieredDef": {
       "additionalProperties": false,
       "properties": {
+        "act": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Act"
+        },
+        "cost_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "cross_events": {
           "items": {
             "$ref": "#/$defs/TierCrossDef"
@@ -2223,12 +2748,38 @@
           "title": "Cross Events",
           "type": "array"
         },
+        "disp_class": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DispClass"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entry_binding": {
+          "anyOf": [
+            {
+              "const": "erosion",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entry Binding"
+        },
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:CS_[a-z0-9]+(?:_[a-z0-9]+)*|DP_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
         },
         "initial": {
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Initial",
           "type": "integer"
@@ -2241,9 +2792,33 @@
           "title": "Kind",
           "type": "string"
         },
+        "meta_binding": {
+          "anyOf": [
+            {
+              "const": "erosion",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meta Binding"
+        },
         "note": {
           "title": "Note",
           "type": "string"
+        },
+        "polarity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Polarity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "tiers": {
           "items": {
@@ -2269,11 +2844,13 @@
       "additionalProperties": false,
       "properties": {
         "steps_per_tick": {
+          "maximum": 9007199254740991,
           "minimum": 1,
           "title": "Steps Per Tick",
           "type": "integer"
         },
         "ticks": {
+          "maximum": 9007199254740991,
           "minimum": 1,
           "title": "Ticks",
           "type": "integer"
@@ -2290,6 +2867,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:TM_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
@@ -2315,10 +2893,12 @@
             "minItems": 2,
             "prefixItems": [
               {
+                "maxLength": 64,
                 "pattern": "^(?:TM_[a-z0-9]+(?:_[a-z0-9]+)*)$",
                 "type": "string"
               },
               {
+                "maxLength": 64,
                 "pattern": "^(?:TM_[a-z0-9]+(?:_[a-z0-9]+)*)$",
                 "type": "string"
               }
@@ -2326,7 +2906,8 @@
             "type": "array"
           },
           "title": "Before",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "points": {
           "items": {
@@ -2405,18 +2986,21 @@
       "additionalProperties": false,
       "properties": {
         "id": {
+          "maxLength": 64,
           "pattern": "^(?:TW_[a-z0-9]+(?:_[a-z0-9]+)*)$",
           "title": "Id",
           "type": "string"
         },
         "reinterprets": {
           "items": {
+            "maxLength": 64,
             "pattern": "^(?:FC_[a-z0-9]+(?:_[a-z0-9]+)*)$",
             "type": "string"
           },
           "minItems": 1,
           "title": "Reinterprets",
-          "type": "array"
+          "type": "array",
+          "uniqueItems": true
         },
         "statement": {
           "title": "Statement",
@@ -2434,8 +3018,12 @@
   },
   "additionalProperties": false,
   "properties": {
-    "clock": {
-      "$ref": "#/$defs/ClockDef"
+    "codex_entries": {
+      "items": {
+        "$ref": "#/$defs/CodexEntry"
+      },
+      "title": "Codex Entries",
+      "type": "array"
     },
     "endings": {
       "items": {
@@ -2474,9 +3062,6 @@
     "structure": {
       "$ref": "#/$defs/Structure"
     },
-    "time": {
-      "$ref": "#/$defs/TimeModel"
-    },
     "truth": {
       "$ref": "#/$defs/Truth"
     }
@@ -2485,8 +3070,6 @@
     "meta",
     "truth",
     "qualities",
-    "time",
-    "clock",
     "structure",
     "scenes",
     "events",

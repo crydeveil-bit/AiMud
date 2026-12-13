@@ -5,12 +5,15 @@
 
 from typing import Literal
 
-from aimud.contracts.constants import ContractModel
+from pydantic import Field
+
+from aimud.contracts.constants import ContractModel, FiniteNumber
+from aimud.contracts.entry import EntryContext
 from aimud.contracts.enums import Severity
 from aimud.contracts.ids import ActionId
 from aimud.contracts.oracle import ChoiceTrace
 
-# ---- V1 字段级
+# V1
 E_SCHEMA = "E_SCHEMA"
 E_ID_FORMAT = "E_ID_FORMAT"
 E_VARIANT_DEFAULT = "E_VARIANT_DEFAULT"
@@ -20,16 +23,20 @@ E_SEED_EMPTY = "E_SEED_EMPTY"
 E_SEED_RANGE = "E_SEED_RANGE"
 E_TEXT_CHARS = "E_TEXT_CHARS"
 E_SUPPORT_EMPTY = "E_SUPPORT_EMPTY"
+E_TEXT_EMPTY = "E_TEXT_EMPTY"
 
-# ---- V2 单模型级（顺序即报告优先级）
+# V2
 E_OUTCOME_KEYS = "E_OUTCOME_KEYS"
 E_DISPLAY_DEF = "E_DISPLAY_DEF"
 E_EVENT_DEF = "E_EVENT_DEF"
 E_RANGE_DEF = "E_RANGE_DEF"
 E_TIER_DEF = "E_TIER_DEF"
 E_EFFECT_AFTER_END = "E_EFFECT_AFTER_END"
+E_ACT_FIELD = "E_ACT_FIELD"
+E_OFFSET_DEF = "E_OFFSET_DEF"
+E_TERMINAL_TAGS = "E_TERMINAL_TAGS"
 
-# ---- V3 全剧本静态
+# V3
 E_ID_DUP = "E_ID_DUP"
 E_REF_MISSING = "E_REF_MISSING"
 E_LOCAL_SCOPE = "E_LOCAL_SCOPE"
@@ -56,14 +63,27 @@ E_CP_CONSUME = "E_CP_CONSUME"
 E_CP_SHARED = "E_CP_SHARED"
 E_CP_GATED = "E_CP_GATED"
 E_CP_COUNT = "E_CP_COUNT"
+E_ACT_SCOPE = "E_ACT_SCOPE"
+E_ACT_ADVANCE = "E_ACT_ADVANCE"
+E_ENDING_META = "E_ENDING_META"
+E_HOOK_DEF = "E_HOOK_DEF"
+E_HOOK_NO_WITNESS = "E_HOOK_NO_WITNESS"
+E_CODEX_DEF = "E_CODEX_DEF"
+E_SUMMARY_DEF = "E_SUMMARY_DEF"
+E_CATALOG_REQUIRED = "E_CATALOG_REQUIRED"
+E_QUERY_LIMIT = "E_QUERY_LIMIT"
 
-# ---- LOAD 加载层
+# LOAD
 E_HASH_MISMATCH = "E_HASH_MISMATCH"
 E_METRIC_UNKNOWN = "E_METRIC_UNKNOWN"
+E_ACTIVE_RUN_UPGRADE = "E_ACTIVE_RUN_UPGRADE"
+E_REPLAY_DIVERGED = "E_REPLAY_DIVERGED"
+E_VERSION_LOCK = "E_VERSION_LOCK"
 
-# ---- V4 可达性与性质
+# V4
+E_BRANCH_BUDGET = "E_BRANCH_BUDGET"
+E_EDGE_BUDGET = "E_EDGE_BUDGET"
 E_STATE_BUDGET = "E_STATE_BUDGET"
-E_METRIC_MISSING = "E_METRIC_MISSING"
 E_FAULT_REACHABLE = "E_FAULT_REACHABLE"
 E_DEAD_SCENE = "E_DEAD_SCENE"
 E_DEAD_ACTION = "E_DEAD_ACTION"
@@ -78,24 +98,31 @@ E_CP_MID_NO_EFFECT = "E_CP_MID_NO_EFFECT"
 E_REDUNDANCY = "E_REDUNDANCY"
 E_REDUNDANCY_FINAL = "E_REDUNDANCY_FINAL"
 W_DEAD_DISPLAY = "W_DEAD_DISPLAY"
-# E_METRIC_<NAME> / W_METRIC_<NAME> 是模板，见 metric_code()
+E_SUMMARY_UNDELIVERED = "E_SUMMARY_UNDELIVERED"
+E_EVENT_AT_ENTRY = "E_EVENT_AT_ENTRY"
+E_CP_CROSS_ACT = "E_CP_CROSS_ACT"
+E_CP_FINAL_NO_EFFECT = "E_CP_FINAL_NO_EFFECT"
+E_CP_FINAL_BYPASS = "E_CP_FINAL_BYPASS"
+W_HOOK_EXCLUSIVE = "W_HOOK_EXCLUSIVE"
+W_ACT_STATES = "W_ACT_STATES"
 
-# ---- TEXT 文本代码门禁（M12a）
+# TEXT
 E_TEXT_DEAD_VARIANT = "E_TEXT_DEAD_VARIANT"
 E_SPOILER_TERM = "E_SPOILER_TERM"
 E_INTERACTABLE_UNCOVERED = "E_INTERACTABLE_UNCOVERED"
 E_CP_ASYMMETRIC = "E_CP_ASYMMETRIC"
+E_TEXT_LENGTH = "E_TEXT_LENGTH"
 
-# ---- MODEL 文本模型门禁（M12a，编译期）
+# MODEL
 M_UNDECLARED_INTERACTABLE = "M_UNDECLARED_INTERACTABLE"
 M_SEMANTIC_SPOILER = "M_SEMANTIC_SPOILER"
 M_OPTION_LEAK = "M_OPTION_LEAK"
 M_BLIND_INFERENCE_FAIL = "M_BLIND_INFERENCE_FAIL"
 
-# ---- 补丁（Phase 1）
+# PATCH
 E_PATCH_SCOPE = "E_PATCH_SCOPE"
 
-# ---- 运行时故障码（由 ScenarioFault 携带）
+# FAULT
 F_PROGRESS_RANGE = "F_PROGRESS_RANGE"
 F_ITEM_RANGE = "F_ITEM_RANGE"
 F_FLAG_IRREVERSIBLE = "F_FLAG_IRREVERSIBLE"
@@ -106,10 +133,19 @@ F_NESTED_INTERRUPT = "F_NESTED_INTERRUPT"
 F_NOT_IN_INTERRUPT = "F_NOT_IN_INTERRUPT"
 F_CASCADE_DEPTH = "F_CASCADE_DEPTH"
 F_ORACLE_CONTRACT = "F_ORACLE_CONTRACT"
+F_ACT_SCOPE = "F_ACT_SCOPE"
+F_ACT_ADVANCE = "F_ACT_ADVANCE"
 
-# ---- 分层集合（M2 据此把 Pydantic 内建错误类型映射为 E_SCHEMA，见 D5）
-V1_CODES: frozenset[str] = frozenset(
-    {
+# CATALOG
+E_CATALOG_DEF = "E_CATALOG_DEF"
+
+# RELEASE
+E_METRIC_MISSING = "E_METRIC_MISSING"
+E_NO_MENU_PLAN = "E_NO_MENU_PLAN"
+
+# 同层从左到右优先。迁移、指标配置结构错误用 E_SCHEMA，开局重放不一致用 E_REPLAY_DIVERGED。
+CODE_PRIORITY: dict[str, tuple[str, ...]] = {
+    "V1": (
         E_SCHEMA,
         E_ID_FORMAT,
         E_VARIANT_DEFAULT,
@@ -119,20 +155,20 @@ V1_CODES: frozenset[str] = frozenset(
         E_SEED_RANGE,
         E_TEXT_CHARS,
         E_SUPPORT_EMPTY,
-    }
-)
-V2_CODES: frozenset[str] = frozenset(
-    {
+        E_TEXT_EMPTY,
+    ),
+    "V2": (
         E_OUTCOME_KEYS,
         E_DISPLAY_DEF,
         E_EVENT_DEF,
         E_RANGE_DEF,
         E_TIER_DEF,
         E_EFFECT_AFTER_END,
-    }
-)
-V3_CODES: frozenset[str] = frozenset(
-    {
+        E_ACT_FIELD,
+        E_OFFSET_DEF,
+        E_TERMINAL_TAGS,
+    ),
+    "V3": (
         E_ID_DUP,
         E_REF_MISSING,
         E_LOCAL_SCOPE,
@@ -159,12 +195,27 @@ V3_CODES: frozenset[str] = frozenset(
         E_CP_SHARED,
         E_CP_GATED,
         E_CP_COUNT,
-    }
-)
-V4_CODES: frozenset[str] = frozenset(
-    {
+        E_ACT_SCOPE,
+        E_ACT_ADVANCE,
+        E_ENDING_META,
+        E_HOOK_DEF,
+        E_HOOK_NO_WITNESS,
+        E_CODEX_DEF,
+        E_SUMMARY_DEF,
+        E_CATALOG_REQUIRED,
+        E_QUERY_LIMIT,
+    ),
+    "LOAD": (
+        E_HASH_MISMATCH,
+        E_METRIC_UNKNOWN,
+        E_ACTIVE_RUN_UPGRADE,
+        E_REPLAY_DIVERGED,
+        E_VERSION_LOCK,
+    ),
+    "V4": (
+        E_BRANCH_BUDGET,
+        E_EDGE_BUDGET,
         E_STATE_BUDGET,
-        E_METRIC_MISSING,
         E_FAULT_REACHABLE,
         E_DEAD_SCENE,
         E_DEAD_ACTION,
@@ -179,18 +230,29 @@ V4_CODES: frozenset[str] = frozenset(
         E_REDUNDANCY,
         E_REDUNDANCY_FINAL,
         W_DEAD_DISPLAY,
-    }
-)
-LOAD_CODES: frozenset[str] = frozenset({E_HASH_MISMATCH, E_METRIC_UNKNOWN})
-TEXT_CODES: frozenset[str] = frozenset(
-    {E_TEXT_DEAD_VARIANT, E_SPOILER_TERM, E_INTERACTABLE_UNCOVERED, E_CP_ASYMMETRIC}
-)
-MODEL_CODES: frozenset[str] = frozenset(
-    {M_UNDECLARED_INTERACTABLE, M_SEMANTIC_SPOILER, M_OPTION_LEAK, M_BLIND_INFERENCE_FAIL}
-)
-PATCH_CODES: frozenset[str] = frozenset({E_PATCH_SCOPE})
-FAULT_CODES: frozenset[str] = frozenset(
-    {
+        E_SUMMARY_UNDELIVERED,
+        E_EVENT_AT_ENTRY,
+        E_CP_CROSS_ACT,
+        E_CP_FINAL_NO_EFFECT,
+        E_CP_FINAL_BYPASS,
+        W_HOOK_EXCLUSIVE,
+        W_ACT_STATES,
+    ),
+    "TEXT": (
+        E_TEXT_DEAD_VARIANT,
+        E_SPOILER_TERM,
+        E_INTERACTABLE_UNCOVERED,
+        E_CP_ASYMMETRIC,
+        E_TEXT_LENGTH,
+    ),
+    "MODEL": (
+        M_UNDECLARED_INTERACTABLE,
+        M_SEMANTIC_SPOILER,
+        M_OPTION_LEAK,
+        M_BLIND_INFERENCE_FAIL,
+    ),
+    "PATCH": (E_PATCH_SCOPE,),
+    "FAULT": (
         F_PROGRESS_RANGE,
         F_ITEM_RANGE,
         F_FLAG_IRREVERSIBLE,
@@ -201,19 +263,32 @@ FAULT_CODES: frozenset[str] = frozenset(
         F_NOT_IN_INTERRUPT,
         F_CASCADE_DEPTH,
         F_ORACLE_CONTRACT,
-    }
-)
-ALL_CODES: frozenset[str] = (
-    V1_CODES
-    | V2_CODES
-    | V3_CODES
-    | V4_CODES
-    | LOAD_CODES
-    | TEXT_CODES
-    | MODEL_CODES
-    | PATCH_CODES
-    | FAULT_CODES
-)
+        F_ACT_SCOPE,
+        F_ACT_ADVANCE,
+    ),
+    "CATALOG": (E_CATALOG_DEF,),
+    "RELEASE": (
+        E_METRIC_MISSING,
+        E_NO_MENU_PLAN,
+    ),
+}
+V1_CODES = frozenset(CODE_PRIORITY["V1"])
+V2_CODES = frozenset(CODE_PRIORITY["V2"])
+V3_CODES = frozenset(CODE_PRIORITY["V3"])
+LOAD_CODES = frozenset(CODE_PRIORITY["LOAD"])
+V4_CODES = frozenset(CODE_PRIORITY["V4"])
+TEXT_CODES = frozenset(CODE_PRIORITY["TEXT"])
+MODEL_CODES = frozenset(CODE_PRIORITY["MODEL"])
+PATCH_CODES = frozenset(CODE_PRIORITY["PATCH"])
+FAULT_CODES = frozenset(CODE_PRIORITY["FAULT"])
+CATALOG_CODES = frozenset(CODE_PRIORITY["CATALOG"])
+RELEASE_CODES = frozenset(CODE_PRIORITY["RELEASE"])
+
+V2_ORDER = CODE_PRIORITY["V2"]
+ALL_CODES = frozenset(code for codes in CODE_PRIORITY.values() for code in codes)
+CODE_SEVERITY = {
+    code: Severity.warning if code.startswith("W_") else Severity.error for code in ALL_CODES
+}
 
 
 def issue_code_for(error_type: str) -> str:
@@ -229,6 +304,7 @@ def metric_code(name: str, hard: bool) -> str:
 class TraceStep(ContractModel):
     action: ActionId
     answers: ChoiceTrace
+    entry_context: EntryContext | None = None
 
 
 class Issue(ContractModel):
@@ -237,13 +313,14 @@ class Issue(ContractModel):
     message: str
     refs: list[str]
     trace: list[TraceStep] | None = None
-    layer: Literal["V1", "V2", "V3", "V4", "LOAD", "TEXT", "MODEL"]
+    layer: Literal["V1", "V2", "V3", "V4", "LOAD", "TEXT", "MODEL", "CATALOG", "RELEASE"]
 
 
 class Report(ContractModel):
     scenario_id: str
     issues: list[Issue]
-    stats: list[tuple[str, float]]
+    stats: list[tuple[str, FiniteNumber]]
+    stats_missing: list[tuple[str, str]] = Field(default_factory=list)
 
     @property
     def passed(self) -> bool:
