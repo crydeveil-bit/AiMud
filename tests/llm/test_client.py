@@ -232,3 +232,59 @@ def test_shared_batch_budget_stops_another_run_before_call(tmp_path):
     (abort,) = second.logs
     assert abort.run_id == "run-b" and abort.status == "budget_abort" and abort.cost_usd == 0
     assert sorted(_persisted(tmp_path), key=lambda log: log.run_id) == [*first.logs, abort]
+
+
+def test_safe_union_and_custom_rule_feedback(tmp_path):
+    from aimud.contracts.pipeline import DraftEvent
+
+    secret = f"Authorization: Bearer {uuid4().hex}"
+    valid = dict(id="EV_a", kind="tick", effects=[], text=[{"seed": "声"}], narration_seed="声")
+    bad = valid | {
+        "when": {"op": "all", "args": [{"op": secret}]},
+        "effects": [{"type": "give_item", "var": secret, secret: secret}],
+    }
+    client = FakeLLMClient([bad, valid | {"act": "AT_a"}, valid], log_dir=tmp_path)
+    response = client.generate_structured(
+        DraftEvent,
+        run_id="run-a",
+        layer="G2",
+        tier="strong",
+        system_prompt="system",
+        user_prompt="user",
+        prompt_version=_PROMPT,
+    )
+    assert "$.when.all.args.0:union_tag_invalid" in client.calls[1].user_prompt
+    assert "$.effects.0.give_item.var:E_ID_FORMAT" in client.calls[1].user_prompt
+    assert "E_ACT_FIELD 归属幕字段与类型或局部性不符" in client.calls[2].user_prompt
+    for text in [response.model_dump_json(), *(r.user_prompt for r in client.calls)]:
+        assert "Authorization" not in text and secret.split()[-1] not in text
+
+
+@pytest.mark.parametrize("failure", [ValueError, RecursionError])
+def test_json_parser_failure_is_charged_and_retried(tmp_path, monkeypatch, failure):
+    import json
+
+    malformed = "9" * 5000
+    original = json.loads
+
+    def decode(data, *args, **kwargs):
+        if data == malformed:
+            raise failure("secret")
+        return original(data, *args, **kwargs)
+
+    monkeypatch.setattr(json, "loads", decode)
+    client = FakeLLMClient(
+        [
+            Completion(malformed, input_tokens=12, output_tokens=35, cost_usd=0.25),
+            Completion(_VALID, cost_usd=0.1),
+        ],
+        config=_config(tmp_path),
+    )
+    response = _call(client)
+    assert response.attempts == 2
+    assert response.total_cost_usd == client.batch.runs["run-a"] == client.batch.total_usd == 0.35
+    first, second = _persisted(tmp_path)
+    assert (first.status, second.status) == ("schema_retry", "ok")
+    assert (first.input_tokens, first.output_tokens, first.cost_usd) == (12, 35, 0.25)
+    assert first.error_summary == "$:json_invalid"
+    assert client.calls[1].user_prompt == client.calls[0].user_prompt + "\n$:json_invalid"

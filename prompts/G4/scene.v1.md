@@ -5,3 +5,14 @@
 - 逐项履行 must_provide。不同 independent_group 须用不同来源，且不共享前置变量。survival_safe 要求无检定或每个结果均授予。禁止授予钩子物品。按 budgets 控制行为数、有效果的 once、局部变量与耗时。
 - 按合同中抉择点的顺序拼接 choice_candidates。每个候选匹配一个不同的本地行为，照录计划的 value 与正确标记。候选门槛、耗时、重复方式及检定统一，visible_when 使用 all 并直接含本题消费标记为假，每个结果均置该标记为真或结束剧本。不要用推理材料限制候选出现。
 - 各文本位恰好一个默认变体且排最后。知识否定只用于文本条件或零耗时纯展示行为的可见条件。不得虚构事实、泄露保密内容或暗示白名单外的互动。
+
+DSL 速查（仅填写本阶段允许的字段，括号内为参数）：
+Condition 按 op 区分：true()、all/any(args 非空条件数组)、not(arg 单个条件)、has(k)、at_scene(scene)、flag(var,value 布尔)。
+progress_cmp/item_cmp/tier_cmp(var,cmp,value)、clock_cmp(cmp,value)；cmp 选 eq/ne/lt/le/gt/ge，value 为非负整数。
+Effect 按 type 区分：set_progress(var,value 非负整数)、add_progress(var,delta 有符号整数)、grant_knowledge(k)、set_flag(var,value 布尔)。
+give_item/take_item(var,count 正整数)、move_to/enter_interrupt(scene)、exit_interrupt()、end_scenario(ending)、advance_act(act,entry)；后两种必须放末尾且所在块不带代价或态度标签。
+TieredDef 的 act 为空，tiers 依次编号 0..n-1（2≤n≤5），initial 与 cross_events.tier 在此范围；(tier,direction) 唯一，禁 (0,up) 和 (n-1,down)。
+kind=cost 用 CS_，必填 cost_class，disp_class 和 polarity 为空；kind=disposition 用 DP_，必填 disp_class 和 polarity，cost_class 为空。仅 cost 可设 meta_binding/entry_binding 为 erosion，后者至少三档。
+DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cross 的 act 为空。仅 conditional 必填 when 与 trigger_mode（once/on_edge），其余两字段均为空。
+DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
+outcomes 是 [结果名,结果块] 的数组，无检定仅 success，有检定按 check.outcomes_allowed 的顺序逐项对应。time_cost 为 0 时须 repeatable、无检定、无效果及代价或态度标签。

@@ -146,3 +146,24 @@ def test_real_validator_recheck(source):
     updated, changes = apply_patch_set(draft, direct.patch_set)
     assert changes and not errors(updated)
     assert errors(draft) == problems
+
+
+def test_structural_feedback_excludes_text_preferences(source):
+    patch = dict(
+        scope="SC_a",
+        mode="structural",
+        ops=[dict(op="set_field", target="AC_a__inspect", field="time_cost", value=1)],
+    )
+    client = FakeLLMClient([patch])
+    decide_repair(
+        strip_texts(source),
+        [failure(codes.E_DEAD_ACTION, "AC_a__inspect")],
+        llm_client=client,
+        run_id="test",
+        retries_in_stage=1,
+        feedback="检查字段路径",
+        content_prefs=("旧梦",),
+    )
+    payload = json.loads(client.calls[0].user_prompt)
+    assert payload["feedback"] == "检查字段路径"
+    assert "content_prefs" not in payload

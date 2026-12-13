@@ -58,6 +58,7 @@ class Manifest(BaseModel):
     entries: dict[str, Ref] = Field(default_factory=dict)
     retries: dict[str, int] = Field(default_factory=dict)
     feedback: str = ""
+    feedback_target: str = ""
     elapsed: float = 0.0
     spent: float = 0.0
     l0: int = 0

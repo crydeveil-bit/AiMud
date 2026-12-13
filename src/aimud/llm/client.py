@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ValidationError
 
+from aimud.contracts import issues
 from aimud.contracts.llm import (
     BudgetLimitExceeded,
     LLMCallLog,
@@ -22,7 +23,13 @@ from aimud.contracts.llm import (
     ProviderEndpoint,
 )
 from aimud.contracts.pipeline import Layer
-from aimud.llm.adapters import AnthropicAdapter, Completion, OpenAICompatibleAdapter, Transport
+from aimud.llm.adapters import (
+    AnthropicAdapter,
+    Completion,
+    OpenAICompatibleAdapter,
+    Transport,
+    _schema_nodes,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -64,6 +71,49 @@ class StructuredOutputError(ValueError):
         super().__init__(f"结构化输出校验失败，共 {len(logs)} 次尝试：{logs[-1].error_summary}")
 
 
+# 只允许消息模板不插入原始值的错误。即使禁用 context，msg 仍可能含输入。
+_STATIC_MESSAGES = {
+    issues.E_TIER_DEF,
+    issues.E_EVENT_DEF,
+    issues.E_ACT_FIELD,
+    issues.E_OFFSET_DEF,
+    issues.E_DISPLAY_DEF,
+    issues.E_RANGE_DEF,
+    issues.E_VARIANT_DEFAULT,
+    issues.E_SEED_EMPTY,
+    issues.E_SUPPORT_EMPTY,
+    issues.E_EFFECT_AFTER_END,
+    issues.E_TERMINAL_TAGS,
+    issues.E_TEXT_EMPTY,
+    "missing",
+    "extra_forbidden",
+    "int_type",
+    "string_type",
+    "bool_type",
+    "list_type",
+    "dict_type",
+    "literal_error",
+    "enum",
+    "greater_than",
+    "greater_than_equal",
+    "less_than",
+    "less_than_equal",
+    "string_pattern_mismatch",
+}
+
+
+def _safe_message(code: str, message: str) -> str:
+    if code in _STATIC_MESSAGES:
+        return message
+    if code == issues.E_OUTCOME_KEYS:
+        return "outcomes 的结果集合/顺序与检定声明不符"
+    if code == issues.E_ID_FORMAT:
+        return "ID 必须符合字段的 pattern 和 maxLength"
+    if code == "union_tag_invalid":
+        return "判别字段必须使用对应分支声明的值"
+    return ""
+
+
 def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
     try:
         if isinstance(data, BaseModel):
@@ -71,23 +121,30 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
         elif isinstance(data, (str, bytes)):
             data = json.loads(data)
         return schema.model_validate(data), ""
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return None, "$:json_invalid"
     except ValidationError as exc:
-        # 不回显请求、输入值或可能含敏感信息的自定义错误消息。
         errors = exc.errors(include_url=False, include_input=False, include_context=False)
-        # 仅保留 Schema 中出现的字段和数组下标，拒绝回显模型自造的键。
-        root = schema.model_json_schema()
-        names = set(root.get("properties", {}))
-        for definition in root.get("$defs", {}).values():
-            names.update(definition.get("properties", {}))
+        names: set[str] = set()
+        for node in _schema_nodes(schema.model_json_schema()):
+            names.update(node.get("properties", {}))
+            names.update(node.get("$defs", {}))
+            names.update(node.get("discriminator", {}).get("mapping", {}))
+            if isinstance(node.get("const"), str):
+                names.add(node["const"])
+            names.update(v for v in node.get("enum", []) if isinstance(v, str))
 
         def safe_key(key: str | int) -> str:
             return str(key) if isinstance(key, int) or key in names else "*"
 
-        return None, " | ".join(
-            ".".join(["$", *map(safe_key, e["loc"])]) + ":" + e["type"] for e in errors[:12]
-        )[:1000]
+        summaries = []
+        for error in errors[:12]:
+            path = ".".join(["$", *map(safe_key, error["loc"])])
+            code = error["type"]
+            message = _safe_message(code, error["msg"])
+            summaries.append(f"{path}:{code} {message}".rstrip())
+        return None, " | ".join(summaries)[:1000]
+    except (ValueError, RecursionError):
+        # JSONDecodeError、UnicodeDecodeError 及超长整数解析错误都属于 ValueError。
+        return None, "$:json_invalid"
 
 
 class DefaultLLMClient:

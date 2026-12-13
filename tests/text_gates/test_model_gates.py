@@ -79,9 +79,16 @@ def test_light_reviews_and_issue_locations(acts, reject):
                 return {"undeclared": ["钟座", "钟座"]}
             return {"undeclared": []}
         assert request.prompt_version == spoiler and request.system_prompt == system_b
-        assert set(payload) == {"text", "forbidden_facts"}
-        forbidden[payload["text"]] = payload["forbidden_facts"]
-        return {"spoiler": reject and payload["text"] == "值班室有三面舷窗，每面窗外都有人挥手。"}
+        assert set(payload) == {"items", "forbidden_facts"}
+        items = payload["items"]
+        assert 1 <= len(items) <= 12
+        assert [i["id"] for i in items] == list(range(len(items)))
+        flagged = []
+        for item in items:
+            forbidden[item["text"]] = payload["forbidden_facts"]
+            if reject and item["text"] == "值班室有三面舷窗，每面窗外都有人挥手。":
+                flagged.extend([item["id"]] * 2)
+        return {"flagged": flagged}
 
     client = FakeLLMClient(respond)
     found = run_model_gates(
@@ -97,6 +104,7 @@ def test_light_reviews_and_issue_locations(acts, reject):
     else:
         assert found == []
 
+    assert len(client.calls) - len(scenes) < len(forbidden)
     assert len(scenes) == len(sc.scenes)
     deck = scenes[idx.scene_ids.index("SC_b")]
     assert deck["interactables"] == [{"name": "渡船", "aliases": ["无名船"]}]
@@ -135,7 +143,7 @@ def test_spoiler_requires_both_minimum_and_visibility(acts):
         if request.prompt_version == "M12a/interactables.v1":
             return {"undeclared": []}
         sent.append(json.loads(request.user_prompt))
-        return {"spoiler": False}
+        return {"flagged": []}
 
     found = run_model_gates(
         sc, idx, samples, contracts=[], llm_client=FakeLLMClient(respond), run_id="scope"
@@ -143,8 +151,38 @@ def test_spoiler_requires_both_minimum_and_visibility(acts):
     assert found == []
     assert sent == [
         {
-            "text": "航标在图上对齐了。值班室里有三面舷窗。",
+            "items": [{"id": 0, "text": "航标在图上对齐了。值班室里有三面舷窗。"}],
             "forbidden_facts": ["石缆是真正的登船索。"],
         },
-        {"text": "水痕爬上了你的手背。", "forbidden_facts": [f.statement for f in sc.truth.facts]},
+        {
+            "items": [{"id": 0, "text": "水痕爬上了你的手背。"}],
+            "forbidden_facts": [f.statement for f in sc.truth.facts],
+        },
     ]
+
+
+def test_spoiler_batch_bounds_retry_and_order(acts, monkeypatch):
+    sc, idx, _ = acts
+    slot = SimpleNamespace(
+        name="SC_c/first_visit", act="AT_c", fixed_facts=None, texts=[str(i) for i in range(13)]
+    )
+    monkeypatch.setattr("aimud.text_gates.model_gates._slots", lambda *_: [slot])
+    samples = SimpleNamespace(
+        text_usage=[TextUsage(slot.name, i, 1, frozenset(), False) for i in range(13)]
+    )
+    sizes = []
+
+    def respond(req):
+        if req.prompt_version == "M12a/interactables.v1":
+            return {"undeclared": []}
+        items = json.loads(req.user_prompt.splitlines()[0])["items"]
+        sizes.append(len(items))
+        if len(items) == 12:
+            return {"flagged": [11, 0, 0]}
+        return {"flagged": [1] if req.attempt == 1 else [0]}
+
+    found = run_model_gates(
+        sc, idx, samples, contracts=[], llm_client=FakeLLMClient(respond), run_id="batch"
+    )
+    assert sizes == [12, 1, 1]
+    assert [i.refs for i in found] == [[slot.name, str(i)] for i in (0, 11, 12)]

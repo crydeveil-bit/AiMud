@@ -4,8 +4,11 @@ import warnings
 from collections import Counter
 from collections.abc import Iterable
 
+from pydantic_core import PydanticCustomError
+
 from aimud.archetypes.planning import required_redundancy, validate_macro_investigation
 from aimud.compiler.common import GateError, envelope, invoke
+from aimud.compiler.g3_skeleton import build_topology_skeleton
 from aimud.contracts import issues
 from aimud.contracts.conditions import CondAll, CondHas
 from aimud.contracts.config import ScaleConfig
@@ -15,7 +18,15 @@ from aimud.contracts.enums import EndingType, EventKind, RewardClass, TriggerMod
 from aimud.contracts.ids import is_local_id
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.meta import Catalog
-from aimud.contracts.pipeline import GenSpec, LayerEnvelope, MacroPlan, SeedCard
+from aimud.contracts.pipeline import (
+    EndingPlan,
+    GenSpec,
+    GlobalEventDraft,
+    LayerEnvelope,
+    MacroPlan,
+    SeedCard,
+    _validate_order,
+)
 from aimud.contracts.truth import Truth
 
 
@@ -284,6 +295,12 @@ def generate_macro(
         feedback=feedback,
     )
     plan = response.parsed
+    owners: list[EndingPlan | GlobalEventDraft] = [*plan.endings, *plan.global_events]
+    for owner in owners:
+        try:
+            _validate_order(owner.text_variants)
+        except PydanticCustomError as exc:
+            raise GateError(issues.E_VARIANT_DEFAULT, exc.message(), owner.id) from exc
     if problems := validate_macro_investigation(plan, scale):
         raise GateError.from_issues(problems)
     visible = _dimensions(plan, scale)
@@ -296,5 +313,7 @@ def generate_macro(
     _catalog(plan, catalog)
     _endings(plan, spec, visible)
     _clock(plan)
+    # 用相同种子预演 G3 的纯代码部分，预算、入口和事件绑定错误须由 G2 修正。
+    build_topology_skeleton(spec.seed, seed_card.content, plan, scale)
     _budget_hints(plan, visible, scale)
     return envelope("G2", plan, [seed_card.content_hash, truth.content_hash], response)

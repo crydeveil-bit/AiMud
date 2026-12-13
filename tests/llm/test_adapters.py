@@ -114,7 +114,7 @@ def test_http_503_exhausts_retries(credential: str, retry_target, raised: bool) 
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404])
-def test_non_retryable_http_status_fails_immediately(
+def test_non_retryable_http_status_does_not_back_off(
     credential: str, retry_target, status: int
 ) -> None:
     adapter_class, endpoint, _, _ = retry_target
@@ -125,7 +125,8 @@ def test_non_retryable_http_status_fails_immediately(
             endpoint, TickPlan, "system", "user", None
         )
     assert str(error.value) == f"模型请求返回 HTTP {status}"
-    assert transport.call_count == 1
+    expected = 3 if status == 400 and adapter_class is OpenAICompatibleAdapter else 1
+    assert transport.call_count == expected
     assert delays == []
 
 
@@ -361,3 +362,66 @@ def test_bad_usage_cannot_reduce_spending(credential: str, cached: object) -> No
     adapter = OpenAICompatibleAdapter(Mock(return_value=(200, body)))
     with pytest.raises(AdapterError, match="token"):
         adapter.send(_endpoint("openai_compatible"), TickPlan, "系统", "用户", None)
+
+
+def test_cached_mode_recovers_from_new_400(credential):
+    ok = (200, _openai({"content": "{}"}))
+    transport = Mock(side_effect=[(400, b""), ok, ok, (400, b""), ok, ok])
+    adapter = OpenAICompatibleAdapter(transport)
+    for expected in (2, 3, 5, 6):
+        adapter.send(_endpoint("openai_compatible"), MacroPlan, "sys", "user", None)
+        assert transport.call_count == expected
+    bodies = [json.loads(c.args[0].data) for c in transport.call_args_list]
+    assert bodies[1] == bodies[2] == bodies[3]
+    assert bodies[4] == bodies[5]
+    assert bodies[5]["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.parametrize(
+    "headers, expected",
+    [
+        (["0", "17", "500", "NaN"], [1, 17, 120, 60]),
+        ([None, "bad", None, None], [10, 20, 40, 60]),
+    ],
+)
+def test_rate_limit_delays(credential, retry_target, headers, expected):
+    cls, endpoint, body, _ = retry_target
+    errors = [
+        HTTPError("https://provider.invalid", 429, "", {"Retry-After": h}, BytesIO())
+        if h
+        else (429, b"")
+        for h in headers
+    ]
+    delays = []
+    cls(Mock(side_effect=[*errors, (200, body)]), sleep=delays.append).send(
+        endpoint, TickPlan, "system", "user", None
+    )
+    assert delays == expected
+
+
+@pytest.mark.parametrize("use_tools", [True, False])
+def test_simple_schema_fallback_and_cache(credential, use_tools):
+    from pydantic import ValidationError
+
+    from aimud.text_gates.model_gates import _spoiler_schema
+
+    schema = _spoiler_schema(3)
+    raw = schema.model_json_schema()
+    assert "$defs" not in raw and raw["properties"]["flagged"]["items"]["exclusiveMaximum"] == 3
+    simplified = _simplify_wire_schema(raw)
+    assert simplified["properties"]["flagged"]["items"] == {"type": "integer"}
+    assert _simplify_wire_schema({"type": "number", "exclusiveMinimum": 0}) == {"type": "number"}
+    ok = (200, _openai({"content": '{"flagged":[1]}'}))
+    failures = 2 if use_tools else 1
+    transport = Mock(side_effect=[(400, b"")] * failures + [ok, ok])
+    adapter = OpenAICompatibleAdapter(transport, use_tools=use_tools)
+    for _ in range(2):
+        adapter.send(_endpoint("openai_compatible"), schema, "system", "user", None)
+    payloads = [json.loads(c.args[0].data) for c in transport.call_args_list]
+    if use_tools:
+        assert payloads[1]["tools"][0]["function"]["parameters"] == simplified
+    assert payloads[-2] == payloads[-1]
+    assert payloads[-1]["response_format"] == {"type": "json_object"}
+    assert "exclusiveMaximum" in payloads[-1]["messages"][0]["content"]
+    with pytest.raises(ValidationError):
+        schema.model_validate({"flagged": [3]})

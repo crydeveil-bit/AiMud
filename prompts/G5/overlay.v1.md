@@ -3,3 +3,14 @@
 可依据时钟、侵蚀档位、已见知识或局部状态留下克制的环境变化与征兆。每段只给渲染种子，不写成品正文，不能暗示新的交互或泄露尚未获得的事实。没有合适的补充时返回两个空列表。
 
 label_variants 只指向已有的行为，每个变体的 when 都要非空，原行为已含最后的默认变体。scene_overlays 每项使用独立的 OV 编号、已存在的 scene、when、order 与 narration_seed。局部编号必须与所在场景匹配。条件只能引用所在场景局部变量、本幕变量、上一幕明确传入的接口变量与全局档位。
+
+DSL 速查（仅填写本阶段允许的字段，括号内为参数）：
+Condition 按 op 区分：true()、all/any(args 非空条件数组)、not(arg 单个条件)、has(k)、at_scene(scene)、flag(var,value 布尔)。
+progress_cmp/item_cmp/tier_cmp(var,cmp,value)、clock_cmp(cmp,value)；cmp 选 eq/ne/lt/le/gt/ge，value 为非负整数。
+Effect 按 type 区分：set_progress(var,value 非负整数)、add_progress(var,delta 有符号整数)、grant_knowledge(k)、set_flag(var,value 布尔)。
+give_item/take_item(var,count 正整数)、move_to/enter_interrupt(scene)、exit_interrupt()、end_scenario(ending)、advance_act(act,entry)；后两种必须放末尾且所在块不带代价或态度标签。
+TieredDef 的 act 为空，tiers 依次编号 0..n-1（2≤n≤5），initial 与 cross_events.tier 在此范围；(tier,direction) 唯一，禁 (0,up) 和 (n-1,down)。
+kind=cost 用 CS_，必填 cost_class，disp_class 和 polarity 为空；kind=disposition 用 DP_，必填 disp_class 和 polarity，cost_class 为空。仅 cost 可设 meta_binding/entry_binding 为 erosion，后者至少三档。
+DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cross 的 act 为空。仅 conditional 必填 when 与 trigger_mode（once/on_edge），其余两字段均为空。
+DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
+本层只补非默认项，label_variants[].variants 每项必填 when 和 seed。scene_overlays 用 narration_seed。效果、事件、档位仅供理解上下文，不输出。

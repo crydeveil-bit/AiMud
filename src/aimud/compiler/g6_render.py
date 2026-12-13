@@ -1,5 +1,6 @@
 """按单场景或全局范围请求渲染。逐调用校验文本位，禁止跨场补写。"""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +30,8 @@ def render_jobs(
     structural: LayerEnvelope[StructuralScenario],
     g3: LayerEnvelope[G3Artifact],
     analysis: Analysis,
+    *,
+    content_prefs: Sequence[str] = (),
 ) -> list[RenderJob]:
     sc = structural.content
     style = (Path(__file__).resolve().parents[3] / "docs/design/style-guide.md").read_text(
@@ -74,6 +77,8 @@ def render_jobs(
             "codex": [] if scene else sc.codex_entries,
             "acts": [] if scene else sc.structure.acts,
         }
+        if content_prefs:
+            payload["content_prefs"] = list(content_prefs)
         jobs.append(RenderJob(scope, tuple(slots), payload))
     return jobs
 
@@ -107,10 +112,11 @@ def render_bundle(
     llm_client: LLMClient,
     run_id: str,
     feedback: str = "",
+    content_prefs: Sequence[str] = (),
 ) -> LayerEnvelope[TextRenderBundle]:
     replies = [
         render_part(job, llm_client=llm_client, run_id=run_id, feedback=feedback)
-        for job in render_jobs(structural, g3, analysis)
+        for job in render_jobs(structural, g3, analysis, content_prefs=content_prefs)
     ]
     reply = replies[-1]
     bundle = reply.parsed.model_copy(
@@ -128,8 +134,15 @@ def render_scenario(
     llm_client: LLMClient,
     run_id: str,
     feedback: str = "",
+    content_prefs: Sequence[str] = (),
 ) -> Scenario:
     rendered = render_bundle(
-        structural, g3, analysis, llm_client=llm_client, run_id=run_id, feedback=feedback
+        structural,
+        g3,
+        analysis,
+        llm_client=llm_client,
+        run_id=run_id,
+        feedback=feedback,
+        content_prefs=content_prefs,
     )
     return assemble_scenario(structural.content, rendered.content)

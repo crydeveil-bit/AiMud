@@ -264,6 +264,6 @@ def respond(req):
         return {"pick": pos if "notes" in data else (pos + 1) % 3}
     return {
         "M12a/interactables.v1": {"undeclared": []},
-        "M12a/spoiler.v1": {"spoiler": False},
+        "M12a/spoiler.v1": {"flagged": []},
         "M9/critic.v1": {"issues": [], "summary": "通过"},
     }[req.prompt_version]

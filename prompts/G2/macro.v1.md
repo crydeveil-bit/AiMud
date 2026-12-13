@@ -6,3 +6,14 @@
 4. 规划中段题和终局题。每题分配独有的不可逆消费标记、三个以上互异且同样可信的候选和唯一正确项，说明每项后果。中档至少一道中段题使正误选择通向不同且仍有安全出口的后幕场景。只有选对终局题才能走到真结局。不要用获知证据作为显示或启用候选的门槛。
 5. 同时规划真结局、普通生还与失败。真结局用安全命运和 standard 或 major 奖励，普通生还用安全命运和 none 或 minor，失败用死亡或失踪和 none。奖励键不能重复。保底线从开局可执行，无须装备或检定，逐步写明所需知识。档案只由真结局解锁，关联的世界锚点限定在 spec.world_anchors 内。
 6. 有入口钩子时，只选目录中有可购见证的标签。钩子物品在首幕，初值零，上限一，不可带出，禁止由事件授予。带出物另用目录中存在的 ID。
+
+DSL 速查（仅填写本阶段允许的字段，括号内为参数）：
+Condition 按 op 区分：true()、all/any(args 非空条件数组)、not(arg 单个条件)、has(k)、at_scene(scene)、flag(var,value 布尔)。
+progress_cmp/item_cmp/tier_cmp(var,cmp,value)、clock_cmp(cmp,value)；cmp 选 eq/ne/lt/le/gt/ge，value 为非负整数。
+Effect 按 type 区分：set_progress(var,value 非负整数)、add_progress(var,delta 有符号整数)、grant_knowledge(k)、set_flag(var,value 布尔)。
+give_item/take_item(var,count 正整数)、move_to/enter_interrupt(scene)、exit_interrupt()、end_scenario(ending)、advance_act(act,entry)；后两种必须放末尾且所在块不带代价或态度标签。
+TieredDef 的 act 为空，tiers 依次编号 0..n-1（2≤n≤5），initial 与 cross_events.tier 在此范围；(tier,direction) 唯一，禁 (0,up) 和 (n-1,down)。
+kind=cost 用 CS_，必填 cost_class，disp_class 和 polarity 为空；kind=disposition 用 DP_，必填 disp_class 和 polarity，cost_class 为空。仅 cost 可设 meta_binding/entry_binding 为 erosion，后者至少三档。
+DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cross 的 act 为空。仅 conditional 必填 when 与 trigger_mode（once/on_edge），其余两字段均为空。
+DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
+本层 global_events 是 GlobalEventDraft，tick 和 conditional 均须填 act，tier_cross 留空；事件与结局均用 text_variants。G3 绑定时移除 tick 的 act。

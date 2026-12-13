@@ -90,6 +90,9 @@ def _ask(
     mode: Literal["structural", "text_only"],
     llm_client: LLMClient,
     run_id: str,
+    *,
+    feedback: str = "",
+    content_prefs: Sequence[str] = (),
 ) -> PatchSet:
     version, prompt = load_prompt("M8", "patch", 1)
     payload = {
@@ -98,7 +101,11 @@ def _ask(
         "issues": [i.model_dump(mode="json") for i in issues],
         "target": target.model_dump(mode="json", by_alias=True),
     }
+    if feedback:
+        payload["feedback"] = feedback
     if mode == "text_only":
+        if content_prefs:
+            payload["content_prefs"] = list(content_prefs)
         payload["style_guide"] = (
             Path(__file__).resolve().parents[3] / "docs/design/style-guide.md"
         ).read_text(encoding="utf-8")
@@ -124,6 +131,8 @@ def decide_repair(
     llm_client: LLMClient,
     run_id: str,
     retries_in_stage: int,
+    feedback: str = "",
+    content_prefs: Sequence[str] = (),
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -148,7 +157,16 @@ def decide_repair(
             if len(scenes) == 1 and all(_affected(target, [i]) == scenes for i in issues)
             else "global"
         )
-        patch = _ask(target, issues, scope, "text_only", llm_client, run_id)
+        patch = _ask(
+            target,
+            issues,
+            scope,
+            "text_only",
+            llm_client,
+            run_id,
+            feedback=feedback,
+            content_prefs=content_prefs,
+        )
         return RepairDirective(
             level="T", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
         )
@@ -167,7 +185,7 @@ def decide_repair(
         )
     if not scenes:
         return rollback("L3")
-    patch = _ask(target, issues, scenes[0], "structural", llm_client, run_id)
+    patch = _ask(target, issues, scenes[0], "structural", llm_client, run_id, feedback=feedback)
     return RepairDirective(
         level="L1", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
     )

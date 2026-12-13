@@ -90,12 +90,39 @@ def _errors(items: list[Issue]) -> list[Issue]:
     return result
 
 
+def _repair_feedback(exc: PatchScopeError | ValidationError | StructuredOutputError) -> str:
+    # 补丁异常可能包含模型自造的字段、路径和原始值，不能直接回传。
+    if isinstance(exc, PatchScopeError):
+        for reason in (
+            "目标不存在",
+            "目标不属于作用域",
+            "无此字段",
+            "找不到指定列表元素",
+            "不能覆盖定义或更改归属",
+            "文本变体不存在",
+            "引用不存在",
+            "引用他场局部变量",
+            "新增 ID 冲突或位置错误",
+            "纯文本修复混入结构操作",
+        ):
+            if str(exc).startswith(f"{codes.E_PATCH_SCOPE} {reason}"):
+                return f"{codes.E_PATCH_SCOPE} {reason}，请按 target 中的实际定义修正。"
+        return f"{codes.E_PATCH_SCOPE} 请核对 scope、mode、目标 ID、字段路径及局部归属。"
+    if isinstance(exc, StructuredOutputError):
+        return f"{codes.E_SCHEMA} 上次补丁不符合 PatchSet，请核对 ops 的类型及必填字段。"
+    error = exc.errors(include_url=False, include_input=False, include_context=False)[0]
+    code = codes.issue_code_for(error["type"])
+    return f"{code} 应用补丁后剧本校验失败，请检查修改后的字段类型及关联约束。"
+
+
 class _Run:
     def __init__(
         self, spec: GenSpec, catalog: Catalog, client: LLMClient, run_id: str, store: Checkpoints
     ):
         self.started = perf_counter()
         self.spec = spec
+        prefs = spec.content_prefs
+        self.content_prefs = (*prefs.banned_motifs, *prefs.banned_elements)
         self.catalog = catalog
         self.run_id = run_id
         self.store = store
@@ -112,13 +139,20 @@ class _Run:
     def retries(self) -> int:
         return self.state.l0 + sum(self.state.retries.values())
 
-    def _retry(self, key: str, reason: str) -> None:
+    def _feedback(self, key: str) -> str:
+        return self.state.feedback if self.state.feedback_target == key else ""
+
+    def _retry(self, key: str, reason: str, *, target: str = "") -> None:
         n = self.state.retries.get(key, 0)
         if n >= 3:
             raise GateError(codes.E_SCHEMA, f"{key} 回退次数已耗尽：{reason}")
         self.state.retries[key] = n + 1
-        self.state.feedback = reason
-        self.store.flush()
+        if target:
+            self.state.feedback_target = target
+            self.state.feedback = reason
+        # 回滚与全局渲染重试由 invalidate 一并持久化。
+        if not target or key == target:
+            self.store.flush()
 
     def _get[T: BaseModel](
         self,
@@ -137,41 +171,43 @@ class _Run:
                 result = make()
                 if result.parents != parents or result.layer != self.stage:
                     raise ValueError(codes.E_HASH_MISMATCH)
+                if self.state.feedback_target == key:
+                    self.state.feedback = self.state.feedback_target = ""
                 return self.store.save(key, result, context)
             except GateError as exc:
                 if self.state.retries.get(key, 0) >= 3:
                     raise
-                self._retry(key, str(exc))
+                self._retry(key, str(exc), target=key)
 
     def _generate(
         self, card: LayerEnvelope[SeedCard]
     ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario]]:
         s = self.spec
 
-        def options() -> dict[str, Any]:
-            return dict(llm_client=self.meter, run_id=self.run_id, feedback=self.state.feedback)
+        def options(key: str) -> dict[str, Any]:
+            return dict(llm_client=self.meter, run_id=self.run_id, feedback=self._feedback(key))
 
         truth = self._get(
-            "G1", Truth, [card.content_hash], lambda: generate_truth(s, card, **options())
+            "G1", Truth, [card.content_hash], lambda: generate_truth(s, card, **options("G1"))
         )
         macro = self._get(
             "G2",
             MacroPlan,
             [card.content_hash, truth.content_hash],
-            lambda: generate_macro(s, card, truth, self.catalog, self.scale, **options()),
+            lambda: generate_macro(s, card, truth, self.catalog, self.scale, **options("G2")),
         )
         g3 = self._get(
             "G3",
             G3Artifact,
             [card.content_hash, truth.content_hash, macro.content_hash],
-            lambda: generate_g3(s, card, truth, macro, self.scale, **options()),
+            lambda: generate_g3(s, card, truth, macro, self.scale, **options("G3")),
         )
         parts = []
         for contract in g3.content.contracts:
             scene = contract.scene
 
             def make_scene(scene: str = scene) -> LayerEnvelope[SceneExpansion]:
-                return generate_scene(scene, truth, macro, g3, **options())
+                return generate_scene(scene, truth, macro, g3, **options(f"G4/{scene}"))
 
             part = self._get(
                 f"G4/{scene}",
@@ -186,7 +222,7 @@ class _Run:
             "G5",
             OverlayArtifact,
             [macro.content_hash, g3.content_hash, *hashes],
-            lambda: generate_overlay(macro, g3, parts, **options()),
+            lambda: generate_overlay(macro, g3, parts, **options("G5")),
         )
         parents = [
             card.content_hash,
@@ -237,7 +273,11 @@ class _Run:
         level = directive.level
         if self.state.retries.get(level, 0) >= 3:
             raise GateError.from_issues(errors)
-        self._retry(level, "\n".join(f"{i.code} {i.refs} {i.message}" for i in errors[:12]))
+        self._retry(
+            level,
+            "\n".join(f"{i.code} {i.refs} {i.message}" for i in errors[:12]),
+            target=directive.target_layer or "",
+        )
         affected = set(directive.affected_scenes)
         remove = ["G3", "G5", "G5.5", "G6", "G7"]
         if level in ("L3", "L4"):
@@ -252,6 +292,7 @@ class _Run:
 
     def _repair[T: Scenario | StructuralScenario](self, target: T, errors: list[Issue]) -> T | None:
         stage = "T" if isinstance(target, Scenario) else "L1"
+        feedback = ""
         while True:
             tries = self.state.retries.get(stage, 0)
             try:
@@ -261,6 +302,8 @@ class _Run:
                     llm_client=self.meter,
                     run_id=self.run_id,
                     retries_in_stage=tries,
+                    feedback=feedback,
+                    content_prefs=self.content_prefs,
                 )
                 if directive.action == "rollback":
                     self._rollback(directive, errors)
@@ -270,7 +313,8 @@ class _Run:
                     raise PatchScopeError()
                 updated, _ = apply_patch_set(target, patch)
             except (PatchScopeError, ValidationError, StructuredOutputError) as exc:
-                self._retry(stage, str(exc).splitlines()[0])
+                feedback = _repair_feedback(exc)
+                self._retry(stage, feedback)
                 continue
             self._retry(stage, directive.reason)
             return updated
@@ -302,11 +346,14 @@ class _Run:
         if prior:
             return prior
         parts = []
-        for job in render_jobs(draft, graph, analysis):
+        for job in render_jobs(draft, graph, analysis, content_prefs=self.content_prefs):
 
             def make(job: RenderJob = job) -> LayerEnvelope[TextRenderBundle]:
                 reply = render_part(
-                    job, llm_client=self.meter, run_id=self.run_id, feedback=self.state.feedback
+                    job,
+                    llm_client=self.meter,
+                    run_id=self.run_id,
+                    feedback=self._feedback("G6/" + job.scope),
                 )
                 return envelope("G6", reply.parsed, parents, reply)
 
@@ -321,7 +368,9 @@ class _Run:
         try:
             assemble_scenario(draft.content, bundle)
         except ValueError as exc:
-            self._retry("G6", f"{codes.E_RENDER_INCOMPLETE} {str(exc).splitlines()[0]}")
+            self._retry(
+                "G6", f"{codes.E_RENDER_INCOMPLETE} {str(exc).splitlines()[0]}", target="G6/global"
+            )
             self.store.invalidate(["G6/global"])
             return self._render(graph, draft, analysis)
         return self.store.save(

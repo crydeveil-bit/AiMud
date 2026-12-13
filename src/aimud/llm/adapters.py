@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import count
+from threading import Lock
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request
@@ -25,6 +26,8 @@ _HTTP_400 = "模型请求返回 HTTP 400"
 _WIRE_SCHEMA_OMIT = frozenset(
     {
         "pattern",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
         "minimum",
         "maximum",
         "minLength",
@@ -64,6 +67,7 @@ def _post(
     *,
     max_http_retries: int,
     backoff_base_sec: float,
+    rate_limit_backoff_base_sec: float,
     sleep: Callable[[float], None],
 ) -> dict[str, Any]:
     key = os.environ.get(endpoint.api_key_env)
@@ -86,9 +90,19 @@ def _post(
         # 中转站或自定义 transport 的异常消息可能回显鉴权头。
         raise AdapterError("模型 HTTP 请求失败") from None
     for attempt in count():
+        retry_after = None
         try:
             status, body = transport(request, endpoint.timeout_sec)
         except HTTPError as exc:
+            if exc.code == 429 and exc.headers:
+                header = exc.headers.get("Retry-After", "").strip()
+                try:
+                    seconds = float(header)
+                except ValueError:
+                    pass
+                else:
+                    if math.isfinite(seconds) and seconds >= 0:
+                        retry_after = min(120.0, max(1.0, seconds))
             exc.close()
             status, body = exc.code, b""
         except (TimeoutError, URLError):
@@ -104,7 +118,10 @@ def _post(
             if status is None:
                 raise AdapterError("模型 HTTP 请求失败")
             raise AdapterError(f"模型请求返回 HTTP {status}")
-        sleep(backoff_base_sec * (2**attempt))
+        if status == 429:
+            sleep(retry_after or min(60.0, rate_limit_backoff_base_sec * (2**attempt)))
+        else:
+            sleep(backoff_base_sec * (2**attempt))
     try:
         envelope = json.loads(body)
     except (ValueError, RecursionError):
@@ -208,12 +225,16 @@ class OpenAICompatibleAdapter:
         use_tools: bool = True,
         max_http_retries: int = 4,
         backoff_base_sec: float = 2.0,
+        rate_limit_backoff_base_sec: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._transport = transport or _http
         self._use_tools = use_tools
+        self._modes: dict[tuple[str, str, str, bool], str] = {}
+        self._mode_lock = Lock()
         self._max_http_retries = max_http_retries
         self._backoff_base_sec = backoff_base_sec
+        self._rate_limit_base = rate_limit_backoff_base_sec
         self._sleep = sleep
 
     def send(
@@ -238,54 +259,65 @@ class OpenAICompatibleAdapter:
         if endpoint.reasoning_effort is not None:
             payload["reasoning_effort"] = endpoint.reasoning_effort
         raw_schema = schema.model_json_schema()
-        if self._use_tools:
-            function = {"name": _TOOL, "parameters": raw_schema}
-            payload["tools"] = [{"type": "function", "function": function}]
-            payload["tool_choice"] = {"type": "function", "function": {"name": _TOOL}}
-        else:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": _TOOL, "schema": raw_schema},
-            }
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
+        key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, self._use_tools)
+        modes = ["raw"]
+        simplified = _simplify_wire_schema(raw_schema)
+        if "$defs" in raw_schema or simplified != raw_schema:
+            if self._use_tools:
+                modes.append("simplified")
+            modes.append("json")
+        with self._mode_lock:
+            cached = self._modes.get(key)
+        if cached in modes:
+            start = modes.index(cached)
+            modes = modes[start:] + modes[:start]
 
-        def post() -> dict[str, Any]:
-            return _post(
-                endpoint,
-                url,
-                payload,
-                self._transport,
-                max_http_retries=self._max_http_retries,
-                backoff_base_sec=self._backoff_base_sec,
-                sleep=self._sleep,
-            )
-
-        try:
-            envelope = post()
-        except AdapterError as exc:
-            if str(exc) != _HTTP_400 or "$defs" not in raw_schema:
-                raise
-        else:
-            return self._parse_completion(endpoint, envelope)
-
-        payload["messages"][0]["content"] = (
-            system_prompt
-            + "\n\n请严格遵守以下完整 JSON Schema 规范：\n"
-            + json.dumps(raw_schema, ensure_ascii=False, separators=(",", ":"))
-        )
-        if self._use_tools:
-            payload["tools"][0]["function"]["parameters"] = _simplify_wire_schema(raw_schema)
-            try:
-                envelope = post()
-            except AdapterError as exc:
-                if str(exc) != _HTTP_400:
-                    raise
+        for mode in modes:
+            wire = payload.copy()
+            if mode != "raw":
+                full = json.dumps(raw_schema, ensure_ascii=False, separators=(",", ":"))
+                wire["messages"] = [
+                    {
+                        "role": "system",
+                        "content": system_prompt
+                        + "\n\n请严格遵守以下完整 JSON Schema 规范：\n"
+                        + full,
+                    },
+                    payload["messages"][1],
+                ]
+            if mode == "json":
+                wire["response_format"] = {"type": "json_object"}
+            elif self._use_tools:
+                params = raw_schema if mode == "raw" else simplified
+                function = {"name": _TOOL, "parameters": params}
+                wire["tools"] = [{"type": "function", "function": function}]
+                wire["tool_choice"] = {"type": "function", "function": {"name": _TOOL}}
             else:
-                return self._parse_completion(endpoint, envelope)
-            del payload["tools"], payload["tool_choice"]
-
-        payload["response_format"] = {"type": "json_object"}
-        return self._parse_completion(endpoint, post())
+                wire["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": _TOOL, "schema": raw_schema},
+                }
+            try:
+                envelope = _post(
+                    endpoint,
+                    url,
+                    wire,
+                    self._transport,
+                    max_http_retries=self._max_http_retries,
+                    backoff_base_sec=self._backoff_base_sec,
+                    rate_limit_backoff_base_sec=self._rate_limit_base,
+                    sleep=self._sleep,
+                )
+            except AdapterError as exc:
+                if str(exc) != _HTTP_400 or mode == modes[-1]:
+                    raise
+                continue
+            reply = self._parse_completion(endpoint, envelope)
+            with self._mode_lock:
+                self._modes[key] = mode
+            return reply
+        raise AssertionError("缺少请求模式")
 
     @staticmethod
     def _parse_completion(endpoint: ProviderEndpoint, envelope: dict[str, Any]) -> Completion:
@@ -319,12 +351,14 @@ class AnthropicAdapter:
         max_tokens: int = 8192,
         max_http_retries: int = 4,
         backoff_base_sec: float = 2.0,
+        rate_limit_backoff_base_sec: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._transport = transport or _http
         self._max_tokens = max_tokens
         self._max_http_retries = max_http_retries
         self._backoff_base_sec = backoff_base_sec
+        self._rate_limit_base = rate_limit_backoff_base_sec
         self._sleep = sleep
 
     def send(
@@ -356,6 +390,7 @@ class AnthropicAdapter:
             self._transport,
             max_http_retries=self._max_http_retries,
             backoff_base_sec=self._backoff_base_sec,
+            rate_limit_backoff_base_sec=self._rate_limit_base,
             sleep=self._sleep,
         )
         try:

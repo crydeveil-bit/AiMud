@@ -113,8 +113,13 @@ def _bind_events(
         try:
             bound = DraftEvent.model_validate(bind(raw))
         except ValidationError as exc:
-            code = issues.issue_code_for(exc.errors()[0]["type"])
-            raise GateError(code, "绑定后的全局事件无效", event.id) from exc
+            code = issues.issue_code_for(exc.errors(include_input=False)[0]["type"])
+            message = {
+                issues.E_EVENT_DEF: "conditional 必填 when 和 trigger_mode，其他类型均留空",
+                issues.E_EFFECT_AFTER_END: "终止效果必须是 effects 的最后一项",
+                issues.E_TERMINAL_TAGS: "终止效果禁止附带代价或态度标签",
+            }.get(code, "绑定后的全局事件无效")
+            raise GateError(code, message, event.id) from exc
         for effect in bound.effects:
             if isinstance(effect, AdvanceAct) and (
                 event.act is None

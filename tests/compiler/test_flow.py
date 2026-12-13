@@ -132,3 +132,19 @@ def test_merge_order():
         "EV_a0_n0__test",
         "EV_a0_n1__test",
     ]
+
+
+def test_merge_uses_act_order_for_start_scene():
+    card, truth, macro, graph, parts, overlay = layers()
+    plan = macro.content.model_copy(deep=True)
+    later = plan.acts[0].model_copy(deep=True, update={"id": "AT_later", "order": 1})
+    later.entry_slots[0] = later.entry_slots[0].model_copy(update={"slot_id": "later"})
+    plan.acts.insert(0, later)
+    topology = graph.content.model_copy(deep=True)
+    topology.bound_macro.entry_slot_bindings["later"] = "SC_a0_n1"
+    macro = macro.model_copy(update={"content": plan, "content_hash": content_digest(plan)})
+    graph = graph.model_copy(update={"content": topology, "content_hash": content_digest(topology)})
+    structure = merge_structural(SPEC, card, truth, macro, graph, parts, overlay).content.structure
+    assert [a.id for a in structure.acts] == ["AT_hall", "AT_later"]
+    assert structure.start_scene == "SC_a0_n0"
+    assert plan.acts[0].id == "AT_later"

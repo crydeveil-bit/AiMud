@@ -203,6 +203,30 @@ def test_l3_dead_ending_rebuilds_macro_but_keeps_truth(tmp_path, repairs):
     assert macro_runs == 2 and sum(req.layer == "G1" for req in client.calls) == 1
     assert [(d.level, d.target_layer) for d in repairs] == [("L3", "G2")]
     assert issues.E_DEAD_ENDING in repairs[0].reason
+    macros = [json.loads(r.user_prompt) for r in client.calls if r.layer == "G2"]
+    assert issues.E_DEAD_ENDING in macros[-1]["feedback"]
+    assert all("feedback" not in json.loads(r.user_prompt) for r in client.calls if r.layer == "G3")
+
+
+@pytest.mark.parametrize("code", [issues.E_STRUCTURE, issues.E_EVENT_DEF])
+def test_macro_retry_feedback_expires_on_success(tmp_path, code):
+    def fail_once(req):
+        data = respond(req)
+        if req.layer == "G2" and "feedback" not in json.loads(req.user_prompt):
+            if code == issues.E_STRUCTURE:
+                data["acts"][0]["order"] = 1
+            else:
+                data["global_events"][0]["when"] = {"op": "true"}
+        return data
+
+    client = FakeLLMClient(fail_once)
+    assert_frozen(compile_run(tmp_path, client))
+    macros = [json.loads(r.user_prompt) for r in client.calls if r.layer == "G2"]
+    assert len(macros) == 2 and code in macros[1]["feedback"]
+    assert sum(req.layer == "G3" for req in client.calls) == 1
+    for req in client.calls:
+        if req.layer in ("G3", "G4", "G5", "G6"):
+            assert "feedback" not in json.loads(req.user_prompt)
 
 
 @pytest.mark.parametrize("persistent", [False, True])
@@ -243,7 +267,8 @@ def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, c
                 ops=[dict(op="set_text_slot", slot=slot, text=corrected)],
             )
         if req.prompt_version == "M12a/spoiler.v1":
-            return {"spoiler": json.loads(req.user_prompt)["text"] == initial}
+            items = json.loads(req.user_prompt)["items"]
+            return {"flagged": [i["id"] for i in items if i["text"] == initial]}
         data = respond(req)
         if req.layer == "G6":
             for row in data["variants"]:
@@ -273,7 +298,8 @@ def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, c
     assert [(d.level, d.action) for d in repairs] == [("T", "llm_patch")]
     assert sum(req.layer == "G4" for req in client.calls) == len(sc.scenes)
     assert any(
-        req.prompt_version == "M12a/spoiler.v1" and json.loads(req.user_prompt)["text"] == corrected
+        req.prompt_version == "M12a/spoiler.v1"
+        and any(i["text"] == corrected for i in json.loads(req.user_prompt)["items"])
         for req in client.calls
     )
 
@@ -322,3 +348,47 @@ def test_g7_blind_failure_rolls_back_one_scene_and_revalidates_structure(
     assert any(second < i <= renders[0][0] and not full for i, full in validations)
     assert any(i > renders[-1][0] and full for i, full in validations)
     assert sum(req.prompt_version == "M12a/blind.v1" for req in retried) >= 18
+
+
+def test_preferences_and_local_repair_feedback(tmp_path):
+    from aimud.contracts.pipeline import ContentPrefs
+
+    prefs = ContentPrefs(banned_motifs=["旧梦"], banned_elements=["红伞"])
+    spec = SPEC.model_copy(update={"content_prefs": prefs})
+    slot = "SC_a0_n0/first_visit"
+    attempts = []
+
+    def respond_with_rejection(req):
+        payload = json.loads(req.user_prompt)
+        if req.prompt_version == "M8/patch.v1":
+            attempts.append(payload)
+            assert payload["content_prefs"] == ["旧梦", "红伞"]
+            return dict(
+                scope=payload["scope"],
+                mode="text_only",
+                ops=[
+                    dict(
+                        op="set_text_slot",
+                        slot="Authorization: Bearer secret" if len(attempts) == 1 else slot,
+                        text="旧柜里传来一阵纸响。",
+                    )
+                ],
+            )
+        data = respond(req)
+        if req.layer == "G6":
+            assert payload["content_prefs"] == ["旧梦", "红伞"]
+            for row in data["variants"]:
+                if row["slot"] == slot:
+                    row["text"] = "柜角挂着红伞。"
+        return data
+
+    client = FakeLLMClient(respond_with_rejection)
+    result = pipeline.compile_scenario(
+        spec, catalog=CATALOG, llm_client=client, workdir=tmp_path, run_id="prefs"
+    )
+    assert_frozen(result)
+    first, second = attempts
+    assert "feedback" not in first
+    assert issues.E_PATCH_SCOPE in second["feedback"] and "目标不存在" in second["feedback"]
+    assert "Authorization" not in second["feedback"] and "secret" not in second["feedback"]
+    assert json.loads((tmp_path / "prefs/checkpoints.json").read_bytes())["feedback"] == ""

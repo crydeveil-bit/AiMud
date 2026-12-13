@@ -222,3 +222,41 @@ def test_budget_hints_do_not_block_generation(many):
         plan["conclusions"][0]["support_sets"] = [[k["id"] for k in knowledge]]
     with pytest.warns(RuntimeWarning, match="知识 11 位" if many else "once 9 条"):
         assert _generate(plan).title
+
+
+@pytest.mark.parametrize("group", ["endings", "global_events"])
+@pytest.mark.parametrize("case", ["missing", "duplicate", "first"])
+def test_g2_requires_exactly_one_last_default(group, case):
+    plan = macro()
+    row = plan[group][0]
+    default = {"seed": "默认"}
+    conditional = {"when": {"op": "true"}, "seed": "条件"}
+    row["text_variants"] = {
+        "missing": [conditional],
+        "duplicate": [default, default],
+        "first": [default, conditional],
+    }[case]
+    with pytest.raises(GateError, match=issues.E_VARIANT_DEFAULT) as caught:
+        _generate(plan)
+    assert caught.value.issues[0].refs == [row["id"]]
+
+
+@pytest.mark.parametrize("case", ["tick_when", "tick_trigger", "scenes", "actions", "floors"])
+def test_g2_preflights_seeded_skeleton(case):
+    plan = macro()
+    scale = SMALL_SCALE
+    if case == "tick_when":
+        plan["global_events"][0]["when"] = {"op": "true"}
+    elif case == "tick_trigger":
+        plan["global_events"][0]["trigger_mode"] = "once"
+    elif case == "scenes":
+        plan["acts"][0]["scene_budget"] = [1, 2]
+    elif case == "actions":
+        plan["acts"][0]["action_budget"] = [1, 4]
+    else:
+        # 总预算符合测试规模，但不足以兑现各场景的出口和候选。
+        scale = SMALL_SCALE.model_copy(update={"actions": (11, 11)})
+        plan["acts"][0]["action_budget"] = [11, 11]
+    code = issues.E_EVENT_DEF if case.startswith("tick") else issues.E_DIM_LIMIT
+    with pytest.raises(GateError, match=code):
+        _generate(plan, scale=scale)

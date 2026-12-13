@@ -2,12 +2,15 @@
 
 import json
 from collections.abc import Iterable, Sequence
+from functools import lru_cache
+from itertools import batched
+from typing import Annotated
 
-from pydantic import StrictBool
+from pydantic import Field
 
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
-from aimud.contracts.constants import ContractModel
+from aimud.contracts.constants import ContractModel, NonNegInt
 from aimud.contracts.enums import Severity
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
@@ -24,7 +27,15 @@ class _InteractableReview(ContractModel):
 
 
 class _SpoilerReview(ContractModel):
-    spoiler: StrictBool
+    flagged: list[NonNegInt]
+
+
+@lru_cache(maxsize=12)
+def _spoiler_schema(size: int) -> type[_SpoilerReview]:
+    class SpoilerReview(_SpoilerReview):
+        flagged: list[Annotated[NonNegInt, Field(lt=size)]]
+
+    return SpoilerReview
 
 
 def run_model_gates(
@@ -91,6 +102,8 @@ def run_model_gates(
     # 与 M2 一致，跨档事件先交各幕可见知识，再映射到事实集合。
     visible = {act: facts(ks) for act, ks in _visible_knowledge(sc, idx).items()}
     version, prompt = load_prompt("M12a", "spoiler", 1)
+    locations: list[tuple[str, int]] = []
+    groups: dict[tuple[str, ...], list[tuple[int, str]]] = {}
     for slot in _slots(sc, idx):
         if slot.fixed_facts is not None or slot.name.startswith("ED_"):
             continue
@@ -99,29 +112,39 @@ def run_model_gates(
             if minimum is None:
                 continue
             allowed = visible[slot.act] & facts(minimum)
-            forbidden = [fact.statement for fact in sc.truth.facts if fact.id not in allowed]
+            forbidden = tuple(f.statement for f in sc.truth.facts if f.id not in allowed)
             if not forbidden:
                 continue
+            groups.setdefault(forbidden, []).append((len(locations), text))
+            locations.append((slot.name, index))
+
+    flagged: set[int] = set()
+    for forbidden, group in groups.items():
+        for batch in batched(group, 12):
+            items = [{"id": i, "text": text} for i, (_, text) in enumerate(batch)]
             check = llm_client.generate_structured(
-                _SpoilerReview,
+                _spoiler_schema(len(batch)),
                 run_id=run_id,
                 layer="G7",
                 tier="light",
                 system_prompt=prompt,
                 user_prompt=json.dumps(
-                    {"text": text, "forbidden_facts": forbidden}, ensure_ascii=False
+                    {"items": items, "forbidden_facts": forbidden}, ensure_ascii=False
                 ),
                 prompt_version=version,
                 temperature=0.0,
             ).parsed
-            if check.spoiler:
-                result.append(
-                    Issue(
-                        code=issues.M_SEMANTIC_SPOILER,
-                        severity=Severity.error,
-                        layer="MODEL",
-                        refs=[slot.name, str(index)],
-                        message="文本可能泄露当前尚未许可的事实。",
-                    )
-                )
+            flagged.update(batch[i][0] for i in check.flagged)
+
+    for position in sorted(flagged):
+        name, index = locations[position]
+        result.append(
+            Issue(
+                code=issues.M_SEMANTIC_SPOILER,
+                severity=Severity.error,
+                layer="MODEL",
+                refs=[name, str(index)],
+                message="文本可能泄露当前尚未许可的事实。",
+            )
+        )
     return result

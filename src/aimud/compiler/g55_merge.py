@@ -116,7 +116,7 @@ def merge_structural(
             entry_offset=a.entry_offset,
             goal_seed=a.goal_seed,
         )
-        for a in plan.acts
+        for a in sorted(plan.acts, key=lambda act: act.order)
     ]
     events = {ev.id: ev for ev in topology.bound_macro.bound_global_events}
     if set(events) != {ev.id for ev in plan.global_events}:
@@ -137,7 +137,7 @@ def merge_structural(
         truth=truth.content,
         qualities=qualities,
         structure=DraftStructure(
-            start_scene=bindings[plan.acts[0].entry_slots[0].slot_id],
+            start_scene=acts[0].entry_scenes[0],
             acts=acts,
             progress_spines=plan.progress_spines,
             entry_hooks=plan.entry_hooks,
