@@ -58,6 +58,22 @@
           "default": null,
           "title": "Reasoning Effort"
         },
+        "thinking": {
+          "anyOf": [
+            {
+              "enum": [
+                "enabled",
+                "disabled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thinking"
+        },
         "timeout_sec": {
           "default": 120,
           "maximum": 9007199254740991,

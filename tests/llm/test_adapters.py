@@ -537,3 +537,41 @@ def test_tool_json_tuple_map_and_string_union():
         ],
     }
     assert _unwrap_tool_json([{"rows": "[1,2]"}, "{}"], schema, {}) == [{"rows": [1, 2]}, "{}"]
+
+
+@pytest.mark.parametrize("mode", ["enabled", "disabled", None])
+def test_thinking_payload(credential: str, mode: str | None) -> None:
+    endpoint = _endpoint("openai_compatible").model_copy(update={"thinking": mode})
+    transport = Mock(return_value=(200, _openai({"content": "{}"})))
+    OpenAICompatibleAdapter(transport).send(endpoint, TickPlan, "system", "user", None)
+    payload = json.loads(transport.call_args.args[0].data)
+    if mode is None:
+        assert "thinking" not in payload
+    else:
+        assert payload["thinking"] == {"type": mode}
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_timeout_retry_limit(credential: str, retry_target, wrapped: bool) -> None:
+    cls, endpoint, _, _ = retry_target
+    timeout = TimeoutError(f"read timed out {credential}")
+    transport = Mock(side_effect=URLError(timeout) if wrapped else timeout)
+    delays = []
+    with pytest.raises(AdapterError, match=r"^模型 HTTP 请求超时$") as error:
+        cls(transport, sleep=delays.append).send(endpoint, TickPlan, "system", "user", None)
+    assert error.value.__context__ is None
+    assert transport.call_count == 2
+    assert delays == [2.0]
+
+
+def test_timeout_override_and_network_retry_budget(credential: str, retry_target) -> None:
+    cls, endpoint, body, _ = retry_target
+    transport = Mock(
+        side_effect=[URLError("temporary"), TimeoutError(), TimeoutError(), (503, b""), (200, body)]
+    )
+    delays = []
+    cls(transport, max_timeout_retries=2, sleep=delays.append).send(
+        endpoint, TickPlan, "system", "user", None
+    )
+    assert transport.call_count == 5
+    assert delays == [2.0, 4.0, 8.0, 16.0]

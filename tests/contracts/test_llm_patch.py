@@ -47,6 +47,17 @@ LOG = {
 }
 
 
+@pytest.mark.parametrize("mode", ["enabled", "disabled", None])
+def test_provider_endpoint_thinking(mode: str | None) -> None:
+    assert ProviderEndpoint.model_validate(ENDPOINT | {"thinking": mode}).thinking == mode
+
+
+def test_provider_endpoint_thinking_default_and_invalid() -> None:
+    assert ProviderEndpoint.model_validate(ENDPOINT).thinking is None
+    with pytest.raises(ValidationError, match="thinking"):
+        ProviderEndpoint.model_validate(ENDPOINT | {"thinking": "auto"})
+
+
 def test_provider_endpoint_reasoning_effort_default() -> None:
     assert ProviderEndpoint.model_validate(ENDPOINT).reasoning_effort is None
 

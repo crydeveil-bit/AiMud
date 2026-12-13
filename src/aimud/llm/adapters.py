@@ -66,6 +66,7 @@ def _post(
     transport: Transport,
     *,
     max_http_retries: int,
+    max_timeout_retries: int = 1,
     backoff_base_sec: float,
     rate_limit_backoff_base_sec: float,
     sleep: Callable[[float], None],
@@ -89,7 +90,9 @@ def _post(
     except Exception:
         # 中转站或自定义 transport 的异常消息可能回显鉴权头。
         raise AdapterError("模型 HTTP 请求失败") from None
+    timeout_retries = 0
     for attempt in count():
+        timed_out = False
         retry_after = None
         try:
             status, body = transport(request, endpoint.timeout_sec)
@@ -105,13 +108,18 @@ def _post(
                         retry_after = min(120.0, max(1.0, seconds))
             exc.close()
             status, body = exc.code, b""
-        except (TimeoutError, URLError):
+        except (TimeoutError, URLError) as exc:
+            timed_out = isinstance(exc, TimeoutError) or isinstance(exc.reason, TimeoutError)
             status, body = None, b""
         except Exception:
             raise AdapterError("模型 HTTP 请求失败") from None
 
         if status is not None and 200 <= status < 300:
             break
+        if timed_out:
+            if timeout_retries >= max_timeout_retries or attempt >= max_http_retries:
+                raise AdapterError("模型 HTTP 请求超时")
+            timeout_retries += 1
         if attempt >= max_http_retries or (
             status is not None and status not in _RETRYABLE_STATUSES
         ):
@@ -339,6 +347,7 @@ class OpenAICompatibleAdapter:
         *,
         use_tools: bool = True,
         max_http_retries: int = 4,
+        max_timeout_retries: int = 1,
         backoff_base_sec: float = 2.0,
         rate_limit_backoff_base_sec: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
@@ -348,6 +357,7 @@ class OpenAICompatibleAdapter:
         self._modes: dict[tuple[str, str, str, bool], str] = {}
         self._mode_lock = Lock()
         self._max_http_retries = max_http_retries
+        self._max_timeout_retries = max_timeout_retries
         self._backoff_base_sec = backoff_base_sec
         self._rate_limit_base = rate_limit_backoff_base_sec
         self._sleep = sleep
@@ -373,6 +383,8 @@ class OpenAICompatibleAdapter:
             payload["temperature"] = temperature
         if endpoint.reasoning_effort is not None:
             payload["reasoning_effort"] = endpoint.reasoning_effort
+        if endpoint.thinking is not None:
+            payload["thinking"] = {"type": endpoint.thinking}
         raw_schema = schema.model_json_schema()
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
         key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, self._use_tools)
@@ -420,6 +432,7 @@ class OpenAICompatibleAdapter:
                     wire,
                     self._transport,
                     max_http_retries=self._max_http_retries,
+                    max_timeout_retries=self._max_timeout_retries,
                     backoff_base_sec=self._backoff_base_sec,
                     rate_limit_backoff_base_sec=self._rate_limit_base,
                     sleep=self._sleep,
@@ -467,6 +480,7 @@ class AnthropicAdapter:
         *,
         max_tokens: int = 8192,
         max_http_retries: int = 4,
+        max_timeout_retries: int = 1,
         backoff_base_sec: float = 2.0,
         rate_limit_backoff_base_sec: float = 10.0,
         sleep: Callable[[float], None] = time.sleep,
@@ -474,6 +488,7 @@ class AnthropicAdapter:
         self._transport = transport or _http
         self._max_tokens = max_tokens
         self._max_http_retries = max_http_retries
+        self._max_timeout_retries = max_timeout_retries
         self._backoff_base_sec = backoff_base_sec
         self._rate_limit_base = rate_limit_backoff_base_sec
         self._sleep = sleep
@@ -506,6 +521,7 @@ class AnthropicAdapter:
             payload,
             self._transport,
             max_http_retries=self._max_http_retries,
+            max_timeout_retries=self._max_timeout_retries,
             backoff_base_sec=self._backoff_base_sec,
             rate_limit_backoff_base_sec=self._rate_limit_base,
             sleep=self._sleep,
