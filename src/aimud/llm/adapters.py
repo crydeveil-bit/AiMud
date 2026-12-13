@@ -5,7 +5,8 @@ import math
 import os
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from copy import deepcopy
 from dataclasses import dataclass
 from itertools import count
 from typing import Any
@@ -20,6 +21,21 @@ from aimud.contracts.llm import ProviderEndpoint
 Transport = Callable[[Request, int], tuple[int, bytes]]
 _TOOL = "submit_result"
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+_HTTP_400 = "模型请求返回 HTTP 400"
+_WIRE_SCHEMA_OMIT = frozenset(
+    {
+        "pattern",
+        "minimum",
+        "maximum",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "title",
+        "description",
+        "format",
+    }
+)
 
 
 class AdapterError(RuntimeError):
@@ -123,6 +139,65 @@ def _completion(
     return Completion(data, total_input, output, cached, cost)
 
 
+def _schema_nodes(node: object) -> Iterator[dict[str, Any]]:
+    if not isinstance(node, dict):
+        return
+    yield node
+    for key in ("$defs", "properties", "patternProperties", "dependentSchemas"):
+        for child in node.get(key, {}).values():
+            yield from _schema_nodes(child)
+    for key in ("allOf", "anyOf", "oneOf", "prefixItems"):
+        for child in node.get(key, []):
+            yield from _schema_nodes(child)
+    for key in (
+        "items",
+        "contains",
+        "additionalProperties",
+        "propertyNames",
+        "not",
+        "if",
+        "then",
+        "else",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "contentSchema",
+    ):
+        yield from _schema_nodes(node.get(key))
+
+
+def _simplify_wire_schema(raw: dict[str, Any]) -> dict[str, Any]:
+    simplified = deepcopy(raw)
+    definitions = simplified.get("$defs", {})
+    graph: dict[str, set[str]] = {}
+    prefix = "#/$defs/"
+    for name, definition in definitions.items():
+        targets = graph[name] = set()
+        for node in _schema_nodes(definition):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith(prefix):
+                token = ref[len(prefix) :].split("/", 1)[0]
+                target = token.replace("~1", "/").replace("~0", "~")
+                if target in definitions:
+                    targets.add(target)
+
+    for name, targets in graph.items():
+        pending = list(targets)
+        seen: set[str] = set()
+        while pending:
+            target = pending.pop()
+            if target == name:
+                definitions[name] = {"type": "object"}
+                break
+            if target not in seen:
+                seen.add(target)
+                pending.extend(graph[target])
+
+    for node in _schema_nodes(simplified):
+        for key in _WIRE_SCHEMA_OMIT:
+            node.pop(key, None)
+    return simplified
+
+
 class OpenAICompatibleAdapter:
     """默认强制函数调用；支持原生 response_format 的端点也可选择 JSON Schema。"""
 
@@ -162,25 +237,58 @@ class OpenAICompatibleAdapter:
             payload["temperature"] = temperature
         if endpoint.reasoning_effort is not None:
             payload["reasoning_effort"] = endpoint.reasoning_effort
+        raw_schema = schema.model_json_schema()
         if self._use_tools:
-            function = {"name": _TOOL, "parameters": schema.model_json_schema()}
+            function = {"name": _TOOL, "parameters": raw_schema}
             payload["tools"] = [{"type": "function", "function": function}]
             payload["tool_choice"] = {"type": "function", "function": {"name": _TOOL}}
         else:
             payload["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": _TOOL, "schema": schema.model_json_schema()},
+                "json_schema": {"name": _TOOL, "schema": raw_schema},
             }
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
-        envelope = _post(
-            endpoint,
-            url,
-            payload,
-            self._transport,
-            max_http_retries=self._max_http_retries,
-            backoff_base_sec=self._backoff_base_sec,
-            sleep=self._sleep,
+
+        def post() -> dict[str, Any]:
+            return _post(
+                endpoint,
+                url,
+                payload,
+                self._transport,
+                max_http_retries=self._max_http_retries,
+                backoff_base_sec=self._backoff_base_sec,
+                sleep=self._sleep,
+            )
+
+        try:
+            envelope = post()
+        except AdapterError as exc:
+            if str(exc) != _HTTP_400 or "$defs" not in raw_schema:
+                raise
+        else:
+            return self._parse_completion(endpoint, envelope)
+
+        payload["messages"][0]["content"] = (
+            system_prompt
+            + "\n\n请严格遵守以下完整 JSON Schema 规范：\n"
+            + json.dumps(raw_schema, ensure_ascii=False, separators=(",", ":"))
         )
+        if self._use_tools:
+            payload["tools"][0]["function"]["parameters"] = _simplify_wire_schema(raw_schema)
+            try:
+                envelope = post()
+            except AdapterError as exc:
+                if str(exc) != _HTTP_400:
+                    raise
+            else:
+                return self._parse_completion(endpoint, envelope)
+            del payload["tools"], payload["tool_choice"]
+
+        payload["response_format"] = {"type": "json_object"}
+        return self._parse_completion(endpoint, post())
+
+    @staticmethod
+    def _parse_completion(endpoint: ProviderEndpoint, envelope: dict[str, Any]) -> Completion:
         try:
             usage = envelope["usage"]
             cached = (usage.get("prompt_tokens_details") or {}).get(

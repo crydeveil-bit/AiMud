@@ -12,8 +12,9 @@ from uuid import uuid4
 import pytest
 
 from aimud.contracts.llm import LLMConfig, ProviderEndpoint
-from aimud.contracts.pipeline import TickPlan
+from aimud.contracts.pipeline import MacroPlan, TickPlan
 from aimud.llm import AdapterError, AnthropicAdapter, DefaultLLMClient, OpenAICompatibleAdapter
+from aimud.llm.adapters import _simplify_wire_schema
 
 _ENV = "AIMUD_STUB_CREDENTIAL"
 _OUTPUT = {"tick": 1, "events": ["EV_bell"]}
@@ -190,6 +191,75 @@ def test_openai_response_format_and_urllib(
     assert payload["response_format"]["type"] == "json_schema"
     assert payload["response_format"]["json_schema"]["schema"] == TickPlan.model_json_schema()
     assert reply.data == text and reply.cache_read_tokens == 20
+
+
+def test_simplify_macro_plan_wire_schema() -> None:
+    raw = MacroPlan.model_json_schema()
+    simplified = _simplify_wire_schema(raw)
+    assert raw == MacroPlan.model_json_schema()
+    assert simplified["properties"]["title"]["type"] == "string"
+    assert "title" not in simplified["properties"]["title"]
+    assert "minItems" in raw["properties"]["acts"]
+    assert "minItems" not in simplified["properties"]["acts"]
+    for name in ("CondAll", "CondAny", "CondNot"):
+        assert simplified["$defs"][name] == {"type": "object"}
+    has_knowledge = simplified["$defs"]["CondHas"]["properties"]["k"]
+    assert "pattern" in raw["$defs"]["CondHas"]["properties"]["k"]
+    assert has_knowledge == {"type": "string"}
+
+
+@pytest.mark.parametrize("use_tools, failures", [(True, 1), (True, 2), (False, 1)])
+def test_openai_complex_schema_falls_back(credential: str, use_tools: bool, failures: int) -> None:
+    text = json.dumps({"title": "离线测试"})
+    success_message = (
+        {"tool_calls": [{"function": {"arguments": text}}]}
+        if use_tools and failures == 1
+        else {"content": text}
+    )
+    transport = Mock(side_effect=[(400, b"")] * failures + [(200, _openai(success_message))])
+    sleep = Mock()
+    reply = OpenAICompatibleAdapter(transport, use_tools=use_tools, sleep=sleep).send(
+        _endpoint("openai_compatible"), MacroPlan, "系统", "用户", None
+    )
+    assert reply.data == text
+    sleep.assert_not_called()
+    initial, *fallbacks = [json.loads(call.args[0].data) for call in transport.call_args_list]
+    raw = MacroPlan.model_json_schema()
+    assert initial["messages"][0]["content"] == "系统"
+    if use_tools:
+        assert initial["tools"][0]["function"]["parameters"] == raw
+        simplified = fallbacks[0]
+        assert simplified["tools"][0]["function"]["parameters"] == _simplify_wire_schema(raw)
+        assert simplified["tool_choice"] == initial["tool_choice"]
+        assert "response_format" not in simplified
+    else:
+        assert initial["response_format"]["type"] == "json_schema"
+        assert initial["response_format"]["json_schema"]["schema"] == raw
+
+    assert len(fallbacks) == failures
+    for payload in fallbacks:
+        assert payload["messages"] == [
+            {
+                "role": "system",
+                "content": "系统\n\n请严格遵守以下完整 JSON Schema 规范：\n"
+                + json.dumps(raw, ensure_ascii=False, separators=(",", ":")),
+            },
+            {"role": "user", "content": "用户"},
+        ]
+    if not use_tools or failures == 2:
+        assert fallbacks[-1]["response_format"] == {"type": "json_object"}
+        assert "tools" not in fallbacks[-1]
+        assert "tool_choice" not in fallbacks[-1]
+
+
+@pytest.mark.parametrize("initial_failures", [0, 1])
+def test_openai_complex_schema_fails_on_non_400(credential: str, initial_failures: int) -> None:
+    transport = Mock(side_effect=[(400, b"")] * initial_failures + [(401, b"")])
+    with pytest.raises(AdapterError, match=r"HTTP 401$"):
+        OpenAICompatibleAdapter(transport).send(
+            _endpoint("openai_compatible"), MacroPlan, "system", "user", None
+        )
+    assert transport.call_count == initial_failures + 1
 
 
 @pytest.mark.parametrize("effort", ["medium", None])
