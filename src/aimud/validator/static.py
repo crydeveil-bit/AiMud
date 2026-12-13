@@ -1,7 +1,7 @@
 """核心 V3 静态检查（C0 第 12.1 节 V3 表中的非插件码）。
 
-``static_checks(sc, scale)`` 一次收集全部问题，不遇错即停；任何检查都不因坏输入（ID 重复、
-引用缺失）抛异常。输出顺序 = 各检查函数的固定调用顺序，函数内按声明顺序。
+``static_checks(sc, scale, catalog=None)`` 收集所有问题。ID 重复或引用缺失不抛异常。
+输出顺序 = 各检查函数的固定调用顺序，函数内按声明顺序。
 
 不检查的码（归插件）：``E_CONCLUSION_CYCLE``、``E_CP_*``；调查原型数据里的引用也由插件检查。
 """
@@ -11,6 +11,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from aimud.contracts import issues as codes
+from aimud.contracts.archetypes.investigation import key_knowledge
 from aimud.contracts.conditions import (
     CondAll,
     CondAny,
@@ -29,6 +30,7 @@ from aimud.contracts.conditions import (
 from aimud.contracts.config import ScaleConfig
 from aimud.contracts.effects import (
     AddProgress,
+    AdvanceAct,
     Effect,
     EndScenario,
     EnterInterrupt,
@@ -40,9 +42,18 @@ from aimud.contracts.effects import (
     SetProgress,
     TakeItem,
 )
-from aimud.contracts.enums import EndingType, EventKind, Repeat, SceneKind, Severity
+from aimud.contracts.entry import entry_contexts, witness
+from aimud.contracts.enums import (
+    EndingType,
+    EventKind,
+    Repeat,
+    RewardClass,
+    SceneKind,
+    is_safe_outcome,
+)
 from aimud.contracts.ids import local_scene_slug, scene_slug
 from aimud.contracts.issues import Issue
+from aimud.contracts.meta import Catalog
 from aimud.contracts.scenario import (
     Action,
     CostTag,
@@ -55,6 +66,14 @@ from aimud.contracts.scenario import (
 from aimud.contracts.state import build_index
 from aimud.contracts.text import TextVariant
 from aimud.interpreter import eval_condition, initial_state
+from aimud.validator.static_acts import (
+    ActScopes,
+    blocks,
+    check_act_scope,
+    check_dimensions,
+    check_summaries,
+)
+from aimud.validator.static_acts import v3_issue as _issue
 
 # 引用种类
 _K_KNOWLEDGE = "knowledge"
@@ -69,19 +88,9 @@ _K_ACT = "act"
 _K_FACT = "fact"
 _K_ENTITY = "entity"
 _K_TIME = "time_point"
+_K_VARIABLE = "variable"
 
 _SCOPED_KINDS = frozenset({_K_KNOWLEDGE, _K_PROGRESS, _K_FLAG})
-
-
-def _issue(code: str, message: str, refs: Iterable[str] = (), *, warning: bool = False) -> Issue:
-    return Issue(
-        code=code,
-        severity=Severity.warning if warning else Severity.error,
-        message=message,
-        refs=list(refs),
-        trace=None,
-        layer="V3",
-    )
 
 
 # ---------------------------------------------------------------- 遍历辅助
@@ -143,6 +152,9 @@ def _effect_refs(effects: Iterable[Effect], owner: str, ctx: str | None) -> Iter
             yield _Ref(_K_FLAG, e.var, owner, ctx)
         elif isinstance(e, MoveTo | EnterInterrupt):
             yield _Ref(_K_SCENE, e.scene, owner, ctx)
+        elif isinstance(e, AdvanceAct):
+            yield _Ref(_K_ACT, e.act, owner, ctx)
+            yield _Ref(_K_SCENE, e.entry, owner, ctx)
         elif isinstance(e, EndScenario):
             yield _Ref(_K_ENDING, e.ending, owner, ctx)
         elif isinstance(e, ExitInterrupt):
@@ -203,6 +215,8 @@ def _all_refs(sc: Scenario) -> Iterator[_Ref]:
         for action in scene.actions:
             yield from _action_refs(action, ctx)
     for ev in sc.events:
+        if ev.act is not None:
+            yield _Ref(_K_ACT, ev.act, ev.id, None)
         yield from _event_refs(ev)
     for ov in sc.overlays:
         yield _Ref(_K_SCENE, ov.scene, ov.id, None)
@@ -210,9 +224,28 @@ def _all_refs(sc: Scenario) -> Iterator[_Ref]:
     for ed in sc.endings:
         for c in _variant_conds(ed.text):
             yield from _cond_refs(c, ed.id, None)
-    for cell in sc.clock.ticks:
-        for e in cell.events:
-            yield _Ref(_K_EVENT, e, f"clock.ticks[{cell.tick}]", None)
+    for act in st.acts:
+        for key in act.interface_vars:
+            yield _Ref(_K_VARIABLE, key, act.id, None)
+        for entry in act.entry_scenes:
+            yield _Ref(_K_SCENE, entry, act.id, None)
+        for cell in act.clock.ticks:
+            for e in cell.events:
+                yield _Ref(_K_EVENT, e, f"{act.id}.clock.ticks[{cell.tick}]", None)
+    q = sc.qualities
+    for var in (*q.knowledge, *q.progress, *q.items, *q.flags):
+        if var.act is not None:
+            yield _Ref(_K_ACT, var.act, var.id, None)
+    for k in q.knowledge:
+        for material in k.summary_of:
+            yield _Ref(_K_KNOWLEDGE, material, k.id, None)
+    for hook in st.entry_hooks:
+        yield _Ref(_K_ITEM, hook.grants_item, hook.id, None)
+    for codex in sc.codex_entries:
+        for ending in codex.unlock_on:
+            yield _Ref(_K_ENDING, ending, codex.id, None)
+        for fact in codex.fact_refs:
+            yield _Ref(_K_FACT, fact, codex.id, None)
     for t in sc.qualities.tiered:
         for cd in t.cross_events:
             yield _Ref(_K_EVENT, cd.event, t.id, None)
@@ -233,6 +266,9 @@ def _defined(sc: Scenario) -> _Defined:
     q = sc.qualities
     return _Defined(
         {
+            _K_VARIABLE: frozenset(
+                v.id for v in (*q.knowledge, *q.progress, *q.items, *q.flags, *q.tiered)
+            ),
             _K_KNOWLEDGE: frozenset(k.id for k in q.knowledge),
             _K_PROGRESS: frozenset(p.id for p in q.progress),
             _K_ITEM: frozenset(i.id for i in q.items),
@@ -270,6 +306,8 @@ def _all_defined_ids(sc: Scenario) -> list[str]:
     out += [e.id for e in sc.events]
     out += [e.id for e in sc.endings]
     out += [o.id for o in sc.overlays]
+    out += [h.id for h in sc.structure.entry_hooks]
+    out += [c.id for c in sc.codex_entries]
     out += [c.id for c in data.conclusions]
     out += [c.id for c in data.choice_points]
     return out
@@ -279,10 +317,16 @@ def _all_defined_ids(sc: Scenario) -> list[str]:
 
 
 def _check_id_dup(sc: Scenario) -> list[Issue]:
-    counts = Counter(_all_defined_ids(sc))
-    return [
-        _issue(codes.E_ID_DUP, f"ID 重复定义 {n} 次：{i}", [i]) for i, n in counts.items() if n > 1
-    ]
+    out: list[Issue] = []
+    for name, values in (
+        ("ID", _all_defined_ids(sc)),
+        ("xp_key", [a.xp_key or a.id for s in sc.scenes for a in s.actions]),
+        ("reward_key", [e.meta.reward_key for e in sc.endings]),
+    ):
+        for key, n in Counter(values).items():
+            if n > 1:
+                out.append(_issue(codes.E_ID_DUP, f"{name} 重复定义 {n} 次：{key}", [key]))
+    return out
 
 
 def _truth_refs(sc: Scenario, d: _Defined) -> list[Issue]:
@@ -332,10 +376,10 @@ def _truth_refs(sc: Scenario, d: _Defined) -> list[Issue]:
     return out
 
 
-def _check_ref_missing(sc: Scenario, d: _Defined) -> list[Issue]:
+def _check_ref_missing(sc: Scenario, d: _Defined, refs: list[_Ref]) -> list[Issue]:
     out: list[Issue] = _truth_refs(sc, d)
     seen: set[tuple[str, str, str]] = set()
-    for r in _all_refs(sc):
+    for r in refs:
         if d.has(r.kind, r.id):
             continue
         key = (r.kind, r.id, r.owner)
@@ -348,7 +392,7 @@ def _check_ref_missing(sc: Scenario, d: _Defined) -> list[Issue]:
     return out
 
 
-def _check_local_scope(sc: Scenario) -> list[Issue]:
+def _check_local_scope(sc: Scenario, refs: list[_Ref]) -> list[Issue]:
     out: list[Issue] = []
     scene_ids = {s.id for s in sc.scenes}
     q = sc.qualities
@@ -391,7 +435,7 @@ def _check_local_scope(sc: Scenario) -> list[Issue]:
 
     # 局部变量只能被所属场景引用 / 修改
     seen: set[tuple[str, str]] = set()
-    for r in _all_refs(sc):
+    for r in refs:
         if r.kind not in _SCOPED_KINDS:
             continue
         slug = local_scene_slug(r.id)
@@ -513,75 +557,71 @@ def _check_tier_event_ref(sc: Scenario) -> list[Issue]:
 
 def _check_clock(sc: Scenario) -> list[Issue]:
     out: list[Issue] = []
-    cells = sc.clock.ticks
-    ev_by_id = {e.id: e for e in sc.events}
-    end_by_id = {e.id: e for e in sc.endings}
-
-    # E_CLOCK_KEYS
-    if [c.tick for c in cells] != list(range(1, sc.time.ticks + 1)):
-        out.append(
-            _issue(
-                codes.E_CLOCK_KEYS,
-                f"clock.ticks 的 tick 必须恰好为升序 1..{sc.time.ticks}",
-                [],
+    by_id = {e.id: e for e in sc.events}
+    fails = {e.id for e in sc.endings if e.type == EndingType.fail}
+    placed: Counter[str] = Counter()
+    for act in sc.structure.acts:
+        cells = act.clock.ticks
+        if len(cells) != act.time.ticks or any(c.tick != i for i, c in enumerate(cells, 1)):
+            out.append(
+                _issue(codes.E_CLOCK_KEYS, f"{act.id} 幕钟应为升序 1..{act.time.ticks}", [act.id])
             )
-        )
-    placed: Counter[str] = Counter(e for c in cells for e in c.events)
+        for cell in cells:
+            placed.update(cell.events)
+            for eid in cell.events:
+                if eid in by_id and by_id[eid].kind != EventKind.tick:
+                    out.append(_issue(codes.E_CLOCK_KEYS, f"{eid} 不是 tick 事件", [act.id, eid]))
+
+        last = cells[-1].events if cells else []
+        terminals = [
+            (pos, effect)
+            for pos, eid in enumerate(last)
+            if eid in by_id
+            for effect in by_id[eid].effects
+            if isinstance(effect, EndScenario | AdvanceAct)
+        ]
+        if len(terminals) != 1 or terminals[0][0] != len(last) - 1:
+            out.append(
+                _issue(
+                    codes.E_CLOCK_END_UNBOUND,
+                    f"{act.id} 末格须有唯一去向事件且排在末位",
+                    [act.id, *last],
+                )
+            )
+            continue
+        terminal = terminals[0][1]
+        if isinstance(terminal, AdvanceAct):
+            if act.order == len(sc.structure.acts) - 1:
+                out.append(
+                    _issue(
+                        codes.E_CLOCK_END_UNBOUND, "终幕末格必须指向失败结局", [act.id, last[-1]]
+                    )
+                )
+            continue
+        if terminal.ending not in fails:
+            out.append(
+                _issue(
+                    codes.E_CLOCK_END_UNBOUND,
+                    f"{act.id} 末格结局必须为 fail",
+                    [act.id, terminal.ending],
+                )
+            )
+        for cell in cells[-2:]:
+            if not any(eid in by_id and by_id[eid].is_doom_omen for eid in cell.events):
+                out.append(
+                    _issue(
+                        codes.E_TIMEOUT_OMEN_MISSING,
+                        f"{act.id} 第 {cell.tick} 格缺少征兆",
+                        [act.id, *cell.events],
+                    )
+                )
     for ev in sc.events:
         if ev.kind == EventKind.tick and placed[ev.id] != 1:
             out.append(
                 _issue(
                     codes.E_CLOCK_KEYS,
-                    f"tick 事件 {ev.id} 必须恰好出现在时钟中一次，实际 {placed[ev.id]} 次",
+                    f"tick 事件 {ev.id} 必须出现一次，实际 {placed[ev.id]} 次",
                     [ev.id],
-                )
-            )
-    for c in cells:
-        for e in c.events:
-            cell_ev = ev_by_id.get(e)
-            if cell_ev is not None and cell_ev.kind != EventKind.tick:
-                out.append(
-                    _issue(
-                        codes.E_CLOCK_KEYS,
-                        f"时钟格 {c.tick} 中的事件 {e} 不是 tick 事件",
-                        [e],
-                    )
-                )
-
-    # E_CLOCK_END_UNBOUND
-    last_events = [ev_by_id[e] for e in (cells[-1].events if cells else []) if e in ev_by_id]
-    bound = any(
-        isinstance(eff, EndScenario)
-        and eff.ending in end_by_id
-        and end_by_id[eff.ending].type == EndingType.fail
-        for ev in last_events
-        for eff in ev.effects
-    )
-    if not bound:
-        out.append(
-            _issue(
-                codes.E_CLOCK_END_UNBOUND,
-                "最后一格中必须至少有一个事件的 effects 含 end_scenario 且所指结局类型为 fail",
-                [],
-            )
-        )
-
-    # E_TIMEOUT_OMEN_MISSING
-    need = 2 if sc.time.ticks >= 2 else 1
-    for k in range(need):
-        pos = len(cells) - need + k
-        cell_events = (
-            [ev_by_id[e] for e in cells[pos].events if e in ev_by_id]
-            if 0 <= pos < len(cells)
-            else []
-        )
-        if not any(ev.is_doom_omen for ev in cell_events):
-            label = f"{cells[pos].tick}" if 0 <= pos < len(cells) else "缺失"
-            out.append(
-                _issue(
-                    codes.E_TIMEOUT_OMEN_MISSING,
-                    f"时钟格（{label}）缺少 is_doom_omen 的事件",
-                    [] if not (0 <= pos < len(cells)) else list(cells[pos].events),
                 )
             )
     return out
@@ -604,10 +644,15 @@ def _ends_with_exit(a: Action) -> bool:
 
 def _check_scene_rules(sc: Scenario) -> list[Issue]:
     out: list[Issue] = []
-    total_steps = sc.time.ticks * sc.time.steps_per_tick
+    capacities = {act.id: act.total_steps for act in sc.structure.acts}
     for scene in sc.scenes:
+        total_steps = capacities.get(scene.act)
         for a in scene.actions:
-            if not is_display(a) and not 1 <= a.time_cost <= total_steps:
+            if (
+                total_steps is not None
+                and not is_display(a)
+                and not 1 <= a.time_cost <= total_steps
+            ):
                 out.append(
                     _issue(
                         codes.E_TIME_COST,
@@ -636,13 +681,13 @@ def _check_scene_rules(sc: Scenario) -> list[Issue]:
         for a in scene.actions:
             for outcome, b in a.outcomes:
                 if not b.effects or not isinstance(
-                    b.effects[-1], ExitInterrupt | MoveTo | EndScenario
+                    b.effects[-1], ExitInterrupt | MoveTo | EndScenario | AdvanceAct
                 ):
                     out.append(
                         _issue(
                             codes.E_INTERRUPT_EXIT,
                             f"打断场景行为 {a.id} 的结果 {outcome.value} 必须以 "
-                            "exit_interrupt / move_to / end_scenario 结尾",
+                            "exit_interrupt / move_to / end_scenario / advance_act 结尾",
                             [a.id],
                         )
                     )
@@ -686,24 +731,22 @@ def _check_polarity(sc: Scenario) -> list[Issue]:
 def _check_structure(sc: Scenario) -> list[Issue]:
     out: list[Issue] = []
     st = sc.structure
-    scene = next((s for s in sc.scenes if s.id == st.start_scene), None)
-    if scene is not None and scene.kind != SceneKind.normal:
-        out.append(_issue(codes.E_STRUCTURE, f"起始场景 {scene.id} 必须是 normal 场景", [scene.id]))
-    act_order = {a.id: a.order for a in st.acts}
-    if (
-        scene is not None
-        and scene.act in act_order
-        and act_order[scene.act] != min(act_order.values())
-    ):
-        out.append(
-            _issue(
-                codes.E_STRUCTURE,
-                f"起始场景 {scene.id} 必须属于 order 最小的幕",
-                [scene.id, scene.act],
-            )
-        )
-    if sorted(a.order for a in st.acts) != list(range(len(st.acts))):
+    scenes = {s.id: s for s in sc.scenes}
+    if not st.acts or sorted(a.order for a in st.acts) != list(range(len(st.acts))):
         out.append(_issue(codes.E_STRUCTURE, "acts.order 必须恰好为 0..n-1 连续", []))
+    for act in st.acts:
+        if act.order == 0 and (
+            act.entry_scenes != [st.start_scene] or act.entry_offset is not None
+        ):
+            out.append(
+                _issue(codes.E_STRUCTURE, "第 0 幕只允许起始场景作为入口，且无入口偏移", [act.id])
+            )
+        for entry in act.entry_scenes:
+            scene = scenes.get(entry)
+            if scene is None or scene.act != act.id or scene.kind != SceneKind.normal:
+                out.append(_issue(codes.E_STRUCTURE, "入口必须为本幕普通场景", [act.id, entry]))
+    if not key_knowledge(sc):
+        out.append(_issue(codes.E_STRUCTURE, "调查型剧本必须含关键知识"))
     types = {e.type for e in sc.endings}
     for t in (EndingType.true_end, EndingType.fail, EndingType.survive):
         if t not in types:
@@ -711,81 +754,124 @@ def _check_structure(sc: Scenario) -> list[Issue]:
     return out
 
 
-def _check_dim_limit(sc: Scenario, scale: ScaleConfig) -> list[Issue]:
+def _check_endings(sc: Scenario) -> list[Issue]:
     out: list[Issue] = []
-    q = sc.qualities
-
-    def rng(name: str, n: int, bounds: tuple[int, int]) -> None:
-        lo, hi = bounds
-        if not lo <= n <= hi:
-            out.append(_issue(codes.E_DIM_LIMIT, f"{name} = {n}，应在 [{lo}, {hi}] 内", [name]))
-
-    def cap(name: str, n: int, hi: int) -> None:
-        if n > hi:
-            out.append(_issue(codes.E_DIM_LIMIT, f"{name} = {n}，超过上限 {hi}", [name]))
-
-    actions = [a for s in sc.scenes for a in s.actions]
-    rng("scenes", len(sc.scenes), scale.scenes)
-    rng("actions", len(actions), scale.actions)
-    rng("ticks", sc.time.ticks, scale.ticks)
-    cap("total_steps", sc.time.ticks * sc.time.steps_per_tick, scale.max_total_steps)
-    cap("tiered_vars", len(q.tiered), scale.max_tiered_vars)
-    cap(
-        "irreversible_flags",
-        sum(1 for f in q.flags if not f.reversible),
-        scale.max_irreversible_flags,
-    )
-    cap(
-        "reversible_flags",
-        sum(1 for f in q.flags if f.reversible),
-        scale.max_reversible_flags,
-    )
-    effectful_once = sum(
-        1
-        for a in actions
-        if a.repeat == Repeat.once
-        and any(b.effects or b.cost_tags or b.disposition_tags for _, b in a.outcomes)
-    )
-    cap("effectful_once", effectful_once, scale.max_effectful_once)
-    cap("knowledge", len(q.knowledge), scale.max_knowledge)
+    true_ids = {e.id for e in sc.endings if e.type == EndingType.true_end}
+    for ending in sc.endings:
+        safe = is_safe_outcome(ending.meta.outcome)
+        reward = ending.meta.reward_class
+        match ending.type:
+            case EndingType.true_end:
+                ok = safe and reward in (RewardClass.standard, RewardClass.major)
+            case EndingType.survive:
+                ok = safe and reward in (RewardClass.none, RewardClass.minor)
+            case EndingType.fail:
+                ok = not safe and reward == RewardClass.none
+            case EndingType.hidden:
+                ok = safe or reward == RewardClass.none
+        if not ok:
+            out.append(
+                _issue(
+                    codes.E_ENDING_META, f"{ending.id} 的结局类型、命运和奖励不匹配", [ending.id]
+                )
+            )
+    for entry in sc.codex_entries:
+        if not set(entry.unlock_on) <= true_ids or not set(entry.world_anchors) <= set(
+            sc.meta.world_anchors
+        ):
+            out.append(
+                _issue(codes.E_CODEX_DEF, "图鉴须由真结局解锁且只含本剧本世界锚点", [entry.id])
+            )
     return out
 
 
-def _check_event_at_init(sc: Scenario) -> list[Issue]:
-    try:
-        idx = build_index(sc)
-        s0 = initial_state(sc, idx)
-        out: list[Issue] = []
+def _check_catalog(sc: Scenario, scale: ScaleConfig, catalog: Catalog | None) -> list[Issue]:
+    out: list[Issue] = []
+    hooks = sc.structure.entry_hooks
+    items = {i.id: i for i in sc.qualities.items}
+    exported = [i for i in sc.qualities.items if i.exportable is not None]
+    if catalog is None and (hooks or exported):
+        out.append(_issue(codes.E_CATALOG_REQUIRED, "含入口钩子或可带出物品的剧本需要冻结目录"))
+    if catalog is not None:
+        ids = {i.id for i in catalog.items}
+        for export in exported:
+            if export.exportable is not None and export.exportable not in ids:
+                out.append(
+                    _issue(
+                        codes.E_REF_MISSING,
+                        f"目录中没有 {export.exportable}",
+                        [export.id, export.exportable],
+                    )
+                )
+    if len(hooks) > scale.max_hooks:
+        out.append(
+            _issue(codes.E_HOOK_DEF, f"钩子数超过上限 {scale.max_hooks}", [h.id for h in hooks])
+        )
+    first = {a.id for a in sc.structure.acts if a.order == 0}
+    grants = Counter(h.grants_item for h in hooks)
+    for hook in hooks:
+        item = items.get(hook.grants_item)
+        if (
+            item is None
+            or item.act not in first
+            or item.max != 1
+            or item.initial != 0
+            or item.exportable is not None
+            or grants[hook.grants_item] > 1
+        ):
+            out.append(
+                _issue(
+                    codes.E_HOOK_DEF, f"{hook.id} 的钩子物品定义不合法", [hook.id, hook.grants_item]
+                )
+            )
+        if catalog is not None and witness(hook, catalog) is None:
+            out.append(
+                _issue(codes.E_HOOK_NO_WITNESS, f"{hook.id} 在目录中没有可购见证", [hook.id])
+            )
+    for obj, block in blocks(sc):
+        for effect in block.effects:
+            if isinstance(effect, GiveItem) and effect.var in grants:
+                out.append(_issue(codes.E_HOOK_DEF, f"{obj} 不能授予钩子物品", [obj, effect.var]))
+    return out
+
+
+def _check_event_at_init(sc: Scenario, catalog: Catalog | None) -> list[Issue]:
+    idx = build_index(sc)
+    out: list[Issue] = []
+    for ctx in entry_contexts(sc, catalog):
+        state = initial_state(sc, idx, ctx)
         for ev in sc.events:
             if (
                 ev.kind == EventKind.conditional
                 and ev.when is not None
-                and eval_condition(sc, idx, s0, ev.when)
+                and idx.owner_act[ev.id] == idx.act_ids[0]
+                and eval_condition(sc, idx, state, ev.when)
             ):
                 out.append(
                     _issue(
                         codes.E_EVENT_AT_INIT,
-                        f"条件事件 {ev.id} 的 when 在初始状态下就成立",
+                        f"条件事件 {ev.id} 在开局 hooks={sorted(ctx.hooks)}、"
+                        f"erosion_band={ctx.erosion_band} 时成立",
                         [ev.id],
                     )
                 )
-        return out
-    except Exception:  # 坏输入不得让静态检查抛异常；根因已由其余检查报告
-        return []
+    return out
 
 
 # ---------------------------------------------------------------- 入口
 
 
-def static_checks(sc: Scenario, scale: ScaleConfig) -> list[Issue]:
+def static_checks(sc: Scenario, scale: ScaleConfig, catalog: Catalog | None = None) -> list[Issue]:
     """核心 V3：一次收集全部静态问题（不含插件码 E_CONCLUSION_CYCLE、E_CP_*）。"""
     d = _defined(sc)
     out: list[Issue] = []
     dup = _check_id_dup(sc)
     out += dup
-    ref = _check_ref_missing(sc, d)
+    refs = list(_all_refs(sc))
+    ref = _check_ref_missing(sc, d, refs)
     out += ref
-    out += _check_local_scope(sc)
+    local = _check_local_scope(sc, refs)
+    out += local
     out += _check_local_event_scope(sc)
     out += _check_timeline_cycle(sc)
     out += _check_fact_conflict(sc)
@@ -794,7 +880,21 @@ def static_checks(sc: Scenario, scale: ScaleConfig) -> list[Issue]:
     out += _check_scene_rules(sc)
     out += _check_polarity(sc)
     out += _check_structure(sc)
-    out += _check_dim_limit(sc, scale)
-    if not dup and not ref:
-        out += _check_event_at_init(sc)
+    out += _check_endings(sc)
+    out += _check_catalog(sc, scale, catalog)
+    scope = ActScopes(sc)
+    variable_refs = (
+        (r.owner, r.id) for r in refs if r.kind in _SCOPED_KINDS | {_K_ITEM} and d.has(r.kind, r.id)
+    )
+    out += check_act_scope(sc, scope, variable_refs)
+    out += check_summaries(sc, scope)
+    out += check_dimensions(sc, scale, scope)
+    if (
+        not dup
+        and not ref
+        and not local
+        and sc.structure.acts
+        and len(sc.structure.entry_hooks) <= scale.max_hooks
+    ):
+        out += _check_event_at_init(sc, catalog)
     return out

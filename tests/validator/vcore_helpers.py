@@ -16,35 +16,38 @@ from typing import Any
 
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes import ArchetypePlugin
-from aimud.contracts.config import MetricsConfig, ScaleConfig
+from aimud.contracts.config import SMALL_SCALE, MetricsConfig, ScaleConfig
 from aimud.contracts.enums import Archetype, ScaleTier
 from aimud.contracts.issues import Issue, Report
+from aimud.contracts.migrations import migrate_v1_to_v2
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import LogicalKey, ScenarioIndex, State, build_index
-from aimud.validator.search import BudgetExceeded, Graph, search
+from aimud.validator.search import Graph, search
 
 D = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[2]
 F1_DIR = ROOT / "fixtures" / "micro"
 
-PERMISSIVE_SCALE = ScaleConfig(
-    tier=ScaleTier.small,
-    scenes=(0, 100),
-    actions=(0, 1000),
-    ticks=(1, 100),
-    max_total_steps=10_000,
-    max_tiered_vars=10,
-    max_irreversible_flags=10,
-    max_reversible_flags=10,
-    max_effectful_once=100,
-    max_knowledge=100,
-    state_budget=1_000_000,
-    redundancy_key=2,
-    redundancy_final=2,
-    min_choice_points=0,
+PERMISSIVE_SCALE = SMALL_SCALE.model_copy(
+    update=dict(
+        scenes=(0, 100),
+        actions=(0, 1000),
+        acts=(1, 4),
+        ticks_per_act=(1, 100),
+        max_steps_per_act=10000,
+        max_tiered_vars=10,
+        max_irreversible_flags=10,
+        max_reversible_flags=10,
+        max_effectful_once=100,
+        max_knowledge=100,
+        max_knowledge_per_act=100,
+        max_interface_vars=10,
+        state_budget_per_act=1_000_000,
+        min_choice_points=0,
+    )
 )
-NO_METRICS = MetricsConfig(tier=ScaleTier.small, thresholds=[])
+NO_METRICS = MetricsConfig(tier=ScaleTier.small, thresholds=(), technical=True)
 
 
 class NullPlugin:
@@ -187,11 +190,12 @@ def mk(
         "narration_seed": "种子",
         "text": variants("末班车驶离。"),
     }
-    return {
+    data: D = {
         "meta": {
             "id": "vcore_test",
             "title": "校验器测试",
-            "schema_version": "1.0",
+            "schema_version": "2.0",
+            "difficulty": "D2",
             "seed": 1,
             "archetype": "investigation",
             "genre_shell": "都市异闻",
@@ -264,6 +268,22 @@ def mk(
         "overlays": list(overlays),
     }
 
+    act = data["structure"]["acts"][0]
+    act.update(time=data.pop("time"), clock=data.pop("clock"), entry_scenes=[first])
+    for kn in data["qualities"]["knowledge"]:
+        kn.update(act="AT_one", journal=kn["id"])
+    data["qualities"]["flags"][0]["act"] = "AT_one"
+    for event in data["events"]:
+        if event["kind"] == "conditional" and "__" not in event["id"]:
+            event.setdefault("act", "AT_one")
+    for e, (out, reward) in zip(
+        data["endings"],
+        [("escaped", "standard"), ("dead", "none"), ("escaped", "minor")],
+        strict=True,
+    ):
+        e.update(meta=dict(outcome=out, reward_class=reward, reward_key=e["id"]))
+    return data
+
 
 def build(d: D) -> tuple[Scenario, ScenarioIndex]:
     sc = Scenario.model_validate(copy.deepcopy(d))
@@ -272,8 +292,8 @@ def build(d: D) -> tuple[Scenario, ScenarioIndex]:
 
 def run_search(d: D, budget: int = 1_000_000) -> Graph:
     sc, idx = build(d)
-    g = search(sc, idx, budget)
-    assert not isinstance(g, BudgetExceeded)
+    g = Graph(sc, idx, PERMISSIVE_SCALE.model_copy(update={"state_budget_per_act": budget}))
+    search(g)
     return g
 
 
@@ -281,7 +301,8 @@ def find(g: Graph, *, scene: str, step: int, ended: str | None = None, **flags: 
     """按 (scene, step, ended, flags) 找唯一的逻辑状态键。flags 以 FL_ 名称（可缺省前缀）给出。"""
     want = {k if k.startswith("FL_") else f"FL_{k}": v for k, v in flags.items()}
     hits = []
-    for k, s in g.states.items():
+    for k in g.nodes:
+        s = g.state(k)
         if s.scene != scene or s.step != step or s.ended != ended:
             continue
         if all(s.flags[g.idx.flag_ids.index(f)] == v for f, v in want.items()):
@@ -292,10 +313,17 @@ def find(g: Graph, *, scene: str, step: int, ended: str | None = None, **flags: 
 
 @functools.lru_cache(maxsize=1)
 def load_f1() -> tuple[Scenario, ScaleConfig, MetricsConfig]:
-    sc = Scenario.model_validate_json((F1_DIR / "scenario.json").read_text(encoding="utf-8"))
-    scale = ScaleConfig.model_validate_json((F1_DIR / "scale.json").read_text(encoding="utf-8"))
-    mets = MetricsConfig.model_validate_json((F1_DIR / "metrics.json").read_text(encoding="utf-8"))
-    return sc, scale, mets
+    raw = (F1_DIR / "migration_v2.json").read_bytes()
+    r = migrate_v1_to_v2(
+        (F1_DIR / "scenario.json").read_bytes(),
+        raw,
+        raw,
+        old_scale=(F1_DIR / "scale.json").read_bytes(),
+        old_metrics=(F1_DIR / "metrics.json").read_bytes(),
+        validator_version="test",
+        migrated_at="2026-12-13T00:00:00Z",
+    )
+    return r.scenario, r.scale, r.metrics
 
 
 @functools.lru_cache(maxsize=1)

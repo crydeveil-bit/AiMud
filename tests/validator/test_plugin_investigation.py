@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 
 import pytest
 from vplugin_helpers import (
@@ -30,18 +31,23 @@ from vplugin_helpers import (
 
 from aimud.contracts.analysis import Analysis, PathUsage
 from aimud.contracts.archetypes import ArchetypePlugin
-from aimud.contracts.config import ScaleConfig
-from aimud.contracts.enums import Archetype, Severity
+from aimud.contracts.config import ACTS_TEST_SCALE, ScaleConfig
+from aimud.contracts.entry import EntryContext
+from aimud.contracts.enums import Archetype, Outcome, Severity
 from aimud.contracts.issues import (
     E_CONCLUSION_CYCLE,
     E_CP_CANDIDATES,
     E_CP_CONSUME,
     E_CP_COUNT,
+    E_CP_CROSS_ACT,
+    E_CP_FINAL_BYPASS,
+    E_CP_FINAL_NO_EFFECT,
     E_CP_GATED,
     E_CP_MID_NO_EFFECT,
     E_CP_SHARED,
     E_CP_UNIFORM,
     E_CP_UNINFERABLE,
+    E_FAULT_REACHABLE,
     E_REDUNDANCY,
     E_REDUNDANCY_FINAL,
     E_REF_MISSING,
@@ -945,3 +951,211 @@ def test_scale_property_readonly() -> None:
     assert plugin.scale == F1_SCALE
     with pytest.raises(AttributeError):
         plugin.scale = scale(redundancy_key=0)  # type: ignore[misc]
+
+
+# ---- C0-v2 §3.7–3.8、§6.5
+
+
+def _summary(d: D) -> None:
+    knowledge = d["qualities"]["knowledge"]
+    knowledge.append(
+        {
+            **knowledge[0],
+            "id": "KN_summary",
+            "summary_of": ["KN_ledger_names", "KN_missing_count"],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("proof", "gate", "blocked"),
+    [
+        ("KN_ledger_names", "KN_summary", True),
+        ("KN_summary", "KN_missing_count", True),
+        ("KN_summary", "KN_summary", True),
+        ("KN_summary", "KN_well_rope", False),
+        ("KN_well_rope", "KN_summary", False),
+    ],
+)
+@pytest.mark.parametrize("direct", [True, False])
+def test_gate_expands_proof_on_both_sides(
+    proof: str, gate: str, blocked: bool, direct: bool
+) -> None:
+    def mutate(d: D) -> None:
+        _summary(d)
+        conclusion(d, "CN_station_debt")["support_sets"] = [[proof]]
+        if direct:
+            _gate_ledger_candidates(d, has_cond(gate))
+        else:
+            _gate_ledger_candidates(d, flag_cond("FL_lamp_lit", False))
+            effects_of(action(d, "AC_platform__light_lamp")).append(
+                {"type": "grant_knowledge", "k": gate}
+            )
+
+    assert (E_CP_GATED in run(mutate)) == blocked
+
+
+def test_summary_requires_one_source_and_materials_inherit_final_threshold() -> None:
+    def mutate(d: D) -> None:
+        _summary(d)
+        conclusion(d, "CN_well_name")["support_sets"] = [["KN_summary"]]
+
+    sc = build(mutate)
+    config = scale(redundancy_key=1, redundancy_final=2)
+    summary = usage("KN_summary", "EV_summary")
+    assert _red(sc, _full_paths(), config) == {E_REDUNDANCY_FINAL: ["KN_summary"]}
+    assert _red(sc, [*summary, *_full_paths()], config) == {}
+    assert _red(sc, [*summary, *_full_paths()[1:]], config) == {
+        E_REDUNDANCY_FINAL: ["KN_ledger_names"]
+    }
+    # 推理仍需要实际持有摘要，材料齐全不能直接推理。
+    _, state = state_at(sc, "SC_well", ["KN_ledger_names", "KN_missing_count"])
+    an = analysis([state], menus={logical_key(state): menu_of(WELL_CANDS)})
+    assert _uninferable(sc, an, "CP_well")
+
+
+def test_shared_material_inherits_stricter_ordinary_threshold_for_custom_scales() -> None:
+    def mutate(d: D) -> None:
+        _summary(d)
+        conclusion(d, "CN_station_debt")["support_sets"] = [["KN_summary"]]
+
+    # 两个材料既支撑 mid 也支撑 final，井绳只支撑 final。
+    sc = build(mutate)
+    config = scale(redundancy_key=2, redundancy_final=1)
+    paths = [*usage("KN_summary", "EV_summary"), *_full_paths()[1:-1]]
+    assert _red(sc, paths, config) == {E_REDUNDANCY: ["KN_ledger_names"]}
+
+
+def test_nonkey_summary_still_must_be_obtainable() -> None:
+    sc = build(_summary)
+    assert _red(sc, _full_paths()) == {E_REDUNDANCY: ["KN_summary"]}
+    assert _red(sc, [*_full_paths(), *usage("KN_summary", "EV_summary")]) == {}
+
+
+@pytest.mark.parametrize("only", ["CP_ledger", "CP_well"])
+def test_acts_test_only_exempts_mid(only: str) -> None:
+    def mutate(d: D) -> None:
+        d["structure"]["archetype_data"]["choice_points"] = [cp(d, only)]
+
+    issues = InvestigationPlugin(ACTS_TEST_SCALE).static_checks(build(mutate))
+    assert (E_CP_COUNT in codes(issues)) == (only == "CP_ledger")
+
+
+@pytest.mark.parametrize("case", ["ok", "wrong_wins", "no_win", "hook_only", "split_evidence"])
+def test_final_effect_requires_one_inferable_baseline_state(case: str) -> None:
+    sc = build()
+    _, question = state_at(sc, "SC_well", WELL_K)
+    _, unknown = state_at(sc, "SC_well")
+    _, win = state_at(sc, "SC_well", ended="ED_true_name")
+    _, live = state_at(sc, "SC_well", ended="ED_survive_dawn")
+    q, u, w, survived = map(logical_key, (question, unknown, win, live))
+    branches = [
+        edge(WELL_CANDS[0], survived, outcome=Outcome.failure),
+        edge(WELL_CANDS[0], w),
+        edge(WELL_CANDS[1], survived),
+        edge(WELL_CANDS[2], survived),
+        replace(edge(WELL_CANDS[2], survived), target=None, fault=E_FAULT_REACHABLE),
+    ]
+    actual = branches.copy()
+    if case == "wrong_wins":
+        actual.append(edge(WELL_CANDS[2], w, outcome=Outcome.failure))
+    if case in ("no_win", "split_evidence"):
+        actual.pop(1)
+    an = analysis(
+        [question, unknown, win, live],
+        menus={q: menu_of(WELL_CANDS), u: menu_of(WELL_CANDS)},
+        edges={q: actual, u: branches if case == "split_evidence" else []},
+        dist_true={q: 1, w: 0},
+        dist_safe={q: 1, w: 0, survived: 0},
+        baseline={q, u, w, survived} if case != "hook_only" else {u, survived},
+    )
+    issues = graph(sc, an)
+    assert bool(of(issues, E_CP_FINAL_NO_EFFECT)) == (case != "ok")
+    assert bool(_uninferable(sc, an, "CP_well")) == (case == "hook_only")
+    assert bool(of(issues, E_CP_FINAL_BYPASS)) == (case == "wrong_wins")
+
+
+def test_final_bypass_checks_all_openings_and_preserves_answers() -> None:
+    sc = build()
+    _, start = state_at(sc, "SC_well", WELL_K)
+    _, hook = state_at(sc, "SC_platform")
+    _, alt = state_at(sc, "SC_well")
+    _, win = state_at(sc, "SC_well", ended="ED_true_name")
+    s, h, a, w = map(logical_key, (start, hook, alt, win))
+    ctx = EntryContext(hooks=frozenset({"HK_test"}))
+    answers = (("check:AC_platform__wait", Outcome.partial),)
+    an = analysis(
+        [start, hook, alt, win],
+        entries=((EntryContext(), s), (ctx, h)),
+        baseline={s, w},
+        edges={
+            s: [edge(WELL_CANDS[0], w)],
+            h: [replace(edge("AC_platform__wait", a), trace=answers)],
+            a: [edge(WELL_CANDS[0], w), edge("AC_well__wait", w)],
+        },
+        dist_true={s: 1, h: 2, a: 1, w: 0},
+    )
+    (issue,) = of(graph(sc, an), E_CP_FINAL_BYPASS)
+    assert issue.layer == "V4" and issue.trace is not None
+    assert [(step.action, step.answers, step.entry_context) for step in issue.trace] == [
+        ("AC_platform__wait", answers, ctx),
+        ("AC_well__wait", (), None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "distinct",
+        "same",
+        "wrong_empty",
+        "correct_empty",
+        "doomed",
+        "terminal",
+        "same_act",
+        "uninferable",
+        "hook_only",
+        "branch_union",
+    ],
+)
+def test_cross_act_profiles_only_include_live_non_doomed_later_scenes(case: str) -> None:
+    def mutate(d: D) -> None:
+        acts = d["structure"]["acts"]
+        acts.append({**acts[0], "id": "AT_next", "order": 1, "entry_scenes": ["SC_well"]})
+        for scene in d["scenes"]:
+            if scene["id"] in {"SC_platform", "SC_well"} and case != "same_act":
+                scene["act"] = "AT_next"
+
+    sc = build(mutate)
+    evidence = [] if case == "uninferable" else ["KN_ledger_names"]
+    _, mid = state_at(sc, "SC_archive", evidence)
+    _, before = state_at(sc, "SC_archive", evidence, step=1)
+    _, good = state_at(sc, "SC_well")
+    _, other = state_at(sc, "SC_platform", ended="ED_survive_dawn" if case == "terminal" else None)
+    _, finish = state_at(sc, "SC_archive", ended="ED_survive_dawn")
+    m, b, g, o, f = map(logical_key, (mid, before, good, other, finish))
+    wrong, right, spare = ARCHIVE_CANDS
+    branches = [edge(right, f if case == "correct_empty" else b), edge(spare, f)]
+    if case == "wrong_empty":
+        branches.append(edge(wrong, f))
+    elif case == "same":
+        branches.append(edge(wrong, g, ("EV_smoke",)))
+    else:
+        branches.append(edge(wrong, o))
+    if case == "branch_union":
+        branches.extend([edge(wrong, g, outcome=Outcome.failure), edge(right, o)])
+    distances = {m: 3, b: 2, g: 1, f: 0}
+    if case != "doomed":
+        distances[o] = 0 if case == "terminal" else 1
+    an = analysis(
+        [mid, before, finish, good, other],
+        menus={m: menu_of(ARCHIVE_CANDS)},
+        edges={m: branches, b: [edge("AC_archive__wait", g)]},
+        dist_safe=distances,
+        baseline={f} if case == "hook_only" else None,
+    )
+    issues = graph(sc, an, scale(requires_cross_act_cp=True))
+    assert bool(of(issues, E_CP_CROSS_ACT)) == (case != "distinct")
+    assert E_CP_CROSS_ACT not in codes(graph(sc, an))
+    if case == "hook_only":
+        assert E_CP_MID_NO_EFFECT in codes(issues)

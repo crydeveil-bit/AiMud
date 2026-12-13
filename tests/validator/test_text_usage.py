@@ -55,7 +55,11 @@ def test_repeatable_grant_outcome_text_uses_post_effect_knowledge() -> None:
     g = h.run_search(copy.deepcopy(_script()))
     # 独立确认：存在步前已有 KN_a 与步前没有 KN_a 的 AC_a__g 执行
     ka = _kmask(g, "KN_a")
-    pre = {bool(s.knowledge & ka) for k, s in g.states.items() if s.ended is None and k in g.menus}
+    pre = {
+        bool(s.knowledge & ka)
+        for k in g.nodes
+        if (s := g.view.state(k)).ended is None and g.view.menu(k)
+    }
     assert pre == {True, False}
     cnt, mk = _usage(g)[("AC_a__g/outcome/success/text", 0)]
     # 旧口径 = 步前交集（第一次执行前无 KN_a → ∅）∪ 新增交集（重复执行时无新增 → ∅）= ∅；
@@ -67,7 +71,7 @@ def test_repeatable_grant_outcome_text_uses_post_effect_knowledge() -> None:
 def test_display_outcome_text_variants_counted_by_menu() -> None:
     g = h.run_search(copy.deepcopy(_script()))
     ka = _kmask(g, "KN_a")
-    live = [s for k, s in g.states.items() if s.ended is None]
+    live = [g.view.state(k) for k in g.nodes if g.view.state(k).ended is None]
     with_a = [s for s in live if s.knowledge & ka]
     without_a = [s for s in live if not s.knowledge & ka]
     assert with_a and without_a

@@ -11,32 +11,54 @@
 
 from __future__ import annotations
 
+import pytest
 import vcore_helpers as h
 
+from aimud.contracts.analysis import ProofDetails
 from aimud.contracts.constants import DOOM_TURN_LIMIT
+from aimud.contracts.issues import E_DOOM_UNCONTROLLED, E_TIME_COST, F_NOT_IN_INTERRUPT
 from aimud.validator import properties as P
 from aimud.validator import validate
 from aimud.validator.search import BudgetExceeded, Graph
 from aimud.validator.static import static_checks
 
 
-def doom_summary(g: Graph, res: P.DoomResult) -> list[tuple[str, str, str]]:
-    """[(行为, 结果, 种类)]，按注定转移出现顺序。"""
+def dists(g: Graph):
+    P.solve(g)
+    return tuple(
+        {k: v for k in g.nodes if (v := dist(k)) is not None}
+        for dist in (g.view.dist_true, g.view.dist_safe)
+    )
+
+
+def safe_win(g: Graph):
+    P.solve(g)
+    turns = {k: v for k in g.nodes if (v := g.view.safe_turns(k)) is not None}
+    return P.export_proof_details(g.view).safe_win, turns
+
+
+def proof(g: Graph) -> ProofDetails:
+    if not g.true:
+        P.solve(g)
+    return P.export_proof_details(g.view)
+
+
+def doom_summary(g: Graph, res: ProofDetails):
     return [
-        (
-            g.edges[d.state][d.index].action,
-            g.edges[d.state][d.index].outcome.value,
-            d.kind,
-        )
-        for d in res.doom_edges
+        (a, e.outcome.value, kind)
+        for (k, a, tr, _), kind in res.doom_transitions.items()
+        for e in g.view.edges(k)
+        if e.action == a and e.trace == tr and e.outcome
     ]
 
 
-def doom_of(g: Graph) -> P.DoomResult:
-    _, ds = P.compute_dists(g)
-    res = P.classify_doomed(g, ds, 1_000_000)
-    assert not isinstance(res, BudgetExceeded)
-    return res
+def doom_of(g: Graph) -> ProofDetails:
+    P.compute_properties(g)
+    return proof(g)
+
+
+def uncontrolled(g: Graph):
+    return [issue for issue in g.issues if issue.code == E_DOOM_UNCONTROLLED]
 
 
 # ---------------------------------------------------------------- S1：赌一把 / 稳妥走
@@ -73,9 +95,9 @@ def s1() -> h.D:
 def test_s1_graph_shape() -> None:
     g = h.run_search(s1())
     # s0, T_true, T_fail1, b1, b2, b3, 安全终止(b,3)(b,4)(b,5), 失败终止(b,4) = 10
-    assert len(g.states) == 10
+    assert len(g.nodes) == 10
     s0 = g.s0
-    assert [e.action for e in g.edges[s0]] == [
+    assert [e.action for e in g.view.edges(s0)] == [
         "AC_a__gamble",
         "AC_a__gamble",
         "AC_a__walk",
@@ -84,7 +106,7 @@ def test_s1_graph_shape() -> None:
 
 def test_s1_dist() -> None:
     g = h.run_search(s1())
-    dt, ds = P.compute_dists(g)
+    dt, ds = dists(g)
     b1 = h.find(g, scene="SC_b", step=1)
     b3 = h.find(g, scene="SC_b", step=3)
     # 手算：s0 gamble 成功 → T_true，耗 1，所以 dist_true = dist_safe = 1。
@@ -99,7 +121,7 @@ def test_s1_dist() -> None:
 
 def test_s1_safe_win_and_safe_min_turns() -> None:
     g = h.run_search(s1())
-    sw, tt = P.compute_safe_win(g)
+    sw, tt = safe_win(g)
     b1 = h.find(g, scene="SC_b", step=1)
     # gamble 有失败分支（落到失败终止），不满足"全部分支都在 safe_win"；
     # walk → b1，b1 finish → 安全终止，所以 b1 ∈ safe_win，s0 经 walk 进入。
@@ -112,8 +134,8 @@ def test_s1_safe_win_and_safe_min_turns() -> None:
 
 def test_s1_doomed_and_classification() -> None:
     g = h.run_search(s1())
-    _, ds = P.compute_dists(g)
-    doomed = set(g.states) - set(ds)
+    _, ds = dists(g)
+    doomed = set(g.nodes) - set(ds)
     # 注定的只有两个失败终止
     assert doomed == {
         h.find(g, scene="SC_a", step=1, ended="ED_fail"),
@@ -126,12 +148,12 @@ def test_s1_doomed_and_classification() -> None:
         ("AC_a__gamble", "failure", "structural"),
         ("AC_b__wait", "success", "timeout"),
     ]
-    assert res.synthetic_count == 0  # 两条都不需要合成状态
+    assert sum(g.view.act_synthetic_counts) == 0  # 两条都不需要合成状态
 
 
 def test_s1_maxturns() -> None:
     g = h.run_search(s1())
-    mt = P.compute_maxturns(g)
+    mt = proof(g).maxturns
     # 终止 0；b3：finish/wait 都直达终止 → 1；b2 = 1 + mt(b3) = 2；b1 = 3；
     # s0：gamble 两分支 0，walk → 1 + mt(b1) = 4
     assert mt[h.find(g, scene="SC_b", step=3)] == 1
@@ -142,7 +164,7 @@ def test_s1_maxturns() -> None:
 
 def test_s1_luck() -> None:
     g = h.run_search(s1())
-    lv = P.compute_luck(g)
+    lv = proof(g).luck
     # b 区没有 true_end：L = ∞。s0：gamble 的询问树有两个子结点，值 0（成功→T_true）与 ∞（失败）：
     # min(max=∞, 1+min=1) = 1；walk → L(b1) = ∞。所以 L(s0) = 1
     assert lv[h.find(g, scene="SC_b", step=1)] is None
@@ -151,9 +173,9 @@ def test_s1_luck() -> None:
 
 def test_s1_timeout_silent_zero() -> None:
     g = h.run_search(s1())
-    res = doom_of(g)
+    doom_of(g)
     # 唯一的超时型转移进入终止状态：贡献 0
-    assert P.timeout_silent_turns(g, res.doom_edges) == 0
+    assert g.timeout_silent == 0
 
 
 # ---------------------------------------------------------------- S2：没有保底
@@ -182,8 +204,8 @@ def s2() -> h.D:
 
 def test_s2_no_safe_win() -> None:
     g = h.run_search(s2())
-    assert len(g.states) == 3 + 3 + 3  # a0..a2 + 3 安全终止 + 3 失败终止
-    sw, tt = P.compute_safe_win(g)
+    assert len(g.nodes) == 3 + 3 + 3  # a0..a2 + 3 安全终止 + 3 失败终止
+    sw, tt = safe_win(g)
     # 每个 a_i 的 gamble 有失败分支，wait 通向 a_{i+1} 或失败终止：只有 3 个安全终止在 safe_win
     assert len(sw) == 3
     assert g.s0 not in sw
@@ -192,10 +214,10 @@ def test_s2_no_safe_win() -> None:
 
 def test_s2_no_true_end_and_luck_inf() -> None:
     g = h.run_search(s2())
-    dt, ds = P.compute_dists(g)
+    dt, ds = dists(g)
     assert g.s0 not in dt  # 没有 true_end
     assert ds[g.s0] == 1  # gamble 成功
-    assert P.compute_luck(g)[g.s0] is None
+    assert proof(g).luck[g.s0] is None
 
 
 def test_s2_classification() -> None:
@@ -210,7 +232,7 @@ def test_s2_classification() -> None:
         ("AC_a__wait", "success", "timeout"),
     ]
     # maxturns(失败终止) = 0 ≤ 限度，所以没有失控
-    assert P.uncontrolled_dooms(g, res.doom_edges) == []
+    assert uncontrolled(g) == []
 
 
 # ---------------------------------------------------------------- S3：陷阱后的注定
@@ -239,33 +261,35 @@ def s3(ticks: int, omen: bool = False) -> h.D:
 
 def test_s3_doomed_nonterminal_and_synthetic() -> None:
     g = h.run_search(s3(5))
-    _, ds = P.compute_dists(g)
-    doomed = set(g.states) - set(ds)
+    _, ds = dists(g)
+    doomed = set(g.nodes) - set(ds)
     # b1..b4（step 1..4）+ 失败终止
     assert len(doomed) == 5
     res = doom_of(g)
     assert doom_summary(g, res) == [("AC_a__trap", "success", "structural")]
-    assert res.synthetic_count == 1
-    mt = P.compute_maxturns(g)
+    assert sum(g.view.act_synthetic_counts) == 1
+    mt = proof(g).maxturns
     assert mt[h.find(g, scene="SC_b", step=1)] == 4
 
 
 def test_s3_uncontrolled_when_longer_than_limit() -> None:
     g = h.run_search(s3(5))
-    res = doom_of(g)
+    doom_of(g)
     # maxturns(b1)=4 > DOOM_TURN_LIMIT(3)，trap 无征兆 → 失控
     assert DOOM_TURN_LIMIT == 3
-    unc = P.uncontrolled_dooms(g, res.doom_edges)
-    assert [u.edge.action for u in unc] == ["AC_a__trap"]
-    assert unc[0].state == g.s0
+    unc = uncontrolled(g)
+    assert [u.refs[0] for u in unc] == ["AC_a__trap"]
+    assert len(unc[0].trace) == 1
 
 
 def test_s3_not_uncontrolled_when_short_or_omen() -> None:
     g4 = h.run_search(s3(4))  # maxturns(b1) = 3 ≤ 3
-    assert P.uncontrolled_dooms(g4, doom_of(g4).doom_edges) == []
-    assert P.compute_maxturns(g4)[h.find(g4, scene="SC_b", step=1)] == 3
+    doom_of(g4)
+    assert uncontrolled(g4) == []
+    assert proof(g4).maxturns[h.find(g4, scene="SC_b", step=1)] == 3
     g5 = h.run_search(s3(5, omen=True))  # 有征兆
-    assert P.uncontrolled_dooms(g5, doom_of(g5).doom_edges) == []
+    doom_of(g5)
+    assert uncontrolled(g5) == []
 
 
 # ---------------------------------------------------------------- S4：纯时间造成的注定（超时型 2）
@@ -302,24 +326,24 @@ def test_s4_synthetic_timeout() -> None:
     g = h.run_search(s4())
     res = doom_of(g)
     assert doom_summary(g, res) == [("AC_b__wait", "success", "timeout")]
-    assert res.synthetic_count == 3
+    assert sum(g.view.act_synthetic_counts) == 3
     b1 = h.find(g, scene="SC_b", step=1, rev=False)
-    assert res.doom_edges[0].state == b1
+    assert next(iter(res.doom_transitions))[0] == b1
 
 
 def test_s4_synthetic_budget() -> None:
     g = h.run_search(s4())
-    _, ds = P.compute_dists(g)
-    n = len(g.states)
-    assert isinstance(P.classify_doomed(g, ds, n + 2), BudgetExceeded)
-    assert not isinstance(P.classify_doomed(g, ds, n + 3), BudgetExceeded)
+    n = len(g.nodes)
+    with pytest.raises(BudgetExceeded):
+        P.compute_properties(h.run_search(s4(), n + 2))
+    P.compute_properties(h.run_search(s4(), n + 3))
 
 
 def test_s4_synthetic_does_not_leak_into_graph() -> None:
     g = h.run_search(s4())
-    before = (len(g.states), dict(g.edges).keys())
+    before = (len(g.nodes), tuple(g.view.keys()))
     doom_of(g)
-    assert (len(g.states), dict(g.edges).keys()) == before
+    assert (len(g.nodes), tuple(g.view.keys())) == before
 
 
 def test_s4_timeout_silent_turns() -> None:
@@ -327,14 +351,17 @@ def test_s4_timeout_silent_turns() -> None:
     # 默认：b3 的两条边都直达终止且无征兆 → W(b3)=1；b2：cross 直达终止 1，wait→b3 1+1=2 → W(b2)=2。
     # 超时型转移 b1-wait->b2 本身无征兆、b2 未终止 → 贡献 W(b2)=2。
     g = h.run_search(s4())
-    assert P.timeout_silent_turns(g, doom_of(g).doom_edges) == 2
+    doom_of(g)
+    assert g.timeout_silent == 2
     # EV_last 有征兆：b3 的两条边（触发 EV_last）都有征兆 → W(b3)=0；
     # b2：cross（EV_last）0，wait → 1+0=1 → W(b2)=1
     g2 = h.run_search(s4(omen_last=True))
-    assert P.timeout_silent_turns(g2, doom_of(g2).doom_edges) == 1
+    doom_of(g2)
+    assert g2.timeout_silent == 1
     # 超时型转移自身有征兆（wait 的结果带征兆）→ 贡献 0
     g3 = h.run_search(s4(omen_wait=True))
-    assert P.timeout_silent_turns(g3, doom_of(g3).doom_edges) == 0
+    doom_of(g3)
+    assert g3.timeout_silent == 0
 
 
 # ---------------------------------------------------------------- S5 / S6：运气依赖度
@@ -402,19 +429,19 @@ def s6(*, three: bool) -> h.D:
 
 def test_luck_two_gambles() -> None:
     g = h.run_search(s5())
-    lv = P.compute_luck(g)
+    lv = proof(g).luck
     assert lv[h.find(g, scene="SC_b", step=1)] == 1
     assert lv[g.s0] == 2
 
 
 def test_luck_zero_when_every_answer_wins() -> None:
     g = h.run_search(s6(three=False))
-    assert P.compute_luck(g)[g.s0] == 0
+    assert proof(g).luck[g.s0] == 0
 
 
 def test_luck_three_outcomes() -> None:
     g = h.run_search(s6(three=True))
-    assert P.compute_luck(g)[g.s0] == 1
+    assert proof(g).luck[g.s0] == 1
 
 
 def test_luck_fault_leaf_counts_as_infinite() -> None:
@@ -435,9 +462,9 @@ def test_luck_fault_leaf_counts_as_infinite() -> None:
         }
     )
     g = h.run_search(d)
-    assert [f.code for f in g.faults] == ["F_NOT_IN_INTERRUPT"]
-    assert g.fault_branch_count == 1
-    assert P.compute_luck(g)[g.s0] == 1
+    assert [e.fault for e in g.view.edges(g.s0) if e.fault] == [F_NOT_IN_INTERRUPT]
+    assert g.counts[0].faults == 1
+    assert proof(g).luck[g.s0] == 1
 
 
 # ---------------------------------------------------------------- S7：minimax 的 safe_min_turns
@@ -477,16 +504,16 @@ def s7() -> h.D:
 
 def test_safe_min_turns_minimax() -> None:
     g = h.run_search(s7())
-    sw, tt = P.compute_safe_win(g)
+    sw, tt = safe_win(g)
     assert g.s0 in sw
     assert tt[g.s0] == 3
-    _, ds = P.compute_dists(g)
+    _, ds = dists(g)
     assert ds[g.s0] == 2
 
 
 def test_safe_min_turns_none_when_not_safe_win() -> None:
     g = h.run_search(s2())
-    _, tt = P.compute_safe_win(g)
+    _, tt = safe_win(g)
     assert g.s0 not in tt
 
 
@@ -523,23 +550,28 @@ def test_early_end_at_step_four_is_structural() -> None:
         ("AC_a__snap", "success", "structural"),
     ]
     a3 = h.find(g, scene="SC_a", step=3)
-    assert all(d.state == a3 for d in res.doom_edges)
+    assert all(k == a3 for k, _, _, _ in res.doom_transitions)
     # 两条边指向同一个终止状态
-    targets = {g.edges[d.state][d.index].target for d in res.doom_edges}
+    targets = {
+        e.target
+        for k, a, tr, _ in res.doom_transitions
+        for e in g.view.edges(k)
+        if e.action == a and e.trace == tr
+    }
     assert len(targets) == 1
-    assert res.synthetic_count == 0
+    assert sum(g.view.act_synthetic_counts) == 0
 
 
 def test_early_end_maxturns_and_safe() -> None:
     g = h.run_search(s8())
-    mt = P.compute_maxturns(g)
+    mt = proof(g).maxturns
     assert mt[h.find(g, scene="SC_a", step=3)] == 1
     assert mt[g.s0] == 4
-    sw, tt = P.compute_safe_win(g)
+    sw, tt = safe_win(g)
     assert tt[g.s0] == 1  # 每个 a_i 都能 finish
     assert g.s0 in sw
     # 无 true_end
-    assert P.compute_luck(g)[g.s0] is None
+    assert proof(g).luck[g.s0] is None
 
 
 # ---------------------------------------------------------------- 汇总入口
@@ -547,30 +579,30 @@ def test_early_end_maxturns_and_safe() -> None:
 
 def test_compute_properties_s4() -> None:
     g = h.run_search(s4())
-    p = P.compute_properties(g, 1_000_000)
-    assert not isinstance(p, BudgetExceeded)
-    assert p.timeout_silent == 2
-    assert p.safe_min_turns == 3  # walk + cross + exit
-    assert g.s0 not in p.dist_true
-    assert p.luck is None
-    assert p.doom.synthetic_count == 3
-    assert p.uncontrolled == []
+    P.compute_properties(g)
+    assert g.timeout_silent == 2
+    assert g.view.safe_turns(g.s0) == 3
+    assert g.view.dist_true(g.s0) is None
+    assert proof(g).luck[g.s0] is None
+    assert sum(g.view.act_synthetic_counts) == 3
+    assert uncontrolled(g) == []
 
 
 def test_time_cost_capacity_and_large_distance() -> None:
     aid = "AC_a__finish"
     d = h.mk({"SC_a": [h.action(aid, time=6, effects=[h.e_end("ED_true")])]}, ticks=3, sps=2)
     sc, _ = h.build(d)
-    assert not any(i.code == "E_TIME_COST" for i in static_checks(sc, h.PERMISSIVE_SCALE))
+    assert not any(i.code == E_TIME_COST for i in static_checks(sc, h.PERMISSIVE_SCALE))
     g = h.run_search(d)
-    assert P.compute_dists(g)[0][g.s0] == 6
+    assert dists(g)[0][g.s0] == 6
     for cost in (1 << 30, (1 << 30) + 1):
-        g.edge_info[g.s0][0] = cost << 2
-        dt, ds = P.compute_dists(g)
+        d["scenes"][0]["actions"][0]["time_cost"] = cost
+        g = h.run_search(d)
+        dt, ds = dists(g)
         assert dt[g.s0] == ds[g.s0] == cost
 
     d["scenes"][0]["actions"][0]["time_cost"] = 1 << 30
     sc, _ = h.build(d)
     report, analysis = validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, h.NullPlugin())
     assert analysis is None
-    assert [(i.layer, i.refs) for i in report.issues if i.code == "E_TIME_COST"] == [("V3", [aid])]
+    assert [(i.layer, i.refs) for i in report.issues if i.code == E_TIME_COST] == [("V3", [aid])]

@@ -7,7 +7,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from aimud.contracts.config import SMALL_METRICS, SMALL_SCALE, MetricsConfig, ScaleConfig
+from aimud.contracts.config import SMALL_SCALE, MetricsConfig, ScaleConfig
 from aimud.contracts.enums import Severity
 from aimud.contracts.issues import Issue, Report
 from aimud.validator.core import load_and_validate
@@ -50,8 +50,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("scenario", type=Path)
     ap.add_argument("--scale", type=Path, default=None, help="ScaleConfig JSON，默认 SMALL_SCALE")
     ap.add_argument(
-        "--metrics", type=Path, default=None, help="MetricsConfig JSON，默认 SMALL_METRICS"
+        "--metrics", type=Path, default=None, help="MetricsConfig JSON，默认按剧本难度生成"
     )
+    ap.add_argument("--catalog", type=Path, help="冻结目录快照")
     ap.add_argument("--json", action="store_true", help="打印 Report 的 JSON")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -64,9 +65,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     metrics = (
         MetricsConfig.model_validate_json(args.metrics.read_text(encoding="utf-8"))
         if args.metrics
-        else SMALL_METRICS
+        else None
     )
-    report, _ = load_and_validate(args.scenario, scale, metrics)
+    from aimud.contracts.meta import Catalog
+
+    catalog = Catalog.model_validate_json(args.catalog.read_bytes()) if args.catalog else None
+    report, _ = load_and_validate(args.scenario, scale, metrics, catalog)
     if args.json:
         sys.stdout.write(report.model_dump_json(indent=2) + "\n")
     else:

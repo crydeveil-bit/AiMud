@@ -14,33 +14,35 @@ import pydantic
 
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes import ArchetypePlugin
-from aimud.contracts.config import MetricsConfig, ScaleConfig
-from aimud.contracts.constants import DOOM_TURN_LIMIT
-from aimud.contracts.enums import Archetype, Severity
+from aimud.contracts.config import (
+    MEDIUM_SCALE,
+    SMALL_SCALE,
+    MetricsConfig,
+    ScaleConfig,
+    release_metrics_config,
+)
+from aimud.contracts.enums import Archetype, ScaleTier, Severity
 from aimud.contracts.freeze import ScenarioLoadError, load_frozen
 from aimud.contracts.issues import (
     E_DEAD_ACTION,
     E_DEAD_ENDING,
     E_DEAD_EVENT,
     E_DEAD_SCENE,
-    E_DOOM_UNCONTROLLED,
-    E_FAULT_REACHABLE,
     E_GREY_FOREVER,
-    E_HASH_MISMATCH,
     E_NO_SAFE_ENDING,
     E_SCHEMA,
-    E_STATE_BUDGET,
     E_TRUE_END_UNREACHABLE,
     V2_CODES,
+    W_ACT_STATES,
     W_DEAD_DISPLAY,
     Issue,
     Report,
     TraceStep,
     issue_code_for,
 )
-from aimud.contracts.oracle import ChoiceTrace
+from aimud.contracts.meta import Catalog
 from aimud.contracts.scenario import Scenario
-from aimud.contracts.state import LogicalKey, ScenarioIndex, build_index
+from aimud.contracts.state import build_index
 from aimud.validator.metrics import compute_metrics, metric_issues
 from aimud.validator.properties import compute_properties
 from aimud.validator.search import BudgetExceeded, Graph, search
@@ -63,35 +65,6 @@ def _issue(
         trace=trace,
         layer="V4",
     )
-
-
-def _trace(g: Graph, key: LogicalKey, action: str, answers: ChoiceTrace) -> list[TraceStep]:
-    steps = [TraceStep(action=a, answers=tr) for a, tr in g.path_to(key)]
-    steps.append(TraceStep(action=action, answers=answers))
-    return steps
-
-
-def _budget_issue(b: BudgetExceeded) -> Issue:
-    return _issue(
-        E_STATE_BUDGET,
-        f"可达状态数（含合成状态）达到 {b.count}，超过预算 {b.budget}，搜索中止",
-        [],
-    )
-
-
-def _fault_issues(g: Graph) -> list[Issue]:
-    out: list[Issue] = []
-    for f in g.faults:
-        refs = [f.action, *[r for r in f.refs if r != f.action]]
-        out.append(
-            _issue(
-                E_FAULT_REACHABLE,
-                f"可达状态下执行 {f.action} 会产生故障 {f.code}：{f.message}",
-                refs,
-                trace=_trace(g, f.state, f.action, f.trace),
-            )
-        )
-    return out
 
 
 def _dead_code_issues(g: Graph) -> list[Issue]:
@@ -128,95 +101,109 @@ def _dead_code_issues(g: Graph) -> list[Issue]:
     return out
 
 
+def _stats(g: Graph) -> list[tuple[str, float]]:
+    counts = g.counts
+    stats: list[tuple[str, float]] = [
+        ("state_count", sum(c.states for c in counts)),
+        ("transition_count", sum(c.edges - c.faults for c in counts)),
+        ("fault_branch_count", sum(c.faults for c in counts)),
+        ("synthetic_state_count", sum(c.synthetic for c in counts)),
+        ("edge_count", sum(c.edges for c in counts)),
+        ("synthetic_edge_count", sum(c.synthetic_edges for c in counts)),
+        ("synthetic_fault_count", sum(c.synthetic_faults for c in counts)),
+    ]
+    for act, c in zip(g.acts, counts, strict=True):
+        for name in (
+            "states",
+            "edges",
+            "faults",
+            "synthetic",
+            "synthetic_edges",
+            "synthetic_faults",
+        ):
+            stats.append((f"{act.id}.{name}", getattr(c, name)))
+    return stats
+
+
 def validate(
     sc: Scenario,
     scale: ScaleConfig,
     metrics: MetricsConfig,
     plugin: ArchetypePlugin,
+    catalog: Catalog | None = None,
+    *,
     timings: dict[str, float] | None = None,
+    _projection: bool = True,
 ) -> tuple[Report, Analysis | None]:
-    """V3 → V4 → 指标。有 V3 error 或触发 ``E_STATE_BUDGET`` 时 Analysis 为 None。
-
-    ``timings`` 若给出则写入各阶段耗时（秒），仅供基准脚本使用，不进入报告。
-    """
-    plugin_scale = getattr(plugin, "scale", None)
-    if plugin_scale != scale:
-        raise ValueError(
-            "插件的 scale 属性与传入 validate 的 scale 不一致"
-            "（插件缺少 scale 属性或阈值来源不同），拒绝校验以免阈值错位"
-        )
+    """纯校验。技术夹具显式标记 technical 或 acts_test，不能用作发行验收。"""
+    if getattr(plugin, "scale", None) != scale:
+        raise ValueError("插件的 scale 属性与传入 validate 的 scale 不一致")
+    if not metrics.technical and metrics.tier != ScaleTier.acts_test:
+        official = {ScaleTier.small: SMALL_SCALE, ScaleTier.medium: MEDIUM_SCALE}.get(sc.meta.scale)
+        if scale != official or metrics != release_metrics_config(
+            sc.meta.scale, sc.meta.difficulty, metrics.rules_version or ""
+        ):
+            raise ValueError("正式档规模与指标配置不可覆盖")
     tm = timings if timings is not None else {}
     sid = sc.meta.id
     t0 = time.perf_counter()
-    issues: list[Issue] = list(static_checks(sc, scale))
+    issues = static_checks(sc, scale, catalog)
     issues.extend(plugin.static_checks(sc))
     tm["v3"] = time.perf_counter() - t0
     if any(i.severity == Severity.error for i in issues):
         return Report(scenario_id=sid, issues=issues, stats=[]), None
-
-    idx: ScenarioIndex = build_index(sc)
-    t0 = time.perf_counter()
-    g = search(sc, idx, scale.state_budget)
-    tm["search"] = time.perf_counter() - t0
-    if isinstance(g, BudgetExceeded):
-        issues.append(_budget_issue(g))
-        return Report(scenario_id=sid, issues=issues, stats=[]), None
-
-    issues.extend(_fault_issues(g))
-    issues.extend(_dead_code_issues(g))
-    t0 = time.perf_counter()
-    props = compute_properties(g, scale.state_budget)
-    tm["properties"] = time.perf_counter() - t0
-    for k, v in props.timings.items() if not isinstance(props, BudgetExceeded) else []:
-        tm[f"properties.{k}"] = v
-    if isinstance(props, BudgetExceeded):
-        issues.append(_budget_issue(props))
-        return Report(scenario_id=sid, issues=issues, stats=[]), None
-
-    if g.s0 not in props.dist_true:
-        issues.append(_issue(E_TRUE_END_UNREACHABLE, "从初始状态无法到达任何 true_end 结局", []))
-    if g.s0 not in props.safe_win:
-        issues.append(
-            _issue(E_NO_SAFE_ENDING, "保底可达不成立：无法保证（对抗 oracle 下）到达非失败结局", [])
-        )
-    for u in props.uncontrolled:
-        issues.append(
-            _issue(
-                E_DOOM_UNCONTROLLED,
-                f"行为 {u.edge.action} 使局面注定失败，但既无征兆，"
-                f"也没有在 {DOOM_TURN_LIMIT} 个回合内结束",
-                [u.edge.action],
-                trace=_trace(g, u.state, u.edge.action, u.edge.trace),
+    idx = build_index(sc)
+    g = Graph(sc, idx, scale, _projection)
+    try:
+        t0 = time.perf_counter()
+        search(g, catalog)
+        tm["search"] = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        compute_properties(g)
+        tm["properties"] = time.perf_counter() - t0
+    except BudgetExceeded as exc:
+        return Report(scenario_id=sid, issues=[*issues, exc.issue], stats=_stats(g)), None
+    for act, c in zip(g.acts, g.counts, strict=True):
+        for phase in ("forward", "reverse", "synth_time"):
+            tm[f"{act.id}.{phase}"] = getattr(c, phase)
+        if scale.act_state_target is not None and c.states > scale.act_state_target:
+            issues.append(
+                _issue(
+                    W_ACT_STATES,
+                    f"本幕真实状态数 {c.states} 超过目标 {scale.act_state_target}",
+                    [act.id],
+                    error=False,
+                )
             )
-        )
-
-    analysis = Analysis(
-        state_count=len(g.states),
-        s0=g.s0,
-        states=g.states,
-        edges=g.edges,
-        menus=g.menus,
-        dist_true=props.dist_true,
-        dist_safe=props.dist_safe,
-        reach_scenes=props.reach_scenes,
-        reach_events=props.reach_events,
-        text_usage=g.text_usage,
-        path_usage=g.path_usage,
-    )
+    issues.extend(g.issues)
+    issues.extend(_dead_code_issues(g))
+    for ctx, k in g.entries:
+        refs = [ctx.model_dump_json()]
+        if g.view.dist_true(k) is None:
+            issues.append(_issue(E_TRUE_END_UNREACHABLE, "开局无法到达真结局", refs))
+        if g.view.safe_turns(k) is None:
+            issues.append(_issue(E_NO_SAFE_ENDING, "对抗 oracle 下无法保证到达安全终点", refs))
     t0 = time.perf_counter()
+    analysis = g.view
     issues.extend(plugin.graph_checks(sc, idx, analysis))
     tm["plugin_graph"] = time.perf_counter() - t0
-
-    values = compute_metrics(g, props)
-    issues.extend(metric_issues(values, props, metrics))
-    stats: list[tuple[str, float]] = [
-        ("state_count", float(len(g.states))),
-        ("transition_count", float(g.transition_count)),
-        ("fault_branch_count", float(g.fault_branch_count)),
-        ("synthetic_state_count", float(props.doom.synthetic_count)),
+    g.metrics = compute_metrics(g)
+    issues.extend(metric_issues(g.metrics, metrics))
+    stats = _stats(g)
+    stats.extend((name, float(v)) for name, v in g.metrics.items() if v is not None)
+    missing = [
+        (
+            name,
+            "基线开局无真结局路径"
+            if name in ("clock_pressure", "luck_dependency")
+            else "无保底策略"
+            if name == "safe_min_turns"
+            else "分母为零",
+        )
+        for name, v in g.metrics.items()
+        if v is None
     ]
-    stats.extend((n, v) for n, v in values if v is not None)
-    return Report(scenario_id=sid, issues=issues, stats=stats), analysis
+    return Report(scenario_id=sid, issues=issues, stats=stats, stats_missing=missing), analysis
 
 
 # ---------------------------------------------------------------- 加载与错误转换
@@ -262,7 +249,10 @@ def _make_plugin(sc: Scenario, scale: ScaleConfig) -> ArchetypePlugin:
 
 
 def load_and_validate(
-    path: str | Path, scale: ScaleConfig, metrics: MetricsConfig
+    path: str | Path,
+    scale: ScaleConfig,
+    metrics: MetricsConfig | None,
+    catalog: Catalog | None = None,
 ) -> tuple[Report, Analysis | None]:
     """读 JSON → Pydantic（错误转 Issue）→ ``validate``。
 
@@ -288,7 +278,7 @@ def load_and_validate(
     sid = _scenario_id(data, p)
     try:
         if isinstance(data, dict) and "scenario" in data and "sha256" in data:
-            sc = load_frozen(text).scenario
+            sc = load_frozen(text, catalog=catalog).scenario
         else:
             sc = Scenario.model_validate_json(text)
     except pydantic.ValidationError as ex:
@@ -298,7 +288,7 @@ def load_and_validate(
             sid,
             [
                 Issue(
-                    code=E_HASH_MISMATCH,
+                    code=ex.code,
                     severity=Severity.error,
                     message=ex.message,
                     refs=[],
@@ -306,4 +296,6 @@ def load_and_validate(
                 )
             ],
         )
-    return validate(sc, scale, metrics, _make_plugin(sc, scale))
+    if metrics is None:
+        metrics = release_metrics_config(sc.meta.scale, sc.meta.difficulty, "2.0")
+    return validate(sc, scale, metrics, _make_plugin(sc, scale), catalog)

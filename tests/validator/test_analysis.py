@@ -33,7 +33,7 @@ class Replay:
     states: dict[LogicalKey, State] = field(default_factory=dict)
     edges: dict[LogicalKey, list[Edge]] = field(default_factory=dict)
     menus: dict[LogicalKey, list[MenuItem]] = field(default_factory=dict)
-    # (slot, vi) → (pre-state 键集合, 效果执行后知识掩码交集)
+    # (slot, vi) → (边键集合, 效果执行后知识掩码交集)
     outcome_use: dict[tuple[str, int], tuple[set[LogicalKey], int]] = field(default_factory=dict)
 
 
@@ -72,7 +72,16 @@ def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
                 st, lg = br.result.state, br.result.log
                 tk = logical_key(st)
                 r.edges[k].append(
-                    Edge(it.action, lg.outcome, br.trace, tk, tuple(lg.events_fired), lg.ended)
+                    Edge(
+                        it.action,
+                        lg.outcome,
+                        br.trace,
+                        tk,
+                        tuple(lg.events_fired),
+                        lg.ended,
+                        lg.act_advanced is not None,
+                        lg.terminated_by,
+                    )
                 )
                 if tk not in r.states:
                     r.states[tk] = st
@@ -82,7 +91,7 @@ def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
                     r.outcome_use,
                     ref.slot,
                     ref.variant_index,
-                    k,
+                    (k, it.action, br.trace),
                     lg.knowledge_after_action,
                 )
                 for i, ref in enumerate(lg.rendered[1:]):
@@ -90,7 +99,7 @@ def replay(sc: Scenario, idx: ScenarioIndex) -> Replay:
                         r.outcome_use,
                         ref.slot,
                         ref.variant_index,
-                        k,
+                        (k, it.action, br.trace),
                         lg.event_knowledge_after[i],
                     )
     return r
@@ -121,19 +130,16 @@ def test_f1_no_v4_errors(f1: F1) -> None:
 
 def test_states_edges_menus_match_replay(f1: F1) -> None:
     a = f1.analysis
-    assert a.state_count == len(f1.rep.states) == len(a.states)
-    assert a.s0 == logical_key(initial_state(f1.sc, f1.idx))
-    assert set(a.states) == set(f1.rep.states)
-    assert all(logical_key(s) == k for k, s in a.states.items())
-    assert set(a.edges) == set(f1.rep.edges)
-    assert set(a.menus) == set(f1.rep.menus)
-    for k in f1.rep.edges:
-        assert a.edges[k] == f1.rep.edges[k]
-        assert a.menus[k] == f1.rep.menus[k]
-    # 终止状态没有 menus / edges 键
-    terminals = [k for k, s in a.states.items() if s.ended is not None]
-    assert terminals
-    assert all(k not in a.menus and k not in a.edges for k in terminals)
+    keys = list(a.keys())
+    assert a.state_count == len(f1.rep.states) == len(keys) == 41158
+    assert a.entry_keys[0][1] == logical_key(initial_state(f1.sc, f1.idx))
+    assert keys == sorted(f1.rep.states, key=lambda k: f1.rep.states[k].step)
+    assert all(logical_key(a.state(k)) == k for k in keys)
+    for k in keys:
+        assert a.edges(k) == tuple(f1.rep.edges.get(k, []))
+        assert a.menu(k) == tuple(f1.rep.menus.get(k, []))
+    terminals = [k for k in keys if a.state(k).ended is not None]
+    assert terminals and all(a.menu(k) == a.edges(k) == () for k in terminals)
 
 
 def test_transition_stat_matches_replay(f1: F1) -> None:
@@ -162,22 +168,26 @@ def _forward(rep: Replay, start: LogicalKey) -> tuple[set[str], set[str]]:
 
 def test_reach_matches_bruteforce(f1: F1) -> None:
     keys = list(f1.rep.states)
-    sample = [*keys[::600], f1.analysis.s0, keys[-1]]
+    sample = [*keys[::600], f1.analysis.entry_keys[0][1], keys[-1]]
     assert len(sample) > 50
     for k in sample:
         scenes, events = _forward(f1.rep, k)
-        assert f1.analysis.reach_scenes[k] == scenes
-        assert f1.analysis.reach_events[k] == events
+        assert f1.analysis.reach_scenes(k) == scenes
+        assert f1.analysis.reach_events(k) == events
     # 全部状态都有键（含终止状态）
-    assert set(f1.analysis.reach_scenes) == set(keys)
-    assert set(f1.analysis.reach_events) == set(keys)
+    assert set(f1.analysis.keys()) == set(keys)
+    assert all(f1.analysis.reach_scenes(k) for k in keys)
 
 
 def test_dists_match_bruteforce(f1: F1) -> None:
     """Bellman-Ford 式独立重算（按 step 降序，只用重放的边）。"""
     a = f1.analysis
     cost = {x.id: x.time_cost for s in f1.sc.scenes for x in s.actions}
-    types = {e.id: e.type.value for e in f1.sc.endings}
+    from aimud.contracts.enums import SAFE_OUTCOMES
+
+    types = {
+        e.id: (e.type.value if e.meta.outcome in SAFE_OUTCOMES else "unsafe") for e in f1.sc.endings
+    }
     for want_types, got in (
         ({"true_end"}, a.dist_true),
         ({"true_end", "survive", "hidden"}, a.dist_safe),
@@ -192,15 +202,15 @@ def test_dists_match_bruteforce(f1: F1) -> None:
             best = [cost[e.action] + ref[e.target] for e in f1.rep.edges[k] if e.target in ref]
             if best:
                 ref[k] = min(best)
-        assert got == ref
+        assert all(got(k) == ref.get(k) for k in f1.rep.states)
     # 保底与真结局都可达（F1 设计如此）
-    assert a.s0 in a.dist_safe
-    assert a.s0 in a.dist_true
+    assert a.dist_safe(a.entry_keys[0][1]) is not None
+    assert a.dist_true(a.entry_keys[0][1]) is not None
 
 
 def test_reach_sets_interned(f1: F1) -> None:
-    ids = {id(v) for v in f1.analysis.reach_events.values()}
-    assert len(ids) < len(f1.analysis.reach_events) / 100
+    ids = {id(f1.analysis.reach_events(k)) for k in f1.rep.states}
+    assert len(ids) < f1.analysis.state_count / 100
 
 
 # ---------------------------------------------------------------- 文本使用
@@ -302,7 +312,7 @@ def test_scene_text_overapprox(f1: F1) -> None:
             vi = select_variant(sc, idx, t, vs)
             slot = text_slot_id(kind, sc_.id)  # type: ignore[arg-type]
             exp[(slot, vi)] = exp.get((slot, vi), 0) + 1
-    s0 = rep.states[f1.analysis.s0]
+    s0 = rep.states[f1.analysis.entry_keys[0][1]]
     start = scenes[s0.scene]
     key0 = (
         text_slot_id("first_visit", start.id),

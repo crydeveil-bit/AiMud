@@ -12,29 +12,22 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from aimud.contracts.config import ScaleConfig
-from aimud.contracts.enums import ScaleTier
+from aimud.contracts.config import SMALL_SCALE, ScaleConfig
 from aimud.contracts.issues import Issue
 from aimud.contracts.scenario import Scenario
 from aimud.validator.static import static_checks
 
 D = dict[str, Any]
 
-SCALE = ScaleConfig(
-    tier=ScaleTier.small,
-    scenes=(1, 20),
-    actions=(1, 100),
-    ticks=(1, 10),
-    max_total_steps=100,
-    max_tiered_vars=5,
-    max_irreversible_flags=5,
-    max_reversible_flags=5,
-    max_effectful_once=5,
-    max_knowledge=30,
-    state_budget=1000,
-    redundancy_key=2,
-    redundancy_final=3,
-    min_choice_points=2,
+SCALE = SMALL_SCALE.model_copy(
+    update={
+        "scenes": (1, 20),
+        "actions": (1, 100),
+        "acts": (1, 3),
+        "ticks_per_act": (1, 10),
+        "max_steps_per_act": 100,
+        "max_interface_vars": 5,
+    }
 )
 
 TRUE: D = {"op": "true"}
@@ -163,6 +156,7 @@ def event(
     cond = kind == "conditional"
     return {
         "id": eid,
+        "act": "AT_one" if cond and "__" not in eid else None,
         "kind": kind,
         "when": (when if when is not None else flag_c("FL_rev", True)) if cond else None,
         "trigger_mode": mode if cond else None,
@@ -191,7 +185,8 @@ def base() -> D:
         "meta": {
             "id": "vstatic_test",
             "title": "静态检查测试",
-            "schema_version": "1.0",
+            "schema_version": "2.0",
+            "difficulty": "D2",
             "seed": 1,
             "archetype": "investigation",
             "genre_shell": "都市异闻",
@@ -228,19 +223,50 @@ def base() -> D:
         },
         "qualities": {
             "knowledge": [
-                {"id": k, "fact_refs": ["FC_a"], "note": "n"} for k in ("KN_a", "KN_b", "KN_a__loc")
+                {
+                    "id": k,
+                    "act": None if "__" in k else "AT_one",
+                    "journal": "线索",
+                    "fact_refs": ["FC_a"],
+                    "note": "n",
+                }
+                for k in ("KN_a", "KN_b", "KN_a__loc")
             ],
-            "progress": [{"id": "PG_main", "min": 0, "max": 3, "initial": 0, "note": "主线"}],
-            "items": [{"id": "IT_key", "name": "钥匙", "max": 2, "initial": 0, "note": "钥匙"}],
+            "progress": [
+                {"id": "PG_main", "act": "AT_one", "min": 0, "max": 3, "initial": 0, "note": "主线"}
+            ],
+            "items": [
+                {
+                    "id": "IT_key",
+                    "act": "AT_one",
+                    "name": "钥匙",
+                    "max": 2,
+                    "initial": 0,
+                    "note": "钥匙",
+                }
+            ],
             "flags": [
-                {"id": "FL_irr", "reversible": False, "initial": False, "note": "不可逆"},
-                {"id": "FL_rev", "reversible": True, "initial": False, "note": "可逆"},
+                {
+                    "id": "FL_irr",
+                    "act": "AT_one",
+                    "reversible": False,
+                    "initial": False,
+                    "note": "不可逆",
+                },
+                {
+                    "id": "FL_rev",
+                    "act": "AT_one",
+                    "reversible": True,
+                    "initial": False,
+                    "note": "可逆",
+                },
                 {"id": "FL_a__seen", "reversible": True, "initial": False, "note": "局部"},
             ],
             "tiered": [
                 {
                     "id": "CS_a",
                     "kind": "cost",
+                    "cost_class": "CC_mind",
                     "tiers": [{"index": i, "name": f"档{i}"} for i in range(3)],
                     "initial": 0,
                     "cross_events": [{"tier": 1, "direction": "up", "event": "EV_cross"}],
@@ -248,20 +274,39 @@ def base() -> D:
                 }
             ],
         },
-        "time": {"ticks": 4, "steps_per_tick": 2},
-        "clock": {
-            "ticks": [
-                {"tick": 1, "events": []},
-                {"tick": 2, "events": []},
-                {"tick": 3, "events": ["EV_t3"]},
-                {"tick": 4, "events": ["EV_t4"]},
-            ]
-        },
         "structure": {
             "start_scene": "SC_a",
             "acts": [
-                {"id": "AT_one", "order": 0, "interface_vars": []},
-                {"id": "AT_two", "order": 1, "interface_vars": []},
+                {
+                    "id": "AT_one",
+                    "order": 0,
+                    "interface_vars": [],
+                    "entry_scenes": ["SC_a"],
+                    "time": {"ticks": 4, "steps_per_tick": 2},
+                    "clock": {
+                        "ticks": [
+                            {"tick": 1, "events": []},
+                            {"tick": 2, "events": []},
+                            {"tick": 3, "events": ["EV_t3"]},
+                            {"tick": 4, "events": ["EV_t4"]},
+                        ]
+                    },
+                },
+                {
+                    "id": "AT_two",
+                    "order": 1,
+                    "interface_vars": [],
+                    "entry_scenes": ["SC_b"],
+                    "time": {"ticks": 4, "steps_per_tick": 2},
+                    "clock": {
+                        "ticks": [
+                            {"tick": 1, "events": []},
+                            {"tick": 2, "events": []},
+                            {"tick": 3, "events": ["EV_u3"]},
+                            {"tick": 4, "events": ["EV_u4"]},
+                        ]
+                    },
+                },
             ],
             "progress_spines": ["PG_main"],
             "archetype_data": {
@@ -285,7 +330,15 @@ def base() -> D:
                         effects=[set_flag("FL_a__seen")],
                         text=vw(has("KN_a__loc")),
                     ),
-                    action("AC_a__go", once=True, effects=[grant("KN_a"), move("SC_b")]),
+                    action(
+                        "AC_a__go",
+                        once=True,
+                        enabled=has("KN_b"),
+                        effects=[
+                            grant("KN_a"),
+                            {"type": "advance_act", "act": "AT_two", "entry": "SC_b"},
+                        ],
+                    ),
                 ],
             ),
             _scene("SC_b", "normal", "AT_two", [action("AC_b__wait")]),
@@ -293,6 +346,8 @@ def base() -> D:
         ],
         "events": [
             event("EV_cross", kind="tier_cross"),
+            event("EV_u3", kind="tick", omen=True),
+            event("EV_u4", kind="tick", omen=True, effects=[end("ED_fail")]),
             event("EV_t3", kind="tick", omen=True),
             event("EV_t4", kind="tick", omen=True, effects=[end("ED_fail")]),
             event(
@@ -303,9 +358,24 @@ def base() -> D:
             ),
         ],
         "endings": [
-            {"id": "ED_true", "type": "true_end", "text": v("真相。")},
-            {"id": "ED_fail", "type": "fail", "text": v("失败。")},
-            {"id": "ED_safe", "type": "survive", "text": v("幸存。")},
+            {
+                "id": "ED_true",
+                "meta": {"outcome": "escaped", "reward_class": "standard", "reward_key": "ED_true"},
+                "type": "true_end",
+                "text": v("真相。"),
+            },
+            {
+                "id": "ED_fail",
+                "meta": {"outcome": "dead", "reward_class": "none", "reward_key": "ED_fail"},
+                "type": "fail",
+                "text": v("失败。"),
+            },
+            {
+                "id": "ED_safe",
+                "meta": {"outcome": "escaped", "reward_class": "minor", "reward_key": "ED_safe"},
+                "type": "survive",
+                "text": v("幸存。"),
+            },
         ],
         "overlays": [
             {

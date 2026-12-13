@@ -46,7 +46,7 @@ from aimud.validator.core import issues_from_validation_error, load_and_validate
 
 @pytest.fixture
 def no_static(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(core, "static_checks", lambda sc, scale: [])
+    monkeypatch.setattr(core, "static_checks", lambda sc, scale, catalog=None: [])
     monkeypatch.setattr(core, "_make_plugin", lambda sc, scale: h.NullPlugin(scale))
 
 
@@ -155,7 +155,7 @@ def test_report_deterministic_across_hash_seeds(tmp_path: Path) -> None:
         "import sys, json; sys.path.insert(0, sys.argv[1])\n"
         "import vcore_helpers as h\n"
         "from aimud.validator import core\n"
-        "core.static_checks = lambda sc, scale: []\n"
+        "core.static_checks = lambda sc, scale, catalog=None: []\n"
         "from test_core import tight_s4, no_safe\n"
         "for d in (tight_s4(omen_last=True), no_safe()):\n"
         "    sc, _ = h.build(d)\n"
@@ -195,7 +195,7 @@ def test_f1_passes_with_stub_plugin() -> None:
 
 def test_v3_error_short_circuits(monkeypatch: pytest.MonkeyPatch) -> None:
     err = Issue(code="E_X", severity=Severity.error, message="m", refs=[], layer="V3")
-    monkeypatch.setattr(core, "static_checks", lambda sc, scale: [err])
+    monkeypatch.setattr(core, "static_checks", lambda sc, scale, catalog=None: [err])
     sc, _ = h.build(tight_s4())
     report, analysis = validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, h.NULL_PLUGIN)
     assert analysis is None
@@ -217,7 +217,7 @@ def test_plugin_static_error_short_circuits(no_static: None) -> None:
 
 def test_warnings_do_not_block_search(monkeypatch: pytest.MonkeyPatch) -> None:
     w = Issue(code="W_X", severity=Severity.warning, message="m", refs=[], layer="V3")
-    monkeypatch.setattr(core, "static_checks", lambda sc, scale: [w])
+    monkeypatch.setattr(core, "static_checks", lambda sc, scale, catalog=None: [w])
     sc, _ = h.build(tight_s4())
     report, analysis = validate(sc, h.PERMISSIVE_SCALE, h.NO_METRICS, h.NULL_PLUGIN)
     assert analysis is not None
@@ -225,30 +225,30 @@ def test_warnings_do_not_block_search(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_state_budget_exceeded_in_search(no_static: None) -> None:
-    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget": 5})
+    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget_per_act": 5})
     report, analysis = run(tight_s4(), scale=scale)
     assert analysis is None
     assert codes(report) == [E_STATE_BUDGET]
-    assert report.stats == []
+    assert dict(report.stats)["state_count"] == 6
     assert not report.passed
 
 
 def test_state_budget_exceeded_by_synthetic_states(no_static: None) -> None:
-    n = len(h.run_search(tight_s4()).states)
+    n = len(h.run_search(tight_s4()).nodes)
     # tight_s4 的注定转移需要 3 个合成状态（见 test_properties::s4）
-    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget": n + 2})
+    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget_per_act": n + 2})
     report, analysis = run(tight_s4(), scale=scale)
     assert analysis is None
     assert codes(report)[-1] == E_STATE_BUDGET  # 之前产生的问题（死代码等）保留
-    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget": n + 3})
+    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget_per_act": n + 3})
     report, analysis = run(tight_s4(), scale=scale)
     assert analysis is not None
     assert dict(report.stats)["synthetic_state_count"] == 3
 
 
 def test_budget_exactly_at_limit_is_fine(no_static: None) -> None:
-    n = len(h.run_search(tight_s4()).states)
-    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget": n + 3})
+    n = len(h.run_search(tight_s4()).nodes)
+    scale = h.PERMISSIVE_SCALE.model_copy(update={"state_budget_per_act": n + 3})
     _, analysis = run(tight_s4(), scale=scale)
     assert analysis is not None
     assert analysis.state_count == n
@@ -324,10 +324,12 @@ def test_fault_reachable_with_trace_and_dedup(no_static: None) -> None:
     assert [t.action for t in f.trace] == ["AC_a__go1", "AC_b__bad"]
     assert f.trace[-1].answers == (("check:AC_b__bad", "failure"),)
     assert dict(report.stats)["fault_branch_count"] == 2.0
-    # 故障分支不产生边
-    for es in analysis.edges.values():
-        for e in es:
-            assert not (e.action == "AC_b__bad" and e.outcome.value == "failure")
+    # 故障分支保留答案，目标为空。
+    faulty = [e for k in tuple(analysis.keys()) for e in analysis.edges(k) if e.fault]
+    assert len(faulty) == 2
+    assert all(e.target is None and e.trace == f.trace[-1].answers for e in faulty)
+    assert f.trace[0].entry_context == analysis.entry_keys[0][0]
+    assert f.trace[-1].entry_context is None
 
 
 def test_dead_code_issues_in_declaration_order(no_static: None) -> None:
@@ -386,7 +388,7 @@ def _th(name: str, kind: str, lo: float | None = None, hi: float | None = None) 
 
 
 def mcfg(*ths: MetricThreshold) -> MetricsConfig:
-    return MetricsConfig(tier=ScaleTier.small, thresholds=list(ths))
+    return MetricsConfig(tier=ScaleTier.small, thresholds=ths, technical=True)
 
 
 def metric_scenario() -> h.D:
@@ -406,6 +408,7 @@ def metric_scenario() -> h.D:
         {
             "id": "CS_a",
             "kind": "cost",
+            "cost_class": "CC_body",
             "tiers": [{"index": i, "name": f"档{i}"} for i in range(3)],
             "initial": 0,
             "cross_events": [],
@@ -569,7 +572,14 @@ def test_load_and_validate_pydantic_error(tmp_path: Path) -> None:
 
 def test_load_and_validate_frozen(tmp_path: Path, no_static: None) -> None:
     sc, _ = h.build(healthy())
-    prov = Provenance(layer_hashes=[], prompt_versions=[], model_ids=[], created_at="2026-12-12")
+    prov = Provenance(
+        layer_hashes=[],
+        prompt_versions=[],
+        model_ids=[],
+        created_at="2026-12-12",
+        contracts_version="2.0",
+        validator_version="test",
+    )
     frozen = freeze(sc, prov)
     good = _write(tmp_path / "frozen.json", json.loads(frozen.model_dump_json()))
     report, analysis = load_and_validate(good, h.PERMISSIVE_SCALE, h.NO_METRICS)
@@ -663,7 +673,7 @@ def test_cli_state_budget_via_scale_file(
     p = _write(tmp_path / "s.json", tight_s4())
     scale = _write(
         tmp_path / "scale.json",
-        {**json.loads(h.PERMISSIVE_SCALE.model_dump_json()), "state_budget": 3},
+        {**json.loads(h.PERMISSIVE_SCALE.model_dump_json()), "state_budget_per_act": 3},
     )
     rc = main(
         [

@@ -6,16 +6,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from aimud.contracts.analysis import Analysis, PathUsage
+from aimud.contracts.analysis import Analysis, Edge, PathUsage
 from aimud.contracts.archetypes.investigation import (
     ChoicePoint,
     InvestigationData,
     derivable,
     key_knowledge,
+    proof_closure,
 )
 from aimud.contracts.conditions import (
     CondAll,
@@ -36,10 +37,9 @@ from aimud.contracts.effects import (
     SetProgress,
     TakeItem,
 )
-from aimud.contracts.enums import Archetype, Severity
+from aimud.contracts.enums import Archetype, ScaleTier, Severity
 from aimud.contracts.ids import (
     ActionId,
-    ConclusionId,
     EventId,
     KnowledgeId,
     SceneId,
@@ -51,6 +51,9 @@ from aimud.contracts.issues import (
     E_CP_CANDIDATES,
     E_CP_CONSUME,
     E_CP_COUNT,
+    E_CP_CROSS_ACT,
+    E_CP_FINAL_BYPASS,
+    E_CP_FINAL_NO_EFFECT,
     E_CP_GATED,
     E_CP_MID_NO_EFFECT,
     E_CP_SHARED,
@@ -60,9 +63,10 @@ from aimud.contracts.issues import (
     E_REDUNDANCY_FINAL,
     E_REF_MISSING,
     Issue,
+    TraceStep,
 )
 from aimud.contracts.scenario import Action, Scenario
-from aimud.contracts.state import ScenarioIndex, State, knowledge_set
+from aimud.contracts.state import LogicalKey, ScenarioIndex, State, is_terminal, knowledge_set
 
 _Layer = Literal["V3", "V4"]
 
@@ -80,36 +84,6 @@ def _issue(code: str, message: str, refs: Iterable[str], layer: _Layer = "V3") -
         refs=list(refs),
         layer=layer,
     )
-
-
-def _expand_conclusions(
-    data: InvestigationData, roots: Iterable[ConclusionId]
-) -> list[KnowledgeId]:
-    """把结论递归展开为知识（带环保护；缺失结论忽略）；按首次出现顺序、去重。"""
-    by_id = {c.id: c for c in data.conclusions}
-    seen: set[ConclusionId] = set()
-    out: list[KnowledgeId] = []
-    out_set: set[KnowledgeId] = set()
-
-    def go(cid: ConclusionId) -> None:
-        if cid in seen:
-            return
-        seen.add(cid)
-        concl = by_id.get(cid)
-        if concl is None:
-            return
-        for ss in concl.support_sets:
-            for it in ss:
-                if id_prefix(it) == "KN":
-                    if it not in out_set:
-                        out_set.add(it)
-                        out.append(it)
-                else:
-                    go(it)
-
-    for r in roots:
-        go(r)
-    return out
 
 
 def _uniform_diff(a: Action, b: Action) -> str:
@@ -130,10 +104,6 @@ def _uniform_diff(a: Action, b: Action) -> str:
     if a.check != b.check:
         diffs.append("check")
     return "、".join(diffs)
-
-
-def _cp_knowledge(data: InvestigationData, cp: ChoicePoint) -> list[KnowledgeId]:
-    return _expand_conclusions(data, cp.infer_from)
 
 
 def _effects_of(action: Action) -> Iterator[Effect]:
@@ -479,8 +449,7 @@ class InvestigationPlugin:
         writers = _collect_writers(sc)
         out: list[Issue] = []
         for cp in data.choice_points:
-            kcp_list = _cp_knowledge(data, cp)
-            kcp = set(kcp_list)
+            kcp = proof_closure(sc, cp)
             if not kcp:
                 continue
             cond_vars: dict[str, None] = {}
@@ -494,7 +463,7 @@ class InvestigationPlugin:
                 for cond in conds:
                     for rid in sorted(referenced_ids(cond)):
                         if id_prefix(rid) == "KN":
-                            if rid in kcp:
+                            if proof_closure(sc, rid) & kcp:
                                 out.append(
                                     _issue(
                                         E_CP_GATED,
@@ -508,10 +477,10 @@ class InvestigationPlugin:
             own = {c.action for c in cp.candidates}  # 本抉择点候选自身不算变相门控
             for var in cond_vars:
                 for w in writers:
-                    if w.src in own:
+                    if w.src in own or var not in w.writes:
                         continue
-                    hit = [k for k in kcp_list if k in w.grants]
-                    if var in w.writes and hit:
+                    hit = [k for k in sorted(w.grants) if proof_closure(sc, k) & kcp]
+                    if hit:
                         out.append(
                             _issue(
                                 E_CP_GATED,
@@ -534,7 +503,7 @@ class InvestigationPlugin:
                     [],
                 )
             )
-        if not any(cp.stage == "mid" for cp in cps):
+        if self._scale.tier != ScaleTier.acts_test and not any(cp.stage == "mid" for cp in cps):
             out.append(_issue(E_CP_COUNT, "至少需要 1 个 mid 抉择点", []))
         if not any(cp.stage == "final" for cp in cps):
             out.append(_issue(E_CP_COUNT, "至少需要 1 个 final 抉择点", []))
@@ -544,86 +513,215 @@ class InvestigationPlugin:
 
     def graph_checks(self, sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> list[Issue]:
         data = sc.structure.archetype_data
-        issues: list[Issue] = []
-        issues += self._check_uninferable(data, idx, analysis)
-        issues += self._check_mid_effect(data, analysis)
+        issues = self._check_choices(data, idx, analysis)
+        issues += self._check_bypass(data, analysis)
         issues += self._check_redundancy(sc, data, analysis)
         return issues
 
-    @staticmethod
-    def _decision_states(
-        cp: ChoicePoint, analysis: Analysis
-    ) -> Iterator[tuple[tuple[object, ...], State]]:
-        """cp 的候选全部可见且可选的非终止可达状态。"""
-        wanted = [c.action for c in cp.candidates]
-        for key, s in analysis.states.items():
-            menu = analysis.menus.get(key)
-            if menu is None or s.scene != cp.scene:
-                continue
-            enabled = {m.action for m in menu if m.enabled}
-            if all(a in enabled for a in wanted):
-                yield key, s
-
-    def _check_uninferable(
+    def _check_choices(
         self, data: InvestigationData, idx: ScenarioIndex, analysis: Analysis
     ) -> list[Issue]:
+        """同一遍按场景检查所有题，推理见证和后果见证须来自同一决策状态。"""
+        by_scene: dict[SceneId, list[ChoicePoint]] = {}
+        for cp in data.choice_points:
+            by_scene.setdefault(cp.scene, []).append(cp)
+        inferable: set[str] = set()
+        effective: set[str] = set()
+        needs_cross = self._scale.requires_cross_act_cp
+        masks = self._safe_scenes(idx, analysis) if needs_cross else {}
+        cache: dict[frozenset[KnowledgeId], frozenset[str]] = {}
+        keys = analysis.keys()
+        for key in keys:
+            if not needs_cross and len(inferable) == len(effective) == len(data.choice_points):
+                break
+            if not analysis.in_baseline(key):
+                continue
+            state = analysis.state(key)
+            if state.scene not in by_scene or is_terminal(state):
+                continue
+            enabled = {m.action for m in analysis.menu(key) if m.enabled}
+            for cp in by_scene[state.scene]:
+                if not all(c.action in enabled for c in cp.candidates):
+                    continue
+                if (
+                    cp.id in inferable
+                    and cp.id in effective
+                    and not (needs_cross and cp.stage == "mid")
+                ):
+                    continue
+                edges = analysis.edges(key)
+                # 基础版 mid 差异只要求候选可选，不要求已推理。
+                if (
+                    cp.stage == "mid"
+                    and cp.id not in effective
+                    and self._mid_diff(cp, edges, analysis)
+                ):
+                    effective.add(cp.id)
+                knowledge = knowledge_set(idx, state)
+                if knowledge not in cache:
+                    cache[knowledge] = derivable(data, knowledge)
+                if not all(cn in cache[knowledge] for cn in cp.infer_from):
+                    continue
+                inferable.add(cp.id)
+                if cp.stage == "final":
+                    winners = {
+                        e.action
+                        for e in edges
+                        if e.target is not None and analysis.dist_true(e.target) is not None
+                    }
+                    if all((c.action in winners) == c.is_correct for c in cp.candidates):
+                        effective.add(cp.id)
+                elif needs_cross and self._cross_act(cp, idx, edges, masks):
+                    needs_cross = False
+                    masks.clear()
+
         out: list[Issue] = []
         for cp in data.choice_points:
-            need = frozenset(cp.infer_from)
-            ok = False
-            cache: dict[frozenset[KnowledgeId], bool] = {}
-            for _, s in self._decision_states(cp, analysis):
-                ks = knowledge_set(idx, s)
-                if ks not in cache:
-                    cache[ks] = need <= derivable(data, ks)
-                if cache[ks]:
-                    ok = True
-                    break
-            if not ok:
+            if cp.id not in inferable:
                 out.append(
                     _issue(
                         E_CP_UNINFERABLE,
-                        f"抉择点 {cp.id}：不存在可达状态使其候选全部可选且 "
+                        f"抉择点 {cp.id}：无基线可达状态使其候选全部可选且 "
                         f"{', '.join(cp.infer_from)} 可推出",
                         [cp.id, *cp.infer_from],
                         "V4",
                     )
                 )
+            if cp.id not in effective:
+                if cp.stage == "mid":
+                    out.append(
+                        _issue(
+                            E_CP_MID_NO_EFFECT,
+                            f"mid 抉择点 {cp.id}：任何决策状态下各候选的后续场景与事件都相同",
+                            [cp.id],
+                            "V4",
+                        )
+                    )
+                else:
+                    out.append(
+                        _issue(
+                            E_CP_FINAL_NO_EFFECT,
+                            f"final 抉择点 {cp.id}：没有可推理状态使仅正确候选能通往真结局",
+                            [cp.id],
+                            "V4",
+                        )
+                    )
+        if needs_cross:
+            out.append(
+                _issue(
+                    E_CP_CROSS_ACT,
+                    "无可推理的 mid 抉择使正确与错误候选通往不同且非空的后幕非注定场景集合",
+                    [cp.id for cp in data.choice_points if cp.stage == "mid"],
+                    "V4",
+                )
+            )
         return out
 
-    def _check_mid_effect(self, data: InvestigationData, analysis: Analysis) -> list[Issue]:
-        out: list[Issue] = []
-        empty: frozenset[str] = frozenset()
-        for cp in data.choice_points:
-            if cp.stage != "mid":
+    @staticmethod
+    def _mid_diff(cp: ChoicePoint, edges: Sequence[Edge], analysis: Analysis) -> bool:
+        first: tuple[set[SceneId], set[EventId]] | None = None
+        for cand in cp.candidates:
+            scenes: set[SceneId] = set()
+            events: set[EventId] = set()
+            for edge in edges:
+                if edge.action != cand.action or edge.target is None:
+                    continue
+                scenes.update(analysis.reach_scenes(edge.target))
+                events.update(edge.events_fired)
+                events.update(analysis.reach_events(edge.target))
+            if first is None:
+                first = scenes, events
+            elif first != (scenes, events):
+                return True
+        return False
+
+    @staticmethod
+    def _safe_scenes(idx: ScenarioIndex, analysis: Analysis) -> dict[LogicalKey, int]:
+        """逆拓扑合并可达的非终止、非注定场景位集。注定状态的后继也必注定。"""
+        bits = {scene: 1 << i for i, scene in enumerate(idx.scene_ids)}
+        masks: dict[LogicalKey, int] = {}
+        for key in reversed(list(analysis.keys())):
+            if not analysis.in_baseline(key) or analysis.dist_safe(key) is None:
                 continue
-            effective = False
-            for key, _ in self._decision_states(cp, analysis):
-                edges = analysis.edges.get(key, [])
-                profiles: list[tuple[frozenset[str], frozenset[str]]] = []
-                for cand in cp.candidates:
-                    scenes: set[SceneId] = set()
-                    events: set[EventId] = set()
-                    for e in edges:
-                        if e.action != cand.action:
-                            continue
-                        scenes |= analysis.reach_scenes.get(e.target, empty)
-                        events |= set(e.events_fired)
-                        events |= analysis.reach_events.get(e.target, empty)
-                    profiles.append((frozenset(scenes), frozenset(events)))
-                if len(set(profiles)) > 1:
-                    effective = True
-                    break
-            if not effective:
-                out.append(
-                    _issue(
-                        E_CP_MID_NO_EFFECT,
-                        f"mid 抉择点 {cp.id}：任何决策状态下各候选的后续场景与事件都相同",
-                        [cp.id],
-                        "V4",
-                    )
-                )
-        return out
+            state = analysis.state(key)
+            if is_terminal(state):
+                continue
+            mask = bits[state.scene]
+            for edge in analysis.edges(key):
+                if edge.target is not None:
+                    mask |= masks.get(edge.target, 0)
+            masks[key] = mask
+        return masks
+
+    @staticmethod
+    def _cross_act(
+        cp: ChoicePoint, idx: ScenarioIndex, edges: Sequence[Edge], masks: dict[LogicalKey, int]
+    ) -> bool:
+        order = idx.act_order[idx.scene_act[cp.scene]]
+        later = sum(
+            1 << i
+            for i, scene in enumerate(idx.scene_ids)
+            if idx.act_order[idx.scene_act[scene]] > order
+        )
+        reachable = {c.action: 0 for c in cp.candidates}
+        for edge in edges:
+            if edge.action in reachable and edge.target is not None:
+                reachable[edge.action] |= masks.get(edge.target, 0) & later
+        correct = next(reachable[c.action] for c in cp.candidates if c.is_correct)
+        return bool(correct) and any(mask and mask != correct for mask in reachable.values())
+
+    @staticmethod
+    def _check_bypass(data: InvestigationData, analysis: Analysis) -> list[Issue]:
+        """跳过全部终局正确候选，用有序深搜在栈中保留一条可重放轨迹。"""
+        skip = {
+            c.action
+            for cp in data.choice_points
+            if cp.stage == "final"
+            for c in cp.candidates
+            if c.is_correct
+        }
+        seen: set[LogicalKey] = set()
+        for ctx, start in analysis.entry_keys:
+            if start in seen or analysis.dist_true(start) is None:
+                continue
+            seen.add(start)
+            stack = [iter(analysis.edges(start))]
+            path: list[Edge] = []
+            while stack:
+                edge = next(stack[-1], None)
+                if edge is None:
+                    stack.pop()
+                    if path:
+                        path.pop()
+                    continue
+                key = edge.target
+                if key is None or edge.action in skip or key in seen:
+                    continue
+                distance = analysis.dist_true(key)
+                if distance is None:
+                    continue
+                path.append(edge)
+                if distance == 0:
+                    return [
+                        Issue(
+                            code=E_CP_FINAL_BYPASS,
+                            severity=Severity.error,
+                            layer="V4",
+                            message="存在绕过所有 final 正确候选的真结局路径",
+                            refs=[e.action for e in path],
+                            trace=[
+                                TraceStep(
+                                    action=e.action,
+                                    answers=e.trace,
+                                    entry_context=ctx if i == 0 else None,
+                                )
+                                for i, e in enumerate(path)
+                            ],
+                        )
+                    ]
+                seen.add(key)
+                stack.append(iter(analysis.edges(key)))
+        return []
 
     def _check_redundancy(
         self, sc: Scenario, data: InvestigationData, analysis: Analysis
@@ -631,8 +729,13 @@ class InvestigationPlugin:
         final_k: set[KnowledgeId] = set()
         for cp in data.choice_points:
             if cp.stage == "final":
-                final_k.update(_cp_knowledge(data, cp))
-        keys = key_knowledge(sc)
+                final_k.update(proof_closure(sc, cp))
+        # 单独取 mid 和结构性门控的依赖。技术夹具可以把普通阈值设得更高，
+        # 同时依赖于两类要求的材料也必须满足更严格的一类。
+        mid = [cp for cp in data.choice_points if cp.stage == "mid"]
+        ordinary = data.model_copy(update={"choice_points": mid})
+        structure = sc.structure.model_copy(update={"archetype_data": ordinary})
+        ordinary_k = key_knowledge(sc.model_copy(update={"structure": structure}))
         scene_of, gates_of = self._path_attrs(sc)
         by_k: dict[KnowledgeId, list[PathUsage]] = {}
         for p in analysis.path_usage:
@@ -641,10 +744,15 @@ class InvestigationPlugin:
         out: list[Issue] = []
         for kd in sc.qualities.knowledge:
             k = kd.id
-            if k not in keys:
+            if k not in ordinary_k and k not in final_k and not kd.summary_of:
                 continue
-            is_final = k in final_k
+            is_final = k in final_k and (
+                k not in ordinary_k or self._scale.redundancy_final >= self._scale.redundancy_key
+            )
             threshold = self._scale.redundancy_final if is_final else self._scale.redundancy_key
+            if kd.summary_of:
+                # 摘要自身只验可得；材料已经随 proof_closure 继承阈值。
+                threshold = 1
             srcs: list[str] = []
             for p in by_k.get(k, []):
                 if p.src not in srcs:

@@ -7,17 +7,18 @@ from __future__ import annotations
 
 import copy
 import dataclasses
-import json
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 import aimud.interpreter as interp
-from aimud.contracts.analysis import Analysis, Edge, PathUsage
+from aimud.contracts.analysis import Analysis, Edge, PathUsage, TextUsage
 from aimud.contracts.config import ScaleConfig
+from aimud.contracts.entry import EntryContext
 from aimud.contracts.enums import Outcome
 from aimud.contracts.interpreter_api import MenuItem
 from aimud.contracts.issues import Issue
+from aimud.contracts.migrations import migrate_v1_to_v2
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import (
     LogicalKey,
@@ -32,8 +33,18 @@ D = dict[str, Any]
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures" / "micro"
 
-_F1: D = json.loads((FIX / "scenario.json").read_text(encoding="utf-8"))
-F1_SCALE: ScaleConfig = ScaleConfig.model_validate_json((FIX / "scale.json").read_text("utf-8"))
+_SUPPLEMENT = (FIX / "migration_v2.json").read_bytes()
+_MIGRATED = migrate_v1_to_v2(
+    (FIX / "scenario.json").read_bytes(),
+    _SUPPLEMENT,
+    _SUPPLEMENT,
+    old_scale=(FIX / "scale.json").read_bytes(),
+    old_metrics=(FIX / "metrics.json").read_bytes(),
+    validator_version="test",
+    migrated_at="2026-12-13T00:00:00Z",
+)
+_F1: D = _MIGRATED.scenario.model_dump(mode="json", by_alias=True)
+F1_SCALE = _MIGRATED.scale
 
 
 def f1_dict() -> D:
@@ -150,6 +161,8 @@ def edge(
         target=target,
         events_fired=events,
         ended=None,
+        advanced=False,
+        terminated_by=None,
     )
 
 
@@ -161,23 +174,57 @@ def analysis(
     reach_scenes: Mapping[LogicalKey, frozenset[str]] | None = None,
     reach_events: Mapping[LogicalKey, frozenset[str]] | None = None,
     path_usage: list[PathUsage] | None = None,
+    dist_true: Mapping[LogicalKey, int] | None = None,
+    dist_safe: Mapping[LogicalKey, int] | None = None,
+    baseline: set[LogicalKey] | None = None,
+    entries: tuple[tuple[EntryContext, LogicalKey], ...] = (),
 ) -> Analysis:
-    """手工 Analysis：未给出的映射为空。第一个状态作为 s0。"""
-    sl = list(states)
-    st = {logical_key(s): s for s in sl}
-    return Analysis(
-        state_count=len(st),
-        s0=logical_key(sl[0]),
-        states=st,
-        edges=edges or {},
-        menus=menus or {},
-        dist_true={},
-        dist_safe={},
-        reach_scenes=reach_scenes or {},
-        reach_events=reach_events or {},
-        text_usage=[],
-        path_usage=path_usage or [],
-    )
+    """小图按传入状态顺序遍历，未指定的距离视为不可达。"""
+    st = {logical_key(s): s for s in states}
+    paths = tuple(path_usage or ())
+
+    class Graph:
+        state_count = len(st)
+        act_state_counts = (state_count,)
+        act_synthetic_counts = (0,)
+        entry_keys = entries or ((EntryContext(), next(iter(st))),)
+        path_usage = paths
+        text_usage: tuple[TextUsage, ...] = ()
+
+        def keys(self) -> Iterable[LogicalKey]:
+            return st.keys()
+
+        def in_baseline(self, k: LogicalKey) -> bool:
+            return baseline is None or k in baseline
+
+        def sources(self, k: LogicalKey) -> frozenset[EntryContext]:
+            return frozenset(ctx for ctx, root in self.entry_keys if k == root)
+
+        def state(self, k: LogicalKey) -> State:
+            return st[k]
+
+        def edges(self, k: LogicalKey) -> list[Edge]:
+            return (edges or {}).get(k, [])
+
+        def menu(self, k: LogicalKey) -> list[MenuItem]:
+            return (menus or {}).get(k, [])
+
+        def dist_true(self, k: LogicalKey) -> int | None:
+            return (dist_true or {}).get(k)
+
+        def dist_act_true(self, k: LogicalKey) -> int | None:
+            return self.dist_true(k)
+
+        def dist_safe(self, k: LogicalKey) -> int | None:
+            return (dist_safe or {}).get(k)
+
+        def reach_scenes(self, k: LogicalKey) -> frozenset[str]:
+            return (reach_scenes or {}).get(k, frozenset())
+
+        def reach_events(self, k: LogicalKey) -> frozenset[str]:
+            return (reach_events or {}).get(k, frozenset())
+
+    return Graph()
 
 
 def usage(knowledge: str, *srcs: str, effective: bool = True) -> list[PathUsage]:

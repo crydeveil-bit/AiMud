@@ -5,9 +5,9 @@
 
 * ``also``：除预期码外，还应一并报出的错误码（如不可达场景必然伴随不可达行为）；
 * ``scale`` / ``metrics``：校验时覆盖 ``ScaleConfig`` / ``MetricsConfig``（原配置 → 新配置）；
-* ``xfail``：校验器疑似有 bug 时的说明（测试标 ``xfail(strict=True)``）。
+* ``catalog``：可选的冻结目录；``gate``：显式追加 TEXT 或菜单保底检查。
 
-被校验的 F1 为 ``fixtures/micro/scenario.json``，变异只改一处语义；变异后的 dict 必须仍能通过
+被校验的 F1 经公共迁移接口转成 2.0，变异只改一处语义；变异后的 dict 必须仍能通过
 V1 / V2（Pydantic）。ID 约定见 ``fixtures/micro/README.md``。
 """
 
@@ -16,12 +16,16 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from aimud.contracts import issues as I
-from aimud.contracts.config import SMALL_METRICS, MetricsConfig, MetricThreshold, ScaleConfig
+from aimud.contracts.config import MetricsConfig, ScaleConfig, release_metrics_config
+from aimud.contracts.enums import Difficulty, ScaleTier
 from aimud.contracts.issues import metric_code
+from aimud.contracts.meta import RULES_VERSION, Catalog
 
+SMALL_METRICS = release_metrics_config(ScaleTier.small, Difficulty.D1, RULES_VERSION)
+Gate = Literal["", "TEXT", "RELEASE"]
 D = dict[str, Any]
 Op = Callable[[D], tuple[D, str]]
 ScaleFn = Callable[[ScaleConfig], ScaleConfig]
@@ -35,7 +39,8 @@ class Operator:
     also: tuple[str, ...] = ()
     scale: ScaleFn | None = None
     metrics: MetricsFn | None = None
-    xfail: str | None = None
+    catalog: Catalog | None = None
+    gate: Gate = ""
 
 
 OPERATORS: list[Operator] = []
@@ -46,10 +51,11 @@ def operator(
     also: tuple[str, ...] = (),
     scale: ScaleFn | None = None,
     metrics: MetricsFn | None = None,
-    xfail: str | None = None,
+    catalog: Catalog | None = None,
+    gate: Gate = "",
 ) -> Callable[[Op], Op]:
     def deco(fn: Op) -> Op:
-        OPERATORS.append(Operator(fn.__name__, fn, also, scale, metrics, xfail))
+        OPERATORS.append(Operator(fn.__name__, fn, also, scale, metrics, catalog, gate))
         return fn
 
     return deco
@@ -229,7 +235,7 @@ def time_cost_over_capacity(d: D) -> tuple[D, str]:
 def clock_keys_event_twice(d: D) -> tuple[D, str]:
     """同一个 tick 事件出现在两格。"""
     d = _copy(d)
-    d["clock"]["ticks"][0]["events"].append("EV_tick_wind")
+    d["structure"]["acts"][0]["clock"]["ticks"][0]["events"].append("EV_tick_wind")
     return d, I.E_CLOCK_KEYS
 
 
@@ -237,7 +243,7 @@ def clock_keys_event_twice(d: D) -> tuple[D, str]:
 def clock_end_unbound(d: D) -> tuple[D, str]:
     """最后一格事件所指结局不是 fail。"""
     d = _copy(d)
-    _ending(d, "ED_fail_last_train")["type"] = "survive"
+    _event(d, "EV_tick_last_train")["effects"][0]["ending"] = "ED_survive_dawn"
     return d, I.E_CLOCK_END_UNBOUND
 
 
@@ -329,13 +335,13 @@ def event_at_init(d: D) -> tuple[D, str]:
 def structure_no_survive(d: D) -> tuple[D, str]:
     """没有 survive 结局。"""
     d = _copy(d)
-    _ending(d, "ED_survive_dawn")["type"] = "fail"
+    _ending(d, "ED_survive_dawn")["type"] = "hidden"
     return d, I.E_STRUCTURE
 
 
 @operator()
-def structure_start_in_second_act(d: D) -> tuple[D, str]:
-    """起始场景不在 order 最小的幕。"""
+def structure_start_not_entry(d: D) -> tuple[D, str]:
+    """起始场景不是第 0 幕入口。"""
     d = _copy(d)
     d["structure"]["start_scene"] = "SC_well"
     return d, I.E_STRUCTURE
@@ -346,6 +352,7 @@ def structure_start_is_interrupt(d: D) -> tuple[D, str]:
     """起始场景是打断场景。"""
     d = _copy(d)
     d["structure"]["start_scene"] = "SC_whisper"
+    d["structure"]["acts"][0]["entry_scenes"] = ["SC_whisper"]
     return d, I.E_STRUCTURE
 
 
@@ -366,12 +373,12 @@ def dim_actions_too_many(d: D) -> tuple[D, str]:
     return _identity(d), I.E_DIM_LIMIT
 
 
-@operator(scale=lambda s: s.model_copy(update={"ticks": (5, 6)}))
+@operator(scale=lambda s: s.model_copy(update={"ticks_per_act": (5, 6)}))
 def dim_ticks_out_of_range(d: D) -> tuple[D, str]:
     return _identity(d), I.E_DIM_LIMIT
 
 
-@operator(scale=lambda s: s.model_copy(update={"max_total_steps": 7}))
+@operator(scale=lambda s: s.model_copy(update={"max_steps_per_act": 7}))
 def dim_total_steps(d: D) -> tuple[D, str]:
     return _identity(d), I.E_DIM_LIMIT
 
@@ -510,7 +517,7 @@ def cp_count_removed_mid(d: D) -> tuple[D, str]:
 _STATE_BUDGET = 500
 
 
-@operator(scale=lambda s: s.model_copy(update={"state_budget": _STATE_BUDGET}))
+@operator(scale=lambda s: s.model_copy(update={"state_budget_per_act": _STATE_BUDGET}))
 def state_budget_exceeded(d: D) -> tuple[D, str]:
     return _identity(d), I.E_STATE_BUDGET
 
@@ -584,6 +591,7 @@ def dead_ending(d: D) -> tuple[D, str]:
     d = _copy(d)
     extra = copy.deepcopy(_ending(d, "ED_survive_dawn"))
     extra["id"] = "ED_unused"
+    extra["meta"]["reward_key"] = "ED_unused"
     d["endings"].append(extra)
     return d, I.E_DEAD_ENDING
 
@@ -634,7 +642,7 @@ def doom_uncontrolled(d: D) -> tuple[D, str]:
     return _stairs_may_fail(d, omen=False), I.E_DOOM_UNCONTROLLED
 
 
-@operator(also=(I.E_DEAD_ENDING,))
+@operator(also=(I.E_DEAD_ENDING, I.E_CP_FINAL_NO_EFFECT))
 def true_end_unreachable(d: D) -> tuple[D, str]:
     """正确的终局候选改为落到失败结局：真结局不可达。"""
     d = _copy(d)
@@ -647,12 +655,12 @@ def true_end_unreachable(d: D) -> tuple[D, str]:
 # ---- 插件图检查
 
 
-@operator(also=(I.E_REDUNDANCY_FINAL,))
+@operator(also=(I.E_REDUNDANCY_FINAL, I.E_CP_FINAL_NO_EFFECT))
 def cp_uninferable(d: D) -> tuple[D, str]:
     """终局结论要求一条永远拿不到的知识。"""
     d = _copy(d)
     d["qualities"]["knowledge"].append(
-        {"id": "KN_unobtained", "fact_refs": ["FC_well_rope"], "note": "无人授予"}
+        {**d["qualities"]["knowledge"][2], "id": "KN_unobtained", "note": "无人授予"}
     )
     _conclusion(d, "CN_well_name")["support_sets"] = [["CN_station_debt", "KN_unobtained"]]
     return d, I.E_CP_UNINFERABLE
@@ -689,36 +697,26 @@ def redundancy_key(d: D) -> tuple[D, str]:
 # ---- 指标：用调紧阈值的 MetricsConfig；"慢路径"剧本使 timeout_silent_turns > 0
 
 
-def _require_pending_metric(base: MetricsConfig) -> MetricsConfig:
-    threshold = MetricThreshold(name="mid_divergence", kind="hard")
-    return base.model_copy(update={"thresholds": [threshold]})
-
-
-@operator(metrics=_require_pending_metric)
-def metric_missing(d: D) -> tuple[D, str]:
-    """把尚无统计值的预留指标改为硬指标。"""
-    return _copy(d), I.E_METRIC_MISSING
-
-
 def _metrics_with(only: tuple[str, ...]) -> MetricsFn:
     """只保留 ``only`` 中的指标，阈值调到必然违反（kind 沿用 ``SMALL_METRICS``）。"""
-    tight: dict[str, tuple[float | None, float | None]] = {
-        "meaningful_ratio": (1.01, None),
-        "display_ratio": (None, 0.0),
-        "clock_pressure": (1.01, None),
-        "luck_dependency": (None, -1.0),
-        "cost_dilemmas": (100.0, None),
-        "safe_min_turns": (100.0, None),
-        "timeout_silent_turns": (None, 0.0),
+    tight: dict[str, tuple[int | None, int | None]] = {
+        "meaningful_ratio": (2, None),
+        "display_ratio": (None, 0),
+        "clock_pressure": (2, None),
+        "luck_dependency": (100, None),
+        "cost_dilemmas": (100, None),
+        "safe_min_turns": (100, None),
+        "act_states_max": (None, 1),
+        "timeout_silent_turns": (None, 0),
     }
 
     def fn(base: MetricsConfig) -> MetricsConfig:
-        ths = [
-            MetricThreshold(name=t.name, kind=t.kind, min=tight[t.name][0], max=tight[t.name][1])
+        ths = tuple(
+            t.model_dump() | {"min": tight[t.name][0], "max": tight[t.name][1]}
             for t in SMALL_METRICS.thresholds
             if t.name in only
-        ]
-        return base.model_copy(update={"thresholds": ths})
+        )
+        return MetricsConfig.model_validate(base.model_dump() | {"thresholds": ths})
 
     return fn
 
@@ -731,6 +729,7 @@ _F1_METRICS = (
     "luck_dependency",
     "cost_dilemmas",
     "safe_min_turns",
+    "act_states_max",
 )
 
 
@@ -769,3 +768,285 @@ def metric_timeout_silent_turns(d: D) -> tuple[D, str]:
     return _slow_path(d), metric_code(
         "timeout_silent_turns", _KIND["timeout_silent_turns"] == "hard"
     )
+
+
+# ------------------------------------------------------------------ 2.0 静态规则
+
+
+@operator(scale=lambda s: s.model_copy(update={"max_interface_vars": 1}))
+def final_act_exports_interface(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    d["structure"]["acts"][0]["interface_vars"] = ["KN_ledger_names"]
+    return d, I.E_ACT_SCOPE
+
+
+@operator()
+def advance_to_same_act(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    _block(_action(d, "AC_platform__to_archive"))["effects"] = [
+        {"type": "advance_act", "act": "AT_main", "entry": "SC_platform"}
+    ]
+    return d, I.E_ACT_ADVANCE
+
+
+@operator()
+def fail_with_reward(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    _ending(d, "ED_fail_last_train")["meta"]["reward_class"] = "major"
+    return d, I.E_ENDING_META
+
+
+@operator()
+def codex_unlocked_on_survive(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    d["codex_entries"].append(
+        {
+            "id": "CX_station",
+            "title": "望乡站",
+            "text": "末班车的时刻表",
+            "world_anchors": [],
+            "fact_refs": ["FC_ledger_names"],
+            "unlock_on": ["ED_survive_dawn"],
+        }
+    )
+    return d, I.E_CODEX_DEF
+
+
+@operator()
+def summary_without_event(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    knowledge = d["qualities"]["knowledge"]
+    knowledge.append(
+        {
+            **knowledge[0],
+            "id": "KN_station",
+            "summary_of": ["KN_ledger_names", "KN_missing_count"],
+        }
+    )
+    return d, I.E_SUMMARY_DEF
+
+
+@operator()
+def outcome_five_queries(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    block = _block(_action(d, "AC_platform__read_board"))
+    block["cost_tags"] = [{"var": "CS_dread", "intensity": "light"} for _ in range(4)]
+    block["disposition_tags"] = [
+        {"var": "DP_stationmaster", "direction": "up", "intensity": "light"}
+    ]
+    return d, I.E_QUERY_LIMIT
+
+
+_CATALOG = Catalog.model_validate(
+    {
+        "version": "test",
+        "items": [
+            {
+                "id": "CI_pass",
+                "name": "通行证",
+                "description": "望乡站出入证",
+                "tags": ["TG_key"],
+                "kind": "passive",
+                "numeric": [],
+                "price": 1,
+                "rarity": "common",
+            }
+        ],
+    }
+)
+
+
+def _with_hook(d: D) -> D:
+    d = _copy(d)
+    items = d["qualities"]["items"]
+    items.append({**items[0], "id": "IT_pass"})
+    d["structure"]["entry_hooks"] = [
+        {
+            "id": "HK_gate",
+            "requires_tag": "TG_key",
+            "grants_item": "IT_pass",
+            "consume_on_use": False,
+        }
+    ]
+    return d
+
+
+@operator()
+def hook_requires_catalog(d: D) -> tuple[D, str]:
+    return _with_hook(d), I.E_CATALOG_REQUIRED
+
+
+@operator(catalog=_CATALOG)
+def hook_without_witness(d: D) -> tuple[D, str]:
+    d = _with_hook(d)
+    d["structure"]["entry_hooks"][0]["requires_tag"] = "TG_light"
+    return d, I.E_HOOK_NO_WITNESS
+
+
+@operator(catalog=_CATALOG)
+def hook_uses_exportable_item(d: D) -> tuple[D, str]:
+    d = _with_hook(d)
+    d["qualities"]["items"][-1]["exportable"] = "CI_pass"
+    return d, I.E_HOOK_DEF
+
+
+# ------------------------------------------------------------------ 2.0 图检查
+
+
+@operator(catalog=_CATALOG)
+def hook_only_action(d: D) -> tuple[D, str]:
+    d = _with_hook(d)
+    a = _platform_action(d, "AC_platform__present")
+    a["visible_when"] = {"op": "item_cmp", "var": "IT_pass", "cmp": "ge", "value": 1}
+    _block(a)["effects"] = [{"type": "take_item", "var": "IT_pass", "count": 1}]
+    return d, I.W_HOOK_EXCLUSIVE
+
+
+@operator(scale=lambda s: s.model_copy(update={"max_step_branches": 1}))
+def branch_budget_exceeded(d: D) -> tuple[D, str]:
+    return _identity(d), I.E_BRANCH_BUDGET
+
+
+@operator(scale=lambda s: s.model_copy(update={"edge_budget_per_act": 1}))
+def edge_budget_exceeded(d: D) -> tuple[D, str]:
+    return _identity(d), I.E_EDGE_BUDGET
+
+
+@operator(scale=lambda s: s.model_copy(update={"act_state_target": 1}))
+def act_target_exceeded(d: D) -> tuple[D, str]:
+    return _identity(d), I.W_ACT_STATES
+
+
+@operator(scale=lambda s: s.model_copy(update={"requires_cross_act_cp": True}))
+def no_cross_act_choice(d: D) -> tuple[D, str]:
+    return _identity(d), I.E_CP_CROSS_ACT
+
+
+@operator(also=(I.E_CP_FINAL_BYPASS,))
+def wrong_final_wins(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    _block(_action(d, "AC_well__call_self"))["effects"][-1]["ending"] = "ED_true_name"
+    return d, I.E_CP_FINAL_NO_EFFECT
+
+
+@operator()
+def bypass_final(d: D) -> tuple[D, str]:
+    d = _copy(d)
+    a = _platform_action(d, "AC_platform__shortcut")
+    _block(a)["effects"] = [{"type": "end_scenario", "ending": "ED_true_name"}]
+    return d, I.E_CP_FINAL_BYPASS
+
+
+@operator()
+def terminal_cuts_summary(d: D) -> tuple[D, str]:
+    """正常途径可得摘要，但终止步才给最后一份材料时跳过了摘要事件。"""
+    d, _ = summary_without_event(d)
+    summary = d["qualities"]["knowledge"][-1]
+    d["events"].append(
+        {
+            **_event(d, "EV_bell"),
+            "id": "EV_station",
+            "when": {"op": "all", "args": [{"op": "has", "k": k} for k in summary["summary_of"]]},
+            "effects": [{"type": "grant_knowledge", "k": summary["id"]}],
+        }
+    )
+    _block(_action(d, "AC_well__call_self"))["effects"].insert(
+        0, {"type": "grant_knowledge", "k": "KN_missing_count"}
+    )
+    return d, I.E_SUMMARY_UNDELIVERED
+
+
+@operator(scale=lambda s: s.model_copy(update={"acts": (2, 2)}))
+def event_on_entry(d: D) -> tuple[D, str]:
+    """在前面加一幕，由末格推进至原始入口。新幕入口的条件事件已经成立。"""
+    d = _copy(d)
+    # 多幕共用跨档事件，不能写仅末幕可见的标记。
+    _event(d, "EV_keeper_nods")["effects"] = []
+    main = d["structure"]["acts"][0]
+    main["order"] = 1
+    d["structure"]["acts"].insert(
+        0,
+        {
+            **main,
+            "id": "AT_intro",
+            "order": 0,
+            "entry_scenes": ["SC_intro"],
+            "clock": {
+                "ticks": [{"tick": t, "events": ["EV_move"] if t == 4 else []} for t in range(1, 5)]
+            },
+        },
+    )
+    d["structure"]["start_scene"] = "SC_intro"
+    wait = {**_action(d, "AC_well__wait"), "id": "AC_intro__wait", "time_cost": 8}
+    d["scenes"].append(
+        {
+            **_scene(d, "SC_platform"),
+            "id": "SC_intro",
+            "act": "AT_intro",
+            "actions": [wait],
+        }
+    )
+    d["events"].extend(
+        [
+            {
+                **_event(d, "EV_tick_fog"),
+                "id": "EV_move",
+                "effects": [{"type": "advance_act", "act": main["id"], "entry": "SC_platform"}],
+            },
+            {
+                **_event(d, "EV_bell"),
+                "id": "EV_entry",
+                "when": {"op": "at_scene", "scene": "SC_platform"},
+            },
+        ]
+    )
+    return d, I.E_EVENT_AT_ENTRY
+
+
+# ------------------------------------------------------------------ 2.0 发行前门禁
+
+
+@operator(also=(I.E_NO_SAFE_ENDING, I.E_DOOM_UNCONTROLLED), gate="RELEASE")
+def menu_plan_impossible(d: D) -> tuple[D, str]:
+    return _stairs_may_fail(d, omen=False), I.E_NO_MENU_PLAN
+
+
+def text_basis(d: D) -> D:
+    """F1 是技术夹具。为独立验证每种文本变异，先固定等长候选和互异的测试词表。"""
+    d = _copy(d)
+    for fact in d["truth"]["facts"]:
+        fact["spoiler_terms"] = [fact["id"]]
+    for cp in d["structure"]["archetype_data"]["choice_points"]:
+        for i, candidate in enumerate(cp["candidates"], 1):
+            for label in _action(d, candidate["action"])["label"]:
+                label["text"] = f"选项{i}"
+    return d
+
+
+@operator(gate="TEXT")
+def unreachable_variant(d: D) -> tuple[D, str]:
+    d = text_basis(d)
+    label = _action(d, "AC_platform__read_board")["label"]
+    label.insert(0, {"when": _copy(_NEVER), "text": "无法看到的字"})
+    return d, I.E_TEXT_DEAD_VARIANT
+
+
+@operator(gate="TEXT")
+def opening_spoiler(d: D) -> tuple[D, str]:
+    d = text_basis(d)
+    d["structure"]["acts"][0]["goal_text"] = "FC_ledger_names"
+    return d, I.E_SPOILER_TERM
+
+
+@operator(gate="TEXT")
+def uneven_candidates(d: D) -> tuple[D, str]:
+    d = text_basis(d)
+    _action(d, "AC_well__call_self")["label"][0]["text"] = "比其他选项长"
+    return d, I.E_CP_ASYMMETRIC
+
+
+@operator(gate="TEXT")
+def label_too_long(d: D) -> tuple[D, str]:
+    d = text_basis(d)
+    _action(d, "AC_platform__read_board")["label"][0]["text"] = "字" * 25
+    return d, I.E_TEXT_LENGTH
