@@ -1,0 +1,127 @@
+"""G7 轻模型审校。代码确定场景范围、许可事实与问题引用，模型只审文本。"""
+
+import json
+from collections.abc import Iterable, Sequence
+
+from pydantic import StrictBool
+
+from aimud.contracts import issues
+from aimud.contracts.analysis import Analysis
+from aimud.contracts.constants import ContractModel
+from aimud.contracts.enums import Severity
+from aimud.contracts.issues import Issue
+from aimud.contracts.llm import LLMClient
+from aimud.contracts.pipeline import SceneContract
+from aimud.contracts.scenario import Scenario, StableKey
+from aimud.contracts.state import ScenarioIndex
+from aimud.contracts.text import text_slot_id
+from aimud.llm import load_prompt
+from aimud.validator.text_checks import _slots, _visible_knowledge
+
+
+class _InteractableReview(ContractModel):
+    undeclared: list[StableKey]
+
+
+class _SpoilerReview(ContractModel):
+    spoiler: StrictBool
+
+
+def run_model_gates(
+    sc: Scenario,
+    idx: ScenarioIndex,
+    analysis: Analysis,
+    *,
+    contracts: Sequence[SceneContract],
+    llm_client: LLMClient,
+    run_id: str,
+) -> list[Issue]:
+    """按场景审交互承诺，再按 M2 取样的每个变体审语义剧透。"""
+    result: list[Issue] = []
+    samples = {(u.slot, u.variant_index): u.min_knowledge for u in analysis.text_usage}
+    entities = {
+        entity.id: {"name": entity.name, "aliases": entity.aliases} for entity in sc.truth.entities
+    }
+    whitelist = {c.scene: [entities[e] for e in c.interactables] for c in contracts}
+    version, prompt = load_prompt("M12a", "interactables", 1)
+    for scene in sc.scenes:
+        # 只给当前场景的实际菜单文字。M2 的取样包括显示但不可选的灰色选项。
+        menu = [
+            label.text
+            for action in scene.actions
+            for i, label in enumerate(action.label)
+            if (text_slot_id("label", action.id), i) in samples
+        ]
+        payload = {
+            "first_visit": [v.text for v in scene.text.first_visit],
+            "revisit": [v.text for v in scene.text.revisit],
+            "overlays": [o.text for o in sc.overlays if o.scene == scene.id],
+            "outcomes": [
+                v.text for a in scene.actions for _, block in a.outcomes for v in block.text
+            ],
+            "interactables": whitelist.get(scene.id, []),
+            "menu": menu,
+        }
+        review = llm_client.generate_structured(
+            _InteractableReview,
+            run_id=run_id,
+            layer="G7",
+            tier="light",
+            system_prompt=prompt,
+            user_prompt=json.dumps(payload, ensure_ascii=False),
+            prompt_version=version,
+            temperature=0.0,
+        ).parsed
+        for name in dict.fromkeys(review.undeclared):
+            result.append(
+                Issue(
+                    code=issues.M_UNDECLARED_INTERACTABLE,
+                    severity=Severity.error,
+                    layer="MODEL",
+                    refs=[scene.id],
+                    message=f"文本暗示未声明的交互对象：{name}",
+                )
+            )
+
+    refs = {k.id: k.fact_refs for k in sc.qualities.knowledge}
+
+    def facts(knowledge: Iterable[str]) -> frozenset[str]:
+        return frozenset(fact for key in knowledge for fact in refs[key])
+
+    # 与 M2 一致，跨档事件先交各幕可见知识，再映射到事实集合。
+    visible = {act: facts(ks) for act, ks in _visible_knowledge(sc, idx).items()}
+    version, prompt = load_prompt("M12a", "spoiler", 1)
+    for slot in _slots(sc, idx):
+        if slot.fixed_facts is not None or slot.name.startswith("ED_"):
+            continue
+        for index, text in enumerate(slot.texts):
+            minimum = samples.get((slot.name, index))
+            if minimum is None:
+                continue
+            allowed = visible[slot.act] & facts(minimum)
+            forbidden = [fact.statement for fact in sc.truth.facts if fact.id not in allowed]
+            if not forbidden:
+                continue
+            check = llm_client.generate_structured(
+                _SpoilerReview,
+                run_id=run_id,
+                layer="G7",
+                tier="light",
+                system_prompt=prompt,
+                user_prompt=json.dumps(
+                    {"text": text, "forbidden_facts": forbidden}, ensure_ascii=False
+                ),
+                prompt_version=version,
+                temperature=0.0,
+            ).parsed
+            if check.spoiler:
+                result.append(
+                    Issue(
+                        code=issues.M_SEMANTIC_SPOILER,
+                        severity=Severity.error,
+                        layer="MODEL",
+                        refs=[slot.name, str(index)],
+                        message="文本可能泄露当前尚未许可的事实。",
+                    )
+                )
+    return result
