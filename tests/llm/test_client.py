@@ -235,6 +235,15 @@ def test_shared_batch_budget_stops_another_run_before_call(tmp_path):
     assert sorted(_persisted(tmp_path), key=lambda log: log.run_id) == [*first.logs, abort]
 
 
+def test_offset_feedback_is_static():
+    from aimud.llm.client import _safe_message
+
+    assert _safe_message("E_OFFSET_DEF", "untrusted input") == (
+        "entry_offset 须首幕为 null；thresholds 为 0-2 个严格降序正整数；"
+        "offsets 长 len(thresholds)+1、首项 0、严格升序且均小于 steps_per_tick"
+    )
+
+
 def test_safe_union_and_custom_rule_feedback(tmp_path):
     from aimud.contracts.pipeline import DraftEvent
 
@@ -256,7 +265,11 @@ def test_safe_union_and_custom_rule_feedback(tmp_path):
     )
     assert "$.when.all.args.0:union_tag_invalid" in client.calls[1].user_prompt
     assert "$.effects.0.give_item.var:E_ID_FORMAT" in client.calls[1].user_prompt
-    assert "E_ACT_FIELD 归属幕字段与类型或局部性不符" in client.calls[2].user_prompt
+    assert (
+        "E_ACT_FIELD 全局 knowledge(含摘要)/progress/items/flags 必填 act；"
+        "tiered 与局部(__)变量 act 须为 null；DraftEvent 仅全局 conditional 填 act"
+        "（G2 GlobalEventDraft 的 tick 与 conditional 填 act，tier_cross 为 null）"
+    ) in client.calls[2].user_prompt
     for text in [response.model_dump_json(), *(r.user_prompt for r in client.calls)]:
         assert "Authorization" not in text and secret.split()[-1] not in text
 

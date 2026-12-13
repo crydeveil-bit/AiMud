@@ -77,8 +77,6 @@ class StructuredOutputError(ValueError):
 _STATIC_MESSAGES = {
     issues.E_TIER_DEF,
     issues.E_EVENT_DEF,
-    issues.E_ACT_FIELD,
-    issues.E_OFFSET_DEF,
     issues.E_DISPLAY_DEF,
     issues.E_RANGE_DEF,
     issues.E_VARIANT_DEFAULT,
@@ -107,6 +105,17 @@ _STATIC_MESSAGES = {
 def _safe_message(code: str, message: str) -> str:
     if code in _STATIC_MESSAGES:
         return message
+    if code == issues.E_ACT_FIELD:
+        return (
+            "全局 knowledge(含摘要)/progress/items/flags 必填 act；"
+            "tiered 与局部(__)变量 act 须为 null；DraftEvent 仅全局 conditional 填 act"
+            "（G2 GlobalEventDraft 的 tick 与 conditional 填 act，tier_cross 为 null）"
+        )
+    if code == issues.E_OFFSET_DEF:
+        return (
+            "entry_offset 须首幕为 null；thresholds 为 0-2 个严格降序正整数；"
+            "offsets 长 len(thresholds)+1、首项 0、严格升序且均小于 steps_per_tick"
+        )
     if code == issues.E_CHECK_DEF:
         # 标签校验与结果顺序共用错误码；标签错误原文包含输入值。
         return (

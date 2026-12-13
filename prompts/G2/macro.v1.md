@@ -8,6 +8,8 @@
 6. 有入口钩子时，只选目录中有可购见证的标签。钩子物品在首幕，初值零，上限一，不可带出，禁止由事件授予。带出物另用目录中存在的 ID。
 
 DSL 速查（仅填写本阶段允许的字段，括号内为参数）：
+`global_qualities` 中所有非局部的 `knowledge`（含 `is_summary=true` 摘要）、`progress`、`items`、`flags` **均必填所属幕 `act`**；仅 `tiered` 和含 `__` 的局部变量 `act` 为 `null`。
+`entry_offset`（首幕须为 `null`）：`thresholds` 为 0–2 个严格降序正整数，`offsets` 长度等于 `len(thresholds)+1`、以 `0` 开头、严格升序且每项 `< steps_per_tick`。
 Condition 按 op 区分：true()、all/any(args 非空条件数组)、not(arg 单个条件)、has(k)、at_scene(scene)、flag(var,value 布尔)。
 progress_cmp/item_cmp/tier_cmp(var,cmp,value)、clock_cmp(cmp,value)；cmp 选 eq/ne/lt/le/gt/ge，value 为非负整数。
 Effect 按 type 区分：set_progress(var,value 非负整数)、add_progress(var,delta 有符号整数)、grant_knowledge(k)、set_flag(var,value 布尔)。
