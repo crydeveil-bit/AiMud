@@ -1,0 +1,313 @@
+{
+  "version": "v1",
+  "items": [
+    {
+      "id": "CI_sealed_key",
+      "name": "封库旧钥匙",
+      "description": "牛皮纸袋的封条还在。隔着纸摸得出里面有两把，清单上只收了一把。",
+      "tags": ["TG_key"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_lore", "levels": 1}],
+      "uses": null,
+      "price": null,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_key",
+      "name": "值班室铜钥匙",
+      "description": "白瓷牌上写着交班时间。钥匙捂热以后，背面也有了字，是下一班的姓。",
+      "tags": ["TG_key"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_finesse", "levels": 1}],
+      "uses": 2,
+      "price": 12,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_lamp",
+      "name": "玻璃罩行灯",
+      "description": "提梁上留着五道指印。灯光照过的字迹，比白天多出一行小注。",
+      "tags": ["TG_light"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_perception", "levels": 1}],
+      "uses": null,
+      "price": 35,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_bead",
+      "name": "盐珠",
+      "description": "每颗盐珠里都浮着一点灯火。天快亮时，灯一盏一盏熄掉。",
+      "tags": ["TG_ward"],
+      "kind": "consumable",
+      "numeric": [{"cost_class": "CC_mind"}],
+      "uses": 3,
+      "price": 18,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_wax",
+      "name": "门房印蜡",
+      "description": "蜡面有一排细齿。门房说是昨天留下的，昨天这里还没有门。",
+      "tags": ["TG_lockpick"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_finesse", "levels": 1}],
+      "uses": 1,
+      "price": 8,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_plaster",
+      "name": "雨天膏布",
+      "description": "药铺用旧历纸包的。纸上连着三天都是谷雨，第三天有个红圈。",
+      "tags": ["TG_medicine"],
+      "kind": "consumable",
+      "numeric": [{"cost_class": "CC_body"}],
+      "uses": 3,
+      "price": 24,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_copy",
+      "name": "复写纸",
+      "description": "纸边裁得很齐。最底下那张收着几句写到一半便被划掉的话。",
+      "tags": ["TG_record"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_lore", "levels": 1}],
+      "uses": 2,
+      "price": 14,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_tiger",
+      "name": "年画纸虎",
+      "description": "虎脚下有四朵云。铺平年画，云往东走，虎留在原地。",
+      "tags": ["TG_weapon"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_physique", "levels": 1}],
+      "uses": null,
+      "price": 36,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_candle",
+      "name": "半夜烛",
+      "description": "烛身刻着十二个时辰。烛泪积在最上头的子字里。",
+      "tags": ["TG_light", "TG_ward"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_will", "levels": 1}],
+      "uses": 2,
+      "price": 16,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_pass",
+      "name": "过境存根",
+      "description": "边角有一枚骑缝章，另一半印在持票人的袖口上。",
+      "tags": ["TG_key", "TG_record"],
+      "kind": "consumable",
+      "numeric": [{"disp_class": "DC_authority", "levels": 1}],
+      "uses": 1,
+      "price": 10,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_knot",
+      "name": "认亲结",
+      "description": "红线绕过三枚旧钱。头回见面的人往往会先问家里老人好不好。",
+      "tags": ["TG_ward"],
+      "kind": "passive",
+      "numeric": [{"disp_class": "DC_folk", "levels": 1}],
+      "uses": null,
+      "price": 30,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_cloth",
+      "name": "静面纱",
+      "description": "纱上绣着一张合拢的嘴。脚步停下时，嘴角还有些细小的褶子。",
+      "tags": ["TG_ward"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_stealth", "levels": 1}],
+      "uses": null,
+      "price": 32,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_mint",
+      "name": "清口片",
+      "description": "糖纸上列了六句客套话。拆到最后一片，开头的称呼换成了小名。",
+      "tags": ["TG_medicine"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_persuasion", "levels": 1}],
+      "uses": 3,
+      "price": 20,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_stub",
+      "name": "无座票",
+      "description": "座号一栏只印着窗字。迎光看，票里有一排靠窗的空位。",
+      "tags": ["TG_key"],
+      "kind": "consumable",
+      "numeric": [{"cost_class": "CC_exposure"}],
+      "uses": 1,
+      "price": 12,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_shell",
+      "name": "留声螺壳",
+      "description": "壳口封着干盐。潮落以后，可以听见早班船点名，最后一声应答来自岸上。",
+      "tags": ["TG_record"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_intuition", "levels": 1}],
+      "uses": null,
+      "price": 38,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_shadow",
+      "name": "皮影门卒",
+      "description": "门卒少了一只靴子。戏散很久以后，幕布后面还有一只脚在跺灰。",
+      "tags": ["TG_ward", "TG_weapon"],
+      "kind": "consumable",
+      "numeric": [{"disp_class": "DC_other", "levels": 1}],
+      "uses": 2,
+      "price": 22,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_clock_oil",
+      "name": "倒走钟油",
+      "description": "瓶上是钟表行的落款。滴在纸上的油迹退去，纸下的字往前挪了一格。",
+      "tags": ["TG_lockpick"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_finesse", "levels": 2}, {"cost_class": "CC_exposure"}],
+      "uses": 2,
+      "price": 62,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_negative",
+      "name": "背光底片",
+      "description": "照相馆把底片装反了。冲出的合影里，坐在前排的人都扶着身后的空椅。",
+      "tags": ["TG_light", "TG_record"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_perception", "levels": 2}, {"cost_class": "CC_mind"}],
+      "uses": 3,
+      "price": 84,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_thread",
+      "name": "缝梦线",
+      "description": "线轴内壁刻着几个人的睡时。末尾那人还在睡，刻痕慢慢往下走。",
+      "tags": ["TG_medicine", "TG_ward"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_will", "levels": 1}, {"cost_class": "CC_body"}],
+      "uses": null,
+      "price": 110,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_tablet",
+      "name": "代签牌",
+      "description": "木牌正面刷了白漆，背面全是手印。最小的一枚按在经手人那栏。",
+      "tags": ["TG_key", "TG_record"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_persuasion", "levels": 1}, {"disp_class": "DC_authority", "levels": 1}],
+      "uses": null,
+      "price": 120,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_silent_bell",
+      "name": "哑铃铛",
+      "description": "红绳一晃，远处的狗都朝同一堵墙转过头。手边没有声音。",
+      "tags": ["TG_lockpick", "TG_ward"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_stealth", "levels": 2}, {"disp_class": "DC_other", "levels": 1}],
+      "uses": null,
+      "price": 136,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_rain",
+      "name": "倒流雨珠",
+      "description": "小瓷盏里有两滴雨。盏口朝下时，雨里映出一口朝上的井。",
+      "tags": ["TG_light", "TG_medicine"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_intuition", "levels": 2}, {"cost_class": "CC_mind"}],
+      "uses": 2,
+      "price": 70,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_mask",
+      "name": "社火脸谱",
+      "description": "鼻梁处补过五回。每揭开一层，底下的人都比上一层年轻几岁。",
+      "tags": ["TG_weapon"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_physique", "levels": 2}, {"disp_class": "DC_folk", "levels": 1}],
+      "uses": null,
+      "price": 128,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_map",
+      "name": "河床拓本",
+      "description": "墨色最浓的地方标着旧渡口。摊在旱地上，纸沿很快就湿了一圈。",
+      "tags": ["TG_record", "TG_ward"],
+      "kind": "consumable",
+      "numeric": [{"tag": "RQ_lore", "levels": 2}, {"cost_class": "CC_exposure"}],
+      "uses": 1,
+      "price": 46,
+      "rarity": "rare"
+    },
+    {
+      "id": "CI_ledger",
+      "name": "失物总簿",
+      "description": "一册三百页，每页一张认领凭据。最后一页的失物栏里写着这册簿子的书名。",
+      "tags": ["TG_key", "TG_record"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_lore", "levels": 2}, {"disp_class": "DC_authority", "levels": 1}],
+      "uses": null,
+      "price": 320,
+      "rarity": "relic"
+    },
+    {
+      "id": "CI_moon",
+      "name": "渡船的第二轮月",
+      "description": "锡盒底压着一小片月色。开盒那天，渡船两侧各铺了一条白路。",
+      "tags": ["TG_light", "TG_ward"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_perception", "levels": 2}, {"cost_class": "CC_mind"}],
+      "uses": null,
+      "price": 360,
+      "rarity": "relic"
+    },
+    {
+      "id": "CI_threshold",
+      "name": "百家门槛",
+      "description": "一寸长的木头，正反两面都磨出了脚窝。搁在桌上，屋里的人会自觉让出一条道。",
+      "tags": ["TG_key", "TG_lockpick", "TG_ward"],
+      "kind": "passive",
+      "numeric": [{"cost_class": "CC_exposure"}, {"disp_class": "DC_folk", "levels": 1}],
+      "uses": null,
+      "price": 280,
+      "rarity": "relic"
+    },
+    {
+      "id": "CI_sunrise",
+      "name": "未到的破晓",
+      "description": "戏班在谢幕那天收起的一声鸡鸣。装它的匣子里，总比外头亮得早些。",
+      "tags": ["TG_light", "TG_weapon"],
+      "kind": "passive",
+      "numeric": [{"tag": "RQ_will", "levels": 2}, {"disp_class": "DC_other", "levels": 1}],
+      "uses": null,
+      "price": 340,
+      "rarity": "relic"
+    }
+  ]
+}
