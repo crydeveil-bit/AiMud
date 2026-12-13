@@ -1,0 +1,324 @@
+"""完整离线编译。仅模型响应和明确注入的结构故障由测试提供。"""
+
+import json
+from collections import Counter
+
+import pytest
+
+from aimud.compiler.common import envelope
+from aimud.contracts import issues
+from aimud.contracts.freeze import load_frozen
+from aimud.contracts.meta import DEFAULT_META_CONFIG as CONFIG
+from aimud.contracts.meta import HeirSpec, World
+from aimud.llm import Completion, FakeLLMClient
+from aimud.meta import create_profile
+from aimud.orchestrator import pipeline
+from aimud.runtime.loader import load_scenario
+from aimud.runtime.replay import advance, make_run_id, new_run, replay
+from compiler.sample import CATALOG, SPEC, respond
+
+NOW = "2026-12-13T00:00:00Z"
+
+
+def compile_run(tmp_path, client, run_id="r", banned=()):
+    return pipeline.compile_scenario(
+        SPEC,
+        catalog=CATALOG,
+        llm_client=client,
+        workdir=tmp_path,
+        run_id=run_id,
+        banned_structural=banned,
+    )
+
+
+def assert_frozen(result):
+    assert result.status == "frozen", (result.stage, result.error_code, result.message)
+    assert result.frozen and result.package and result.structural_fingerprint
+    assert result.package.source_sha256 == result.frozen.sha256
+    return result.frozen.scenario
+
+
+def assert_unpublished(path):
+    assert not (path / "play.json").exists()
+    assert not (path / "frozen.json").exists()
+
+
+def test_freeze_reload_play_and_reject_structural_duplicate(tmp_path):
+    client = FakeLLMClient(
+        lambda req: Completion(respond(req), cost_usd=0.001), log_dir=tmp_path / "logs"
+    )
+    result = compile_run(tmp_path, client)
+    assert_frozen(result)
+    root = tmp_path / "r"
+    frozen = load_frozen((root / "frozen.json").read_text(), catalog=CATALOG)
+    package = load_scenario(root / "play.json")
+    assert frozen == result.frozen and package == result.package
+    assert "truth" not in package.play.model_dump()
+    provenance = frozen.provenance
+    assert provenance.catalog_version == CATALOG.version
+    assert provenance.validator_version and provenance.contracts_version
+    assert provenance.cost_usd == result.cost_usd == pytest.approx(0.001 * len(client.calls))
+    assert provenance.wall_seconds > 0 and result.wall_seconds > 0
+    assert provenance.retries == result.retries == 0
+    assert set(provenance.prompt_versions) == {(r.layer, r.prompt_version) for r in client.calls}
+    assert set(provenance.model_ids) == {(r.layer, r.model_id) for r in client.logs}
+    assert result.seed_card and result.seed == SPEC.seed
+    for stage in ("G0", "G1", "G2", "G3", "G4", "G5", "G5.5", "G6", "G7"):
+        assert list(root.glob(f"{stage}-*.json")), stage
+        assert any(key.partition("/")[0] == stage for key, _ in provenance.layer_hashes)
+    calls = Counter(r.prompt_version for r in client.calls)
+    assert calls["M12a/blind.v1"] == 2 * 9 * 2
+    assert calls["M12a/spoiler.v1"] and calls["M12a/interactables.v1"] and calls["M9/critic.v1"]
+
+    world = World(
+        rules_version=CONFIG.version,
+        catalog_version=CATALOG.version,
+        library_sha256="0" * 64,
+        profiles=[],
+    )
+    heir = HeirSpec(profile_id="p", name="林", created_at=NOW, proficiency=(2, 2, 2, 2, 1, 1, 1, 1))
+    profile = create_profile(world, heir, CONFIG).profiles[0]
+    args = (package, CATALOG, CONFIG)
+    first = new_run(profile, *args, run_id=make_run_id(package), oracle_seed=7, saved_at=NOW)
+    save = advance(first, *args, "AC_a0_n0__stamp", saved_at=NOW)
+    state = replay(save, *args).state
+    assert save.actions == ["AC_a0_n0__stamp"] and state.step == 1 and state.knowledge
+
+    resumed = FakeLLMClient([], config=client.config)
+    assert_frozen(compile_run(tmp_path, resumed))
+    assert not resumed.calls
+    duplicate = compile_run(tmp_path, client, "duplicate", [result.structural_fingerprint])
+    assert duplicate.status == "duplicate_rejected"
+    assert_unpublished(tmp_path / "duplicate")
+    # 重新执行同一编号时必须按最新禁用清单裁定，不能遗留可误发的旧包。
+    rejected = compile_run(tmp_path, resumed, banned=[result.structural_fingerprint])
+    assert rejected.status == "duplicate_rejected" and not resumed.calls
+    assert_unpublished(root)
+
+
+def test_budget_abort_keeps_scene_checkpoints_and_cost(tmp_path):
+    resumed = FakeLLMClient(respond, log_dir=tmp_path / "logs")
+    capped = resumed.config.model_copy(update={"run_budget_usd": 1.0})
+    client = FakeLLMClient(lambda req: Completion(respond(req), cost_usd=0.25), config=capped)
+    aborted = compile_run(tmp_path, client)
+    assert aborted.status == "budget_aborted" and aborted.cost_usd == 1.0
+    assert [req.layer for req in client.calls] == ["G1", "G2", "G3", "G4"]
+    assert list((tmp_path / "r").glob("G4-*.json"))
+    assert_unpublished(tmp_path / "r")
+
+    result = compile_run(tmp_path, resumed)
+    sc = assert_frozen(result)
+    assert result.cost_usd == result.frozen.provenance.cost_usd == 1.0
+    assert not any(req.layer in ("G1", "G2", "G3") for req in resumed.calls)
+    scenes = [
+        json.loads(req.user_prompt)["contract"]["scene"]
+        for req in client.calls + resumed.calls
+        if req.layer == "G4"
+    ]
+    assert Counter(scenes) == Counter(s.id for s in sc.scenes)
+
+
+def test_render_interruption_reuses_successful_parts(tmp_path):
+    def interrupt(req):
+        if req.layer == "G6" and json.loads(req.user_prompt)["scope"] == "SC_a0_n2":
+            raise RuntimeError("模拟渲染中断")
+        return respond(req)
+
+    client = FakeLLMClient(interrupt, log_dir=tmp_path / "logs")
+    interrupted = compile_run(tmp_path, client)
+    assert interrupted.status == "failed" and interrupted.stage == "G6"
+    assert_unpublished(tmp_path / "r")
+    resumed = FakeLLMClient(respond, config=client.config)
+    sc = assert_frozen(compile_run(tmp_path, resumed))
+    assert resumed.calls[0].layer == "G6"
+    scopes = [
+        json.loads(req.user_prompt)["scope"]
+        for req in client.calls[:-1] + resumed.calls
+        if req.layer == "G6"
+    ]
+    assert Counter(scopes) == Counter(["global", *(s.id for s in sc.scenes)])
+
+
+@pytest.fixture
+def repairs(monkeypatch):
+    decisions = []
+    decide = pipeline.decide_repair
+
+    def record(*args, **kwargs):
+        directive = decide(*args, **kwargs)
+        decisions.append(directive)
+        return directive
+
+    monkeypatch.setattr(pipeline, "decide_repair", record)
+    return decisions
+
+
+def corrupt_merge(monkeypatch, change, *, persistent=False):
+    """越过各层独立预检，注入能被 M2 识别的合并错误，保留真实检查点哈希。"""
+    merge = pipeline.merge_structural
+
+    def inject(*args, **kwargs):
+        original = merge(*args, **kwargs)
+        content = original.content.model_copy(deep=True)
+        change(content)
+        if not persistent:
+            monkeypatch.setattr(pipeline, "merge_structural", merge)
+        return envelope("G5.5", content, original.parents)
+
+    monkeypatch.setattr(pipeline, "merge_structural", inject)
+
+
+def test_l1_deterministic_patch_restores_both_omens(tmp_path, monkeypatch, repairs):
+    def omit_omens(sc):
+        sc.events[-2:] = [e.model_copy(update={"is_doom_omen": False}) for e in sc.events[-2:]]
+
+    corrupt_merge(monkeypatch, omit_omens)
+    client = FakeLLMClient(respond)
+    result = compile_run(tmp_path, client)
+    sc = assert_frozen(result)
+    assert result.retries > 0 and all(e.is_doom_omen for e in sc.events[-2:])
+    assert [(d.level, d.action) for d in repairs] == [("L1", "deterministic_patch")]
+    assert issues.E_TIMEOUT_OMEN_MISSING in repairs[0].reason
+    assert not any(req.prompt_version == "M8/patch.v1" for req in client.calls)
+
+
+def test_l3_dead_ending_rebuilds_macro_but_keeps_truth(tmp_path, repairs):
+    macro_runs = 0
+
+    def dead_ending(req):
+        nonlocal macro_runs
+        data = respond(req)
+        if req.layer == "G2":
+            macro_runs += 1
+        if req.layer == "G4" and macro_runs == 1:
+            for action in data["actions"]:
+                for _, block in action["outcomes"]:
+                    for effect in block["effects"]:
+                        if effect.get("ending") == "ED_safe":
+                            effect["ending"] = "ED_fail"
+        return data
+
+    client = FakeLLMClient(dead_ending)
+    assert_frozen(compile_run(tmp_path, client))
+    assert macro_runs == 2 and sum(req.layer == "G1" for req in client.calls) == 1
+    assert [(d.level, d.target_layer) for d in repairs] == [("L3", "G2")]
+    assert issues.E_DEAD_ENDING in repairs[0].reason
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+def test_l4_rebuilds_truth_and_stops_on_repeated_conflict(
+    tmp_path, monkeypatch, repairs, persistent
+):
+    def conflict(sc):
+        fact = sc.truth.facts[0]
+        sc.truth.facts.append(fact.model_copy(update={"id": "FC_conflict", "value": "西"}))
+
+    corrupt_merge(monkeypatch, conflict, persistent=persistent)
+    client = FakeLLMClient(respond)
+    result = compile_run(tmp_path, client)
+    assert repairs and all(d.level == "L4" and d.target_layer == "G1" for d in repairs)
+    assert issues.E_FACT_CONFLICT in repairs[0].reason
+    if persistent:
+        assert result.status == "failed" and result.error_code
+        assert_unpublished(tmp_path / "r")
+    else:
+        assert_frozen(result)
+        assert sum(req.layer == "G1" for req in client.calls) == 2
+
+
+@pytest.mark.parametrize("code", [issues.E_STYLE_FORBIDDEN, issues.M_SEMANTIC_SPOILER])
+def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, code):
+    slot = "SC_a0_n0/first_visit"
+    initial = "旧柜响了！" if code == issues.E_STYLE_FORBIDDEN else "柜内传出一声轻响。"
+    corrected = "旧柜里传来一阵纸响。"
+
+    def text_fault(req):
+        if req.prompt_version == "M8/patch.v1":
+            payload = json.loads(req.user_prompt)
+            assert payload["mode"] == "text_only" and payload["scope"] == "SC_a0_n0"
+            assert code in {i["code"] for i in payload["issues"]}
+            return dict(
+                mode="text_only",
+                scope=payload["scope"],
+                ops=[dict(op="set_text_slot", slot=slot, text=corrected)],
+            )
+        if req.prompt_version == "M12a/spoiler.v1":
+            return {"spoiler": json.loads(req.user_prompt)["text"] == initial}
+        data = respond(req)
+        if req.layer == "G6":
+            for row in data["variants"]:
+                if row["slot"] == slot:
+                    row["text"] = initial
+        return data
+
+    verified = set()
+
+    def watch(name):
+        gate = getattr(pipeline, name)
+
+        def record(sc, *args, **kwargs):
+            if sc.scenes[0].text.first_visit[0].text == corrected and kwargs.get("full_text", True):
+                verified.add(name)
+            return gate(sc, *args, **kwargs)
+
+        monkeypatch.setattr(pipeline, name, record)
+
+    gates = {"validate", "check", "run_text_code_gates", "check_menu_plan"}
+    for gate in sorted(gates):
+        watch(gate)
+    client = FakeLLMClient(text_fault)
+    sc = assert_frozen(compile_run(tmp_path, client))
+    assert sc.scenes[0].text.first_visit[0].text == corrected
+    assert verified == gates
+    assert [(d.level, d.action) for d in repairs] == [("T", "llm_patch")]
+    assert sum(req.layer == "G4" for req in client.calls) == len(sc.scenes)
+    assert any(
+        req.prompt_version == "M12a/spoiler.v1" and json.loads(req.user_prompt)["text"] == corrected
+        for req in client.calls
+    )
+
+
+def test_g7_blind_failure_rolls_back_one_scene_and_revalidates_structure(
+    tmp_path, monkeypatch, repairs
+):
+    wrong = 0
+
+    def fail_mid(req):
+        nonlocal wrong
+        reply = respond(req)
+        if req.prompt_version == "M12a/blind.v1":
+            data = json.loads(req.user_prompt)
+            if "notes" in data and data["options"][0].startswith("投进") and wrong < 9:
+                wrong += 1
+                return {"pick": (reply["pick"] + 1) % 3}
+        return reply
+
+    client = FakeLLMClient(fail_mid)
+    check = pipeline.check
+    validations = []
+
+    def record(*args, **kwargs):
+        validations.append((len(client.calls), kwargs.get("full_text", True)))
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "check", record)
+    sc = assert_frozen(compile_run(tmp_path, client))
+    assert wrong == 9 and [(d.level, d.target_layer) for d in repairs] == [("L2", "G3")]
+    assert issues.M_BLIND_INFERENCE_FAIL in repairs[0].reason
+    mid = next(cp.scene for cp in sc.structure.archetype_data.choice_points if cp.id == "CP_mid")
+    assert repairs[0].affected_scenes == [mid]
+    first, second = [i for i, req in enumerate(client.calls) if req.layer == "G3"]
+    assert first < second
+    retried = client.calls[second:]
+    assert [
+        json.loads(req.user_prompt)["contract"]["scene"] for req in retried if req.layer == "G4"
+    ] == [mid]
+    renders = [
+        (i, json.loads(req.user_prompt)["scope"])
+        for i, req in enumerate(retried, second)
+        if req.layer == "G6"
+    ]
+    assert mid in {scope for _, scope in renders} <= {mid, "global"}
+    assert any(second < i <= renders[0][0] and not full for i, full in validations)
+    assert any(i > renders[-1][0] and full for i, full in validations)
+    assert sum(req.prompt_version == "M12a/blind.v1" for req in retried) >= 18

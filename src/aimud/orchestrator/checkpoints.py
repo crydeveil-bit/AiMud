@@ -1,0 +1,139 @@
+"""内容寻址的阶段产物与活动检查点索引。先发布产物，再原子切换索引。"""
+
+import os
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from aimud.contracts.issues import E_HASH_MISMATCH
+from aimud.contracts.meta import Digest
+from aimud.contracts.pipeline import Layer, LayerEnvelope, content_digest
+
+
+def run_directory(workdir: Path, run_id: str) -> Path:
+    if (
+        not run_id.strip()
+        or run_id in {".", ".."}
+        or "/" in run_id
+        or "\\" in run_id
+        or any(ord(ch) < 32 for ch in run_id)
+    ):
+        raise ValueError("运行编号必须是单个非空目录名")
+    root = workdir.resolve()
+    path = root / run_id
+    if path.is_symlink() or path.resolve().parent != root:
+        raise ValueError("运行目录越界")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def atomic_write(path: Path, data: bytes) -> None:
+    with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        temp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+class Ref(BaseModel):
+    layer: Layer
+    digest: Digest
+    parents: list[Digest]
+    context: Digest | None = None
+
+
+class Manifest(BaseModel):
+    inputs: Digest
+    entries: dict[str, Ref] = Field(default_factory=dict)
+    retries: dict[str, int] = Field(default_factory=dict)
+    feedback: str = ""
+    elapsed: float = 0.0
+    spent: float = 0.0
+    l0: int = 0
+    prompts: list[tuple[str, str]] = Field(default_factory=list)
+    models: list[tuple[str, str]] = Field(default_factory=list)
+
+
+class Checkpoints:
+    def __init__(self, root: Path, inputs: str):
+        self.root = root
+        self.index = root / "checkpoints.json"
+        self.state = Manifest(inputs=inputs)
+        if self.index.exists():
+            old = Manifest.model_validate_json(self.index.read_bytes())
+            if old.inputs == inputs:
+                self.state = old
+
+    def archive_outputs(self) -> None:
+        """同名任务重跑时保存上一版，不让上次的发行包被误认成本次产物。"""
+        if not self.index.exists():
+            return
+        for name in ("result", "frozen", "play"):
+            path = self.root / f"{name}.json"
+            if path.is_file() and not path.is_symlink():
+                history = run_directory(self.root, "history")
+                digest = sha256(path.read_bytes()).hexdigest()
+                path.replace(history / f"{name}-{digest}.json")
+
+    def flush(self) -> None:
+        atomic_write(self.index, self.state.model_dump_json().encode())
+
+    def _path(self, ref: Ref) -> Path:
+        return self.root / f"{ref.layer}-{ref.digest[:12]}.json"
+
+    def save[T](
+        self, key: str, value: LayerEnvelope[T], context: str | None = None
+    ) -> LayerEnvelope[T]:
+        if content_digest(value.content) != value.content_hash:
+            raise ValueError(E_HASH_MISMATCH)
+        ref = Ref(
+            layer=value.layer, digest=value.content_hash, parents=value.parents, context=context
+        )
+        path = self._path(ref)
+        data = value.model_dump_json(by_alias=True).encode()
+        if path.exists():
+            old = LayerEnvelope[Any].model_validate_json(path.read_bytes())
+            if old.content_hash != value.content_hash:
+                raise ValueError(E_HASH_MISMATCH)
+        atomic_write(path, data)
+        self.state.entries[key] = ref
+        self.flush()
+        return value
+
+    def load[T: BaseModel](
+        self, key: str, schema: type[T], parents: list[str], *, context: str | None = None
+    ) -> LayerEnvelope[T] | None:
+        ref = self.state.entries.get(key)
+        if ref is None or ref.context != context:
+            return None
+        if ref.parents != parents and context is None:
+            return None
+        path = self._path(ref)
+        if not path.is_file():
+            return None
+        # JSON Schema 与 LayerEnvelope 的 JCS 摘要双重检查。
+        document = LayerEnvelope[Any].model_validate_json(path.read_bytes())
+        item = schema.model_validate(document.content)
+        raw = LayerEnvelope[T].model_validate({**document.model_dump(), "content": item})
+        if raw.content_hash != ref.digest or raw.layer != ref.layer or raw.parents != ref.parents:
+            raise ValueError(E_HASH_MISMATCH)
+        if parents != ref.parents:
+            # 仅分片可在直接输入摘要未变时重新绑定到新一轮的父产物。
+            return self.save(key, raw.model_copy(update={"parents": parents}), context)
+        return raw
+
+    def invalidate(self, keys: list[str]) -> None:
+        for key in keys:
+            self.state.entries.pop(key, None)
+        self.flush()
