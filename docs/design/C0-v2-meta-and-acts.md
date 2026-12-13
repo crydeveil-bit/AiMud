@@ -867,7 +867,7 @@ ScaleConfig {
 
 ---
 
-## 13. 流水线草案（修改 C0 第 14 节；**仍为草案，Phase 1A 前单独冻结**）
+## 13. 流水线契约（修改 C0 第 14 节；**已冻结，正文见 [`C0-v2-pipeline.md`](C0-v2-pipeline.md)**）
 
 - `GenSpec` 增加 `difficulty`、`world_anchors`（≤ 2）、`content_prefs`、`catalog_version`。
 - `MacroPlan`：删除顶层 `time` 与 `ticks`；`acts` 每项含 `time`、幕钟规划、**入口槽**（G2 只定槽位与用途，G3 生成场景后把槽绑定到场景 ID）、`entry_offset`、`goal_text`、`interface_plan`、本幕拥有的全局变量与全局事件；`endings` 每项带 `meta`；另有 `entry_hooks`、`codex_plan`、摘要知识规划。
