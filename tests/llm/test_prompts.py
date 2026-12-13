@@ -1,0 +1,55 @@
+"""提示词按指定版本原样加载，目录边界不受工作路径影响。"""
+
+from pathlib import Path
+
+import pytest
+
+from aimud.llm.prompts import load_prompt
+
+
+@pytest.mark.parametrize("version", [1, "1", "v1"])
+def test_load_versioned_prompt(tmp_path: Path, version: int | str) -> None:
+    layer = tmp_path / "G1"
+    layer.mkdir()
+    content = "  真相与线索\r\n\r\n正文。\n"
+    (layer / "truth.v1.md").write_bytes(content.encode())
+    (layer / "truth.v12.md").write_text("新版本", encoding="utf-8")
+    assert load_prompt("G1", "truth", version, root=tmp_path) == ("G1/truth.v1", content)
+    assert load_prompt("G1", "truth", "v12", root=tmp_path) == ("G1/truth.v12", "新版本")
+    with pytest.raises(FileNotFoundError):
+        load_prompt("G1", "truth", 2, root=tmp_path)
+
+
+def test_default_root_ignores_working_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError) as exc:
+        load_prompt("M12a", "absent_test_file", 1)
+    root = Path(__file__).resolve().parents[2] / "prompts"
+    assert exc.value.filename == str(root / "M12a" / "absent_test_file.v1.md")
+
+
+@pytest.mark.parametrize("version", [0, -1, True, "", "01", "v0", "v", "1.5", "v1/../../x"])
+def test_invalid_version(tmp_path: Path, version: int | str) -> None:
+    with pytest.raises(ValueError):
+        load_prompt("G1", "truth", version, root=tmp_path)
+
+
+@pytest.mark.parametrize("component", ["", ".", "..", "/tmp", "../G1", r"..\G1", "a/b", "C:"])
+def test_reject_paths(tmp_path: Path, component: str) -> None:
+    with pytest.raises(ValueError):
+        load_prompt(component, "truth", 1, root=tmp_path)
+    with pytest.raises(ValueError):
+        load_prompt("G1", component, 1, root=tmp_path)
+
+
+def test_reject_symlink_outside_root(tmp_path: Path) -> None:
+    root = tmp_path / "prompts"
+    layer = root / "G1"
+    layer.mkdir(parents=True)
+    outside = tmp_path / "elsewhere.md"
+    outside.write_text("其他文件", encoding="utf-8")
+    (layer / "truth.v1.md").symlink_to(outside)
+    with pytest.raises(ValueError):
+        load_prompt("G1", "truth", 1, root=root)

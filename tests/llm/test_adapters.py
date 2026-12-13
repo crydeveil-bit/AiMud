@@ -1,0 +1,188 @@
+"""厂商协议测试。全部使用注入的 transport 或替换 urllib 的离线响应。"""
+
+import json
+import traceback
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import Mock
+from urllib.error import HTTPError
+from urllib.request import Request
+from uuid import uuid4
+
+import pytest
+
+from aimud.contracts.llm import LLMConfig, ProviderEndpoint
+from aimud.contracts.pipeline import TickPlan
+from aimud.llm import AdapterError, AnthropicAdapter, DefaultLLMClient, OpenAICompatibleAdapter
+
+_ENV = "AIMUD_STUB_CREDENTIAL"
+_OUTPUT = {"tick": 1, "events": ["EV_bell"]}
+
+
+@pytest.fixture
+def credential(monkeypatch: pytest.MonkeyPatch) -> str:
+    value = uuid4().hex
+    monkeypatch.setenv(_ENV, value)
+    return value
+
+
+def _endpoint(adapter: str, url: str = "https://provider.invalid/v1/") -> ProviderEndpoint:
+    return ProviderEndpoint(
+        adapter=adapter,
+        base_url=url,
+        api_key_env=_ENV,
+        model_id="offline",
+        input_usd_per_mtok=2.0,
+        output_usd_per_mtok=5.0,
+        cache_read_usd_per_mtok=0.1,
+        timeout_sec=42,
+    )
+
+
+def _encode(payload: object) -> bytes:
+    return json.dumps(payload).encode()
+
+
+def _openai(message: dict, **usage: object) -> bytes:
+    return _encode(
+        {
+            "choices": [{"message": message}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 20, **usage},
+        }
+    )
+
+
+def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:
+    # 厂商外层 JSON 有效，但模型给出的 arguments 损坏，应留给 L0 校验并照常计费。
+    tool = {"function": {"arguments": "{"}}
+    body = _openai({"tool_calls": [tool]}, prompt_tokens_details={"cached_tokens": 60})
+    transport = Mock(return_value=(200, body))
+    reply = OpenAICompatibleAdapter(transport).send(
+        _endpoint("openai_compatible"), TickPlan, "系统", "用户", 0.0
+    )
+    request, timeout = transport.call_args.args
+    assert timeout == 42 and request.get_method() == "POST"
+    assert request.full_url == "https://provider.invalid/v1/chat/completions"
+    assert request.get_header("Authorization") == f"Bearer {credential}"
+    assert request.get_header("Content-type") == "application/json"
+    assert credential.encode() not in request.data
+    payload = json.loads(request.data)
+    assert payload["model"] == "offline" and payload["temperature"] == 0.0
+    assert payload["messages"] == [
+        {"role": "system", "content": "系统"},
+        {"role": "user", "content": "用户"},
+    ]
+    function = payload["tools"][0]["function"]
+    assert function["parameters"] == TickPlan.model_json_schema()
+    assert payload["tool_choice"] == {"type": "function", "function": {"name": function["name"]}}
+    assert reply.data == "{"
+    assert (reply.input_tokens, reply.output_tokens, reply.cache_read_tokens) == (100, 20, 60)
+    assert reply.cost_usd == pytest.approx((40 * 2 + 60 * 0.1 + 20 * 5) / 1e6)
+
+
+def test_openai_response_format_and_urllib(
+    credential: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = json.dumps(_OUTPUT)
+    response = BytesIO(
+        _openai({"content": text}, prompt_tokens_details=None, prompt_cache_hit_tokens=20)
+    )
+    response.status = 200
+    urlopen = Mock(return_value=response)
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    reply = OpenAICompatibleAdapter(use_tools=False).send(
+        _endpoint("openai_compatible"), TickPlan, "系统", "用户", None
+    )
+    assert response.closed and urlopen.call_args.kwargs["timeout"] == 42
+    payload = json.loads(urlopen.call_args.args[0].data)
+    assert "temperature" not in payload and "tools" not in payload
+    assert payload["response_format"]["type"] == "json_schema"
+    assert payload["response_format"]["json_schema"]["schema"] == TickPlan.model_json_schema()
+    assert reply.data == text and reply.cache_read_tokens == 20
+
+
+@pytest.mark.parametrize("suffix", ["", "/v1", "/v1/"])
+def test_anthropic_tool_and_cache_cost(credential: str, suffix: str) -> None:
+    body = _encode(
+        {
+            "content": [{"type": "text", "text": "..."}, {"type": "tool_use", "input": _OUTPUT}],
+            "usage": {
+                "input_tokens": 30,
+                "cache_creation_input_tokens": 10,
+                "cache_read_input_tokens": 60,
+                "output_tokens": 20,
+            },
+        }
+    )
+    transport = Mock(return_value=(200, body))
+    reply = AnthropicAdapter(transport).send(
+        _endpoint("anthropic", f"https://provider.invalid{suffix}"), TickPlan, "系统", "用户", None
+    )
+    request, timeout = transport.call_args.args
+    assert request.full_url == "https://provider.invalid/v1/messages"
+    assert timeout == 42 and request.get_method() == "POST"
+    assert request.get_header("X-api-key") == credential
+    assert request.get_header("Anthropic-version") == "2023-06-01"
+    assert request.get_header("Authorization") is None
+    assert credential.encode() not in request.data
+    payload = json.loads(request.data)
+    assert payload["system"] == "系统" and "temperature" not in payload
+    assert payload["messages"] == [{"role": "user", "content": "用户"}]
+    assert payload["model"] == "offline" and payload["max_tokens"] > 0
+    tool = payload["tools"][0]
+    assert tool["input_schema"] == TickPlan.model_json_schema()
+    assert payload["tool_choice"] == {"type": "tool", "name": tool["name"]}
+    assert reply.data == _OUTPUT
+    assert (reply.input_tokens, reply.output_tokens, reply.cache_read_tokens) == (100, 20, 60)
+    assert reply.cost_usd == pytest.approx((40 * 2 + 60 * 0.1 + 20 * 5) / 1e6)
+
+
+@pytest.mark.parametrize("adapter", ["openai_compatible", "anthropic"])
+@pytest.mark.parametrize("failure", ["status", "urlopen", "transport", "not_json", "bad_envelope"])
+def test_no_secret_in_http_error_or_log(
+    credential: str, tmp_path: Path, adapter: str, failure: str
+) -> None:
+    def transport(request: Request, timeout: int) -> tuple[int, bytes]:
+        echo = str(request.header_items())
+        if failure == "status":
+            return 401, echo.encode()
+        if failure == "urlopen":
+            raise HTTPError(request.full_url, 401, echo, {}, BytesIO(echo.encode()))
+        if failure == "transport":
+            raise RuntimeError(echo)
+        if failure == "not_json":
+            return 200, echo.encode()
+        return 200, _encode({"usage": {}, "echo": echo})
+
+    config = LLMConfig(
+        tiers={"strong": _endpoint(adapter)},
+        log_dir=str(tmp_path),
+        run_budget_usd=1,
+        batch_budget_usd=1,
+    )
+    client = DefaultLLMClient(config, transport=transport)
+    with pytest.raises(AdapterError) as error:
+        client.generate_structured(
+            TickPlan,
+            run_id="offline",
+            layer="G2",
+            tier="strong",
+            system_prompt="系统",
+            user_prompt="用户",
+            prompt_version="G2/macro.v1",
+        )
+    if failure in ("status", "urlopen"):
+        assert "401" in str(error.value)
+    assert [row.status for row in client.logs] == ["error"]
+    log = next(tmp_path.glob("*.jsonl")).read_text(encoding="utf-8")
+    for text in (log, "".join(traceback.format_exception(error.value))):
+        assert credential not in text
+        assert "authorization" not in text.lower() and "x-api-key" not in text.lower()
+
+
+@pytest.mark.parametrize("cached", [-1, 101, False, "90"])
+def test_bad_usage_cannot_reduce_spending(credential: str, cached: object) -> None:
+    body = _openai({"content": "{}"}, prompt_tokens_details={"cached_tokens": cached})
+    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, body)))
+    with pytest.raises(AdapterError, match="token"):
+        adapter.send(_endpoint("openai_compatible"), TickPlan, "系统", "用户", None)

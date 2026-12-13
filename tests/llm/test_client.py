@@ -1,0 +1,234 @@
+"""M4 离线调用。结构错误回喂、按尝试记账与请求前熔断。"""
+
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from pydantic import ValidationError
+
+from aimud.contracts.llm import (
+    BudgetLimitExceeded,
+    LLMCallLog,
+    LLMClient,
+    LLMConfig,
+    ProviderEndpoint,
+)
+from aimud.contracts.pipeline import TickPlan
+from aimud.llm import (
+    BatchBudget,
+    Completion,
+    DefaultLLMClient,
+    FakeLLMClient,
+    StructuredOutputError,
+    load_llm_config,
+)
+
+_ENV = "AIMUD_OFFLINE_CREDENTIAL"
+_VALID = {"tick": 1, "events": ["EV_bell"]}
+_PROMPT = "G2/macro.v1"
+
+
+def _config(tmp_path: Path, *, run: float = 1.0, batch: float = 2.0) -> LLMConfig:
+    endpoint = ProviderEndpoint(
+        adapter="openai_compatible",
+        base_url="http://localhost/v1",
+        api_key_env=_ENV,
+        model_id="offline",
+        input_usd_per_mtok=1,
+        output_usd_per_mtok=2,
+    )
+    return LLMConfig(
+        tiers={"strong": endpoint},
+        run_budget_usd=run,
+        batch_budget_usd=batch,
+        log_dir=str(tmp_path / "logs" / "llm"),
+    )
+
+
+def _call(client: LLMClient, **overrides: Any):
+    params = dict(
+        run_id="run-a",
+        layer="G2",
+        tier="strong",
+        system_prompt="规划幕钟。",
+        user_prompt="填写钟声事件。",
+        prompt_version=_PROMPT,
+    )
+    return client.generate_structured(TickPlan, **(params | overrides))
+
+
+def _persisted(directory: Path) -> list[LLMCallLog]:
+    return [
+        LLMCallLog.model_validate_json(line)
+        for path in sorted(directory.rglob("*.jsonl"))
+        for line in path.read_bytes().splitlines()
+    ]
+
+
+def test_load_config_without_reading_secrets(tmp_path, monkeypatch):
+    monkeypatch.delenv(_ENV, raising=False)
+    path = tmp_path / "llm_config.json"
+    with pytest.raises(FileNotFoundError):
+        load_llm_config(path)
+    config = _config(tmp_path)
+    path.write_text(config.model_dump_json(), encoding="utf-8")
+    assert load_llm_config(path) == config
+    path.write_text('{"tiers": {}, "run_budget_usd": -1, "batch_budget_usd": 1}', encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_llm_config(path)
+
+
+def test_missing_env_stops_before_transport_and_records_error(tmp_path, monkeypatch):
+    monkeypatch.delenv(_ENV, raising=False)
+
+    def unexpected_transport(*args, **kwargs):
+        pytest.fail("缺少凭据时不应进入 transport")
+
+    client = DefaultLLMClient(_config(tmp_path), transport=unexpected_transport)
+    with pytest.raises(RuntimeError, match=_ENV):
+        _call(client)
+    assert [log.status for log in client.logs] == ["error"]
+    assert _persisted(tmp_path) == list(client.logs)
+
+
+def test_schema_retry_feedback_cost_and_jsonl(tmp_path, monkeypatch):
+    marker = uuid4().hex
+    monkeypatch.setenv(_ENV, marker)
+    client = FakeLLMClient(
+        [
+            Completion(data={"events": ["EV_bell"]}, cost_usd=0.1),
+            Completion(data={"tick": marker, "events": ["EV_bell"]}, cost_usd=0.2),
+            Completion(data=_VALID, cost_usd=0.3),
+        ],
+        config=_config(tmp_path),
+    )
+    response = _call(client)
+    assert response.parsed == TickPlan.model_validate(_VALID)
+    assert response.attempts == len(client.calls) == 3
+    assert response.total_cost_usd == pytest.approx(0.6)
+    assert response.total_latency_ms == sum(log.latency_ms for log in response.logs)
+    assert response.logs == tuple(client.logs) == tuple(_persisted(tmp_path))
+    assert [log.cost_usd for log in response.logs] == [0.1, 0.2, 0.3]
+    assert [log.status for log in response.logs] == ["schema_retry", "schema_retry", "ok"]
+    assert [log.attempt for log in response.logs] == [1, 2, 3]
+    assert all(log.run_id == "run-a" and log.prompt_version == _PROMPT for log in response.logs)
+    first, second, third = client.calls
+    assert first.user_prompt == "填写钟声事件。"
+    for request, code in ((second, "missing"), (third, "int_type")):
+        assert first.user_prompt in request.user_prompt
+        assert "tick" in request.user_prompt and code in request.user_prompt
+        assert marker not in request.user_prompt
+    assert marker not in response.model_dump_json()
+
+
+def test_malformed_json_then_success_from_routed_callbacks(tmp_path):
+    def callback(request):
+        assert request.schema is TickPlan
+        assert request.layer == "G2" and request.tier == "strong"
+        assert "json_invalid" in request.user_prompt
+        return _VALID
+
+    other = "G2/tick.v1"
+    client = FakeLLMClient(
+        {
+            ("G2", _PROMPT): ["{", callback],
+            ("G2", other): [_VALID | {"tick": 2}],
+        },
+        log_dir=tmp_path,
+    )
+    assert _call(client, prompt_version=other).parsed.tick == 2
+    response = _call(client)
+    assert response.parsed.tick == 1
+    assert response.attempts == 2
+    assert [log.status for log in client.logs] == ["ok", "schema_retry", "ok"]
+    assert _persisted(tmp_path) == list(client.logs)
+
+
+@pytest.mark.parametrize("retries", [None, 0, 1, 9])
+def test_retry_exhaustion_attaches_all_attempts(tmp_path, retries):
+    marker = uuid4().hex
+    client = FakeLLMClient(lambda request: {"tick": marker, "events": []}, log_dir=tmp_path)
+    kwargs = {} if retries is None else {"max_retries": retries}
+    with pytest.raises(StructuredOutputError) as caught:
+        _call(client, **kwargs)
+    attempts = 4 if retries is None else min(3, retries) + 1
+    assert len(client.calls) == len(caught.value.logs) == attempts
+    assert list(caught.value.logs) == list(client.logs) == _persisted(tmp_path)
+    assert all(log.status == "schema_retry" for log in client.logs[:-1])
+    assert all(log.error_summary for log in client.logs)
+    assert marker not in str(caught.value)
+    assert all(marker not in log.model_dump_json() for log in client.logs)
+
+
+def test_extra_field_does_not_leak_into_feedback_or_logs(tmp_path, monkeypatch):
+    marker = uuid4().hex
+    monkeypatch.setenv(_ENV, marker)
+    client = FakeLLMClient(
+        [_VALID | {f"Authorization: Bearer {marker}": "bad"}, _VALID], config=_config(tmp_path)
+    )
+    response = _call(client)
+    assert response.attempts == 2
+    feedback = client.calls[-1].user_prompt
+    assert "extra_forbidden" in feedback
+    for text in (feedback, response.model_dump_json(), _persisted(tmp_path)[0].error_summary):
+        assert marker not in text and "Authorization" not in text
+
+
+def test_run_budget_checked_before_retry_and_isolated_per_run(tmp_path):
+    client = FakeLLMClient(
+        [Completion(data={}, cost_usd=0.5), _VALID],
+        config=_config(tmp_path, run=0.5),
+    )
+    with pytest.raises(BudgetLimitExceeded):
+        _call(client)
+    assert len(client.calls) == 1
+    first, abort = client.logs
+    assert (first.status, abort.status) == ("schema_retry", "budget_abort")
+    assert abort.cost_usd == 0 and abort.attempt == 2
+    assert _persisted(tmp_path) == list(client.logs)
+    assert _call(client, run_id="run-b").parsed.tick == 1
+    assert len(client.calls) == 2
+
+
+def test_run_budget_accumulates_across_calls(tmp_path):
+    client = FakeLLMClient(
+        lambda request: Completion(data=_VALID, cost_usd=0.3),
+        config=_config(tmp_path, run=0.5),
+    )
+    _call(client)
+    _call(client)
+    with pytest.raises(BudgetLimitExceeded):
+        _call(client)
+    assert len(client.calls) == 2
+    assert [log.status for log in client.logs] == ["ok", "ok", "budget_abort"]
+    assert _persisted(tmp_path) == list(client.logs)
+
+
+@pytest.mark.parametrize("scope", ["run", "batch"])
+def test_decimal_budget_stops_at_exact_limit(tmp_path, scope):
+    # 直接累加二进制浮点数时，10 次 0.1 会略小于 1，错误放行第 11 次。
+    client = FakeLLMClient(
+        lambda request: Completion(data=_VALID, cost_usd=0.1),
+        config=_config(tmp_path, run=1, batch=1 if scope == "batch" else 2),
+    )
+    for index in range(10):
+        _call(client, run_id="single" if scope == "run" else f"run-{index}")
+    with pytest.raises(BudgetLimitExceeded):
+        _call(client, run_id="single" if scope == "run" else "another")
+    assert len(client.calls) == 10
+    assert client.logs[-1].status == "budget_abort"
+
+
+def test_shared_batch_budget_stops_another_run_before_call(tmp_path):
+    config = _config(tmp_path, batch=0.75)
+    batch = BatchBudget()
+    first = FakeLLMClient([Completion(data=_VALID, cost_usd=0.75)], config=config, batch=batch)
+    second = FakeLLMClient([_VALID], config=config, batch=batch)
+    _call(first)
+    with pytest.raises(BudgetLimitExceeded):
+        _call(second, run_id="run-b")
+    assert not second.calls
+    (abort,) = second.logs
+    assert abort.run_id == "run-b" and abort.status == "budget_abort" and abort.cost_usd == 0
+    assert sorted(_persisted(tmp_path), key=lambda log: log.run_id) == [*first.logs, abort]
