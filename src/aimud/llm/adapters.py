@@ -8,6 +8,7 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
+from io import BytesIO
 from itertools import count
 from threading import Lock
 from typing import Any
@@ -21,6 +22,7 @@ from aimud.contracts.llm import ProviderEndpoint
 
 Transport = Callable[[Request, int], tuple[int, bytes]]
 _TOOL = "submit_result"
+_MAX_STREAM_BYTES = 32 * 1024 * 1024
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 _HTTP_400 = "模型请求返回 HTTP 400"
 _WIRE_SCHEMA_OMIT = frozenset(
@@ -56,7 +58,107 @@ class Completion:
 
 def _http(request: Request, timeout: int) -> tuple[int, bytes]:
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.status, response.read()
+        if request.get_header("Accept") != "text/event-stream":
+            return response.status, response.read()
+        # 在 transport 的重试范围内读取，收到结束标志后不等待连接关闭。
+        body = bytearray()
+        while line := response.readline(_MAX_STREAM_BYTES + 1 - len(body)):
+            body.extend(line)
+            if len(body) > _MAX_STREAM_BYTES:
+                raise AdapterError("模型流式响应过大")
+            field, _, value = line.strip().partition(b":")
+            if field == b"data" and value.strip() == b"[DONE]":
+                break
+        return response.status, bytes(body)
+
+
+def _sse_chunks(body: bytes) -> Iterator[dict[str, Any]]:
+    """按空行切分事件，多行 data 按 SSE 规范用换行连接。"""
+    fields: list[bytes] = []
+    for line in BytesIO(body):
+        line = line.strip()
+        if line:
+            if line.startswith(b"data:"):
+                value = line[5:].lstrip()
+                if value == b"[DONE]" and not fields:
+                    return
+                fields.append(value)
+            continue
+        if not fields:
+            continue
+        try:
+            chunk = json.loads(b"\n".join(fields))
+        except (ValueError, RecursionError):
+            raise AdapterError("模型 SSE 数据不是合法 JSON") from None
+        fields.clear()
+        if not isinstance(chunk, dict) or chunk.get("error") is not None:
+            raise AdapterError("模型 SSE 响应错误")
+        yield chunk
+    raise AdapterError("模型 SSE 响应未收到 [DONE]")
+
+
+def _stream_completion(body: bytes) -> dict[str, Any]:
+    content: list[str] = []
+    arguments: dict[int, list[str]] = {}
+    names: dict[int, str] = {}
+    usage = None
+    finish = None
+    has_choice = False
+    for chunk in _sse_chunks(body):
+        if chunk.get("usage") is not None:
+            usage = chunk["usage"]
+            if not isinstance(usage, dict):
+                raise AdapterError("模型 SSE 用量信息无效")
+        choices = chunk.get("choices", [])
+        if not isinstance(choices, list):
+            raise AdapterError("模型 SSE 选项结构无效")
+        if not choices:
+            continue
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise AdapterError("模型 SSE 选项结构无效")
+        if choice.get("index", 0) != 0:
+            continue
+        has_choice = True
+        if choice.get("finish_reason") is not None:
+            finish = choice["finish_reason"]
+        delta = choice.get("delta", {})
+        if not isinstance(delta, dict):
+            raise AdapterError("模型 SSE 增量结构无效")
+        text = delta.get("content")
+        if text is not None:
+            if not isinstance(text, str):
+                raise AdapterError("模型 SSE 文本无效")
+            content.append(text)
+        calls = delta.get("tool_calls")
+        if calls is None:
+            continue
+        if not isinstance(calls, list):
+            raise AdapterError("模型 SSE 工具调用无效")
+        for position, call in enumerate(calls):
+            if not isinstance(call, dict):
+                raise AdapterError("模型 SSE 工具调用无效")
+            index = call.get("index", position)
+            function = call.get("function", {})
+            if type(index) is not int or index < 0 or not isinstance(function, dict):
+                raise AdapterError("模型 SSE 工具调用无效")
+            if isinstance(function.get("name"), str):
+                names[index] = function["name"]
+            pieces = arguments.setdefault(index, [])
+            fragment = function.get("arguments")
+            if fragment is not None:
+                if not isinstance(fragment, str):
+                    raise AdapterError("模型 SSE 工具参数无效")
+                pieces.append(fragment)
+    if not has_choice or (arguments and 0 not in arguments):
+        raise AdapterError("模型 SSE 缺少首个选项或工具调用")
+    message: dict[str, Any] = {"content": "".join(content) if content else None}
+    if arguments:
+        message["tool_calls"] = [
+            {"index": i, "function": {"name": names.get(i), "arguments": "".join(arguments[i])}}
+            for i in sorted(arguments)
+        ]
+    return {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
 
 
 def _post(
@@ -81,6 +183,8 @@ def _post(
             {"Content-Type": "application/json"},
             method="POST",
         )
+        if payload.get("stream"):
+            request.add_header("Accept", "text/event-stream")
         # 鉴权头只发送到配置的地址，不随 HTTP 重定向转发。
         if endpoint.adapter == "anthropic":
             request.add_unredirected_header("x-api-key", key)
@@ -131,9 +235,15 @@ def _post(
         else:
             sleep(backoff_base_sec * (2**attempt))
     try:
-        envelope = json.loads(body)
+        if payload.get("stream") and not body.lstrip().startswith(b"{"):
+            envelope = _stream_completion(body)
+        else:
+            # 部分兼容端点即使请求流式输出也会返回完整 JSON。
+            envelope = json.loads(body)
     except (ValueError, RecursionError):
         raise AdapterError("模型 HTTP 响应不是合法 JSON") from None
+    if isinstance(envelope, dict) and envelope.get("error") is not None:
+        raise AdapterError("模型 HTTP 响应错误")
     if not isinstance(envelope, dict) or not isinstance(envelope.get("usage"), dict):
         raise AdapterError("模型 HTTP 响应缺少用量信息")
     return envelope
@@ -385,6 +495,9 @@ class OpenAICompatibleAdapter:
             payload["reasoning_effort"] = endpoint.reasoning_effort
         if endpoint.thinking is not None:
             payload["thinking"] = {"type": endpoint.thinking}
+        if endpoint.stream:
+            payload["stream"] = True
+            payload["stream_options"] = {"include_usage": True}
         raw_schema = schema.model_json_schema()
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
         key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, self._use_tools)
@@ -503,6 +616,8 @@ class AnthropicAdapter:
     ) -> Completion:
         if endpoint.adapter != "anthropic":
             raise AdapterError("端点与 Anthropic 适配器不匹配")
+        if endpoint.stream:
+            raise AdapterError("Anthropic 适配器不支持 stream=True")
         payload: dict[str, Any] = {
             "model": endpoint.model_id,
             "max_tokens": self._max_tokens,

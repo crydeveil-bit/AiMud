@@ -264,3 +264,10 @@ def test_add_actions_and_events_at_both_stages(
     assert isinstance(patch.ops[0], AddAction) and isinstance(patch.ops[0].action, action_type)
     assert isinstance(patch.ops[1], AddEvent) and isinstance(patch.ops[1].event, event_type)
     assert PatchSet.model_validate_json(patch.model_dump_json()) == patch
+
+
+def test_provider_stream_is_opt_in() -> None:
+    assert ProviderEndpoint.model_validate(ENDPOINT).stream is False
+    assert ProviderEndpoint.model_validate(ENDPOINT | {"stream": True}).stream is True
+    with pytest.raises(ValidationError, match="stream"):
+        ProviderEndpoint.model_validate(ENDPOINT | {"stream": "invalid"})

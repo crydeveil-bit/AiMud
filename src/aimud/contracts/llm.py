@@ -29,6 +29,7 @@ class ProviderEndpoint(ContractModel):
     timeout_sec: PositiveInt = 120
     reasoning_effort: ReasoningEffort | None = None
     thinking: ThinkingMode | None = None
+    stream: bool = False
 
 
 class LLMConfig(ContractModel):

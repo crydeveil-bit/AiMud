@@ -58,6 +58,11 @@
           "default": null,
           "title": "Reasoning Effort"
         },
+        "stream": {
+          "default": false,
+          "title": "Stream",
+          "type": "boolean"
+        },
         "thinking": {
           "anyOf": [
             {

@@ -163,6 +163,7 @@ def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:
     assert credential.encode() not in request.data
     payload = json.loads(request.data)
     assert payload["model"] == "offline" and payload["temperature"] == 0.0
+    assert "stream" not in payload and "stream_options" not in payload
     assert payload["messages"] == [
         {"role": "system", "content": "系统"},
         {"role": "user", "content": "用户"},
@@ -575,3 +576,146 @@ def test_timeout_override_and_network_retry_budget(credential: str, retry_target
     )
     assert transport.call_count == 5
     assert delays == [2.0, 4.0, 8.0, 16.0]
+
+
+def _stream_endpoint(adapter="openai_compatible"):
+    return _endpoint(adapter).model_copy(update={"stream": True})
+
+
+def _sse(*chunks):
+    return (
+        b": keep-alive\r\n\r\n"
+        + b"".join(b"data:" + _encode(chunk) + b"\r\n\r\n" for chunk in chunks)
+        + b"data: [DONE]\n\n"
+    )
+
+
+def _delta(**fields):
+    return {"choices": [{"index": 0, "delta": fields}]}
+
+
+def test_stream_tools_reassemble_before_unwrapping(credential):
+    body = _sse(
+        _delta(reasoning_content="先思考"),
+        _delta(tool_calls=[{"index": 0, "function": {"name": "submit_result"}}]),
+        _delta(
+            tool_calls=[
+                {"index": 1, "function": {"arguments": "other"}},
+                {"index": 0, "function": {"arguments": '{"tick":1,"events":'}},
+            ]
+        ),
+        _delta(tool_calls=[{"function": {"arguments": json.dumps('["EV_bell"]') + "}"}}])
+        | {"usage": None},
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}]},
+        {
+            "choices": [],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 20,
+                "prompt_tokens_details": {"cached_tokens": 60},
+            },
+        },
+    )
+    transport = Mock(return_value=(200, body + b"data: invalid\n\n"))
+    reply = OpenAICompatibleAdapter(transport).send(_stream_endpoint(), TickPlan, "s", "u", None)
+    assert reply.data == _OUTPUT
+    assert (reply.input_tokens, reply.output_tokens, reply.cache_read_tokens) == (100, 20, 60)
+    assert reply.cost_usd == pytest.approx((40 * 2 + 60 * 0.1 + 20 * 5) / 1e6)
+    assert transport.call_args.args[0].get_header("Accept") == "text/event-stream"
+
+
+def test_stream_content_after_schema_fallback(credential):
+    body = (
+        b'data: {"choices":[{"delta":\n'
+        b'data: {"content":"{"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}\n\n'
+        + _sse(
+            {
+                "choices": [{"delta": {"content": "}"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 15, "completion_tokens": 3},
+            },
+            {"choices": [], "usage": None},
+        )
+    )
+    transport = Mock(side_effect=[(400, b""), (200, body)])
+    reply = OpenAICompatibleAdapter(transport).send(_stream_endpoint(), MacroPlan, "s", "u", None)
+    assert (reply.data, reply.input_tokens, reply.output_tokens) == ("{}", 15, 3)
+    raw, fallback = [json.loads(c.args[0].data) for c in transport.call_args_list]
+    for payload in (raw, fallback):
+        assert payload["stream"] is True
+        assert payload["stream_options"] == {"include_usage": True}
+    assert "tools" in raw and fallback["response_format"] == {"type": "json_object"}
+
+
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_timeout_during_stream_read_is_retried_once(credential, monkeypatch, wrapped):
+    class Stalled(BytesIO):
+        status = 200
+
+        def readline(self, size=-1):
+            if self.tell():
+                error = TimeoutError(credential)
+                raise URLError(error) if wrapped else error
+            return super().readline(size)
+
+    streams = [Stalled(b": ping\n") for _ in range(2)]
+    urlopen = Mock(side_effect=streams)
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    delays = []
+    with pytest.raises(AdapterError, match=r"^模型 HTTP 请求超时$"):
+        OpenAICompatibleAdapter(sleep=delays.append).send(
+            _stream_endpoint(), TickPlan, "s", "u", None
+        )
+    assert urlopen.call_count == 2 and delays == [2.0]
+    assert all(stream.closed for stream in streams)
+    assert urlopen.call_args.kwargs["timeout"] == 42
+
+
+def test_stream_stops_reading_at_done(credential, monkeypatch):
+    body = _sse(_delta(content="{}"), {"usage": {"prompt_tokens": 1, "completion_tokens": 2}})
+
+    class Live(BytesIO):
+        status = 200
+
+        def readline(self, size=-1):
+            if self.tell() >= body.index(b"[DONE]") + 6:
+                pytest.fail("read past [DONE]")
+            return super().readline(size)
+
+    response = Live(body)
+    monkeypatch.setattr("urllib.request.urlopen", Mock(return_value=response))
+    reply = OpenAICompatibleAdapter().send(_stream_endpoint(), TickPlan, "s", "u", None)
+    assert reply.data == "{}" and response.closed
+
+
+@pytest.mark.parametrize(
+    "body, reason",
+    [
+        (_sse(_delta(content="{}")), "用量"),
+        (_sse(_delta(content="{"), {"error": {"message": "secret"}}), "SSE"),
+        (b"data: {secret\n\ndata: [DONE]\n\n", "JSON"),
+        (_sse(_delta(content="{}")).split(b"data: [DONE]")[0], "DONE"),
+        (
+            _sse(_delta(content="{}"), {"usage": {"prompt_tokens": 1, "completion_tokens": -1}}),
+            "token",
+        ),
+        (b'{"error":"secret"}', "响应错误"),
+    ],
+)
+def test_stream_rejects_incomplete_or_invalid_data(credential, body, reason):
+    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, body)))
+    with pytest.raises(AdapterError, match=reason) as error:
+        adapter.send(_stream_endpoint(), TickPlan, "s", "u", None)
+    assert "secret" not in str(error.value)
+
+
+def test_stream_accepts_normal_completion(credential):
+    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, b"  " + _openai({"content": "{}"}))))
+    reply = adapter.send(_stream_endpoint(), TickPlan, "s", "u", None)
+    assert (reply.data, reply.input_tokens, reply.output_tokens) == ("{}", 100, 20)
+
+
+def test_anthropic_rejects_stream_before_request():
+    transport = Mock()
+    with pytest.raises(AdapterError, match="stream=True"):
+        AnthropicAdapter(transport).send(_stream_endpoint("anthropic"), TickPlan, "s", "u", None)
+    transport.assert_not_called()
