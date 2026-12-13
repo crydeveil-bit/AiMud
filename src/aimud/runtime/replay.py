@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import NoReturn
 
 import rfc8785
@@ -15,7 +15,7 @@ from aimud.contracts.constants import CONTRACTS_VERSION, SCHEMA_VERSION
 from aimud.contracts.freeze import ScenarioLoadError
 from aimud.contracts.interpreter_api import IllegalAction, ScenarioFault, StepLog, StepResult
 from aimud.contracts.issues import E_REPLAY_DIVERGED, E_VERSION_LOCK
-from aimud.contracts.meta import Catalog, Loadout, MetaConfig, Profile, RunSave
+from aimud.contracts.meta import Catalog, HeirSpec, Loadout, MetaConfig, Profile, RunSave
 from aimud.contracts.oracle import AppliedModifier, ExactOracle
 from aimud.contracts.play import PlayPackage, load_play_package
 from aimud.contracts.state import ScenarioIndex, State, build_index, logical_key_bytes
@@ -75,8 +75,6 @@ def _digests(session: Session) -> tuple[str, str]:
         mode="json",
         exclude={
             "saved_at",
-            "settled_at",
-            "heir",
             "checkpoint_sha256",
             "final_logical_key",
             "numeric_state",
@@ -98,7 +96,7 @@ def _digests(session: Session) -> tuple[str, str]:
     return logical, hashlib.sha256(rfc8785.dumps(data)).hexdigest()
 
 
-def _checkpoint(session: Session, saved_at: str) -> RunSave:
+def _checkpoint(session: Session, saved_at: str, catalog: Catalog, config: MetaConfig) -> RunSave:
     logical, digest = _digests(session)
     data = session.save.model_dump()
     data.update(
@@ -107,7 +105,20 @@ def _checkpoint(session: Session, saved_at: str) -> RunSave:
         checkpoint_sha256=digest,
         numeric_state=list(session.oracle.numeric_state()),
     )
-    return RunSave.model_validate(data)
+    return RunSave.model_validate(data, context={"config": config, "catalog": catalog})
+
+
+def pending_settlement(
+    session: Session,
+    catalog: Catalog,
+    config: MetaConfig,
+    *,
+    settled_at: str,
+    heir: HeirSpec | None,
+) -> RunSave:
+    """将确认的结算时间与继承人一并纳入检查点，避免误把损坏档当成确认放弃。"""
+    save = session.save.model_copy(update={"settled_at": settled_at, "heir": heir})
+    return _checkpoint(replace(session, save=save), save.saved_at, catalog, config)
 
 
 def _package(package: PlayPackage) -> None:
@@ -136,25 +147,30 @@ def new_run(
     actor, ctx, hooks = Loadout.from_profile(profile).derive(sc, catalog)
     oracle = oracle_factory(oracle_seed, actor, catalog)
     idx = build_index(sc)
-    save = RunSave(
-        run_id=run_id,
-        profile_id=profile.profile_id,
-        package_sha256=package.sha256,
-        contracts_version=CONTRACTS_VERSION,
-        catalog_version=catalog.version,
-        rules_version=config.version,
-        profile_at_entry=profile.model_copy(deep=True),
-        entry_context=ctx,
-        carried=list(actor.carried),
-        reserved=list(actor.reserved),
-        hook_instance=hooks,
-        oracle_seed=oracle_seed,
-        actions=[],
-        oracle_answers=[],
-        numeric_state=list(oracle.numeric_state()),
-        saved_at=saved_at,
+    save = RunSave.model_validate(
+        dict(
+            run_id=run_id,
+            profile_id=profile.profile_id,
+            package_sha256=package.sha256,
+            contracts_version=CONTRACTS_VERSION,
+            catalog_version=catalog.version,
+            rules_version=config.version,
+            profile_at_entry=profile.model_copy(deep=True),
+            entry_context=ctx,
+            carried=list(actor.carried),
+            reserved=list(actor.reserved),
+            hook_instance=hooks,
+            oracle_seed=oracle_seed,
+            actions=[],
+            oracle_answers=[],
+            numeric_state=list(oracle.numeric_state()),
+            saved_at=saved_at,
+        ),
+        context={"config": config, "catalog": catalog},
     )
-    return _checkpoint(Session(save, idx, initial_state(sc, idx, ctx), (), oracle), saved_at)
+    return _checkpoint(
+        Session(save, idx, initial_state(sc, idx, ctx), (), oracle), saved_at, catalog, config
+    )
 
 
 def _diverged(reason: str) -> NoReturn:
@@ -234,4 +250,6 @@ def advance(
     return _checkpoint(
         Session(updated, session.idx, session.initial, (*session.steps, result), session.oracle),
         saved_at,
+        catalog,
+        config,
     )

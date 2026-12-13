@@ -188,6 +188,8 @@ def test_missing_run_requires_confirmation_and_does_not_unlock_others(tmp_path: 
         ("checkpoint_sha256", "0" * 64, issues.E_REPLAY_DIVERGED),
         ("oracle_answers", [], issues.E_REPLAY_DIVERGED),
         ("run_id", "other", issues.E_REPLAY_DIVERGED),
+        ("settled_at", LATER, issues.E_REPLAY_DIVERGED),
+        ("heir", spec("child").model_dump(mode="json"), issues.E_REPLAY_DIVERGED),
     ],
 )
 def test_corrupted_save_is_read_only_even_for_abandon(
@@ -215,3 +217,24 @@ def test_stale_store_cannot_roll_back_world(tmp_path: Path) -> None:
     with pytest.raises(ScenarioLoadError):
         stale.commit(stale.world)
     assert opened(tmp_path).world == fresh.world
+
+
+def test_upgraded_xp_table_is_used_for_every_checkpoint(tmp_path: Path) -> None:
+    from aimud.contracts.meta import MetaConfig
+    from aimud.meta.store import Store
+
+    store = opened(tmp_path)
+    new = MetaConfig(version="next", XP_PER_LEVEL=(10, 12, 15, 19))
+    store.upgrade(config=new)
+    # 第 2 档现在升档需 15 点，原版 8 点上限不再适用。
+    xp = (8,) + (0,) * 7
+    profile = store.world.profiles[0].model_copy(update={"proficiency_xp": xp})
+    store.commit(store.world.model_copy(update={"profiles": [profile]}))
+    initial = store.start("p", "micro", oracle_seed=11, saved_at=NOW)
+    assert initial.profile_at_entry.proficiency_xp == xp
+    updated = store.play("p", READ, saved_at=LATER)
+    resumed = Store(tmp_path, CATALOG, new, list(store.packages.values()))
+    assert resumed.load("p") == updated
+    resumed.play("p", WIN, saved_at=LATER)
+    resumed.finish("p", abandon=False, settled_at=LATER)
+    assert resumed.world.profiles[0].proficiency_xp == xp

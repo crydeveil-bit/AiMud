@@ -14,7 +14,7 @@ import rfc8785
 from aimud.contracts import issues
 from aimud.contracts.entry import witness
 from aimud.contracts.freeze import ScenarioLoadError, canonical_bytes
-from aimud.contracts.meta import Catalog, MetaConfig
+from aimud.contracts.meta import Catalog, MetaConfig, SettlementSummary
 from aimud.contracts.play import PlayPackage, load_play_package
 
 
@@ -100,6 +100,25 @@ def check_stable_keys(
         for e in new.play.endings:
             if e.id in rewards and rewards[e.id] != e.meta.reward_key:
                 raise ScenarioLoadError(issues.E_SCHEMA, f"{sid} 的 {e.id} 改变了 reward_key")
+
+
+def check_history_keys(
+    root: Path, history: Sequence[SettlementSummary], current: Mapping[str, PlayPackage]
+) -> None:
+    """下架后重发也不能重置曾结算的稳定键。忽略中途断电留下的未发布对象。"""
+    reviewed: set[str] = set()
+    for record in history:
+        sid, digest = record.scenario_id, record.package_sha256
+        if sid not in current or digest in reviewed or digest == current[sid].sha256:
+            continue
+        path = root / "packages" / f"{digest}.json"
+        if not path.is_file():
+            raise ScenarioLoadError(issues.E_HASH_MISMATCH, f"缺少历史发行包 {digest}")
+        package = load_play_package(path.read_text(encoding="utf-8"))
+        if package.sha256 != digest or package.play.meta.id != sid:
+            raise ScenarioLoadError(issues.E_HASH_MISMATCH, f"历史发行包与记录不符 {digest}")
+        check_stable_keys({sid: package}, {sid: current[sid]})
+        reviewed.add(digest)
 
 
 def prepare_library(

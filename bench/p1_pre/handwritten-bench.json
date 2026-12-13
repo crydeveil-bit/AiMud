@@ -1,0 +1,36 @@
+{
+  "system": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.12.15",
+  "scenario_sha256": "56b2ae35d949c2dcb0bf8e3566d16e3d0f342638a41ad856075fdc253b847829",
+  "acts": [
+    {
+      "id": "AT_main",
+      "states": 728004,
+      "synthetic": 0,
+      "edges": 2749438,
+      "synthetic_edges": 0,
+      "seconds": 42.55063428869471,
+      "samples": 3967,
+      "active_rss": 401473536,
+      "retained_estimate": 359088128
+    }
+  ],
+  "timings": {
+    "v3": 0.0016962919617071748,
+    "search": 39.6051988749532,
+    "properties": 3.1682684579864144,
+    "AT_main.forward": 39.47977701749187,
+    "AT_main.reverse": 3.07085727120284,
+    "AT_main.synth_time": 0,
+    "plugin_graph": 2.066666124970652
+  },
+  "elapsed": 44.84257420897484,
+  "shared": 2.2919399202801287,
+  "start_rss": 44613632,
+  "peak_rss": 403701760,
+  "retained_delta": 359088128,
+  "bytes_per_state": 493.2502129109181,
+  "issues": [
+    "W_ACT_STATES"
+  ]
+}

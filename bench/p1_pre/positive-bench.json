@@ -1,0 +1,66 @@
+{
+  "system": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.12.15",
+  "scenario_sha256": "d60166c2bb1852fc6d2365a0d40a7774292df03b77bdb06ca5e5616deb8ee896",
+  "acts": [
+    {
+      "id": "AT_a",
+      "states": 50,
+      "synthetic": 0,
+      "edges": 116,
+      "synthetic_edges": 0,
+      "seconds": 0.002413113252259791,
+      "samples": 2,
+      "active_rss": 43483136,
+      "retained_estimate": 46418
+    },
+    {
+      "id": "AT_b",
+      "states": 155,
+      "synthetic": 0,
+      "edges": 259,
+      "synthetic_edges": 0,
+      "seconds": 0.004451824934221804,
+      "samples": 7,
+      "active_rss": 43728896,
+      "retained_estimate": 142444
+    },
+    {
+      "id": "AT_c",
+      "states": 440,
+      "synthetic": 0,
+      "edges": 500,
+      "synthetic_edges": 0,
+      "seconds": 0.00720675999764353,
+      "samples": 10,
+      "active_rss": 43794432,
+      "retained_estimate": 400962
+    }
+  ],
+  "timings": {
+    "v3": 0.0009643749799579382,
+    "search": 0.01338795805349946,
+    "properties": 0.0011885840212926269,
+    "AT_a.forward": 0.0022555358009412885,
+    "AT_a.reverse": 0.00015757745131850243,
+    "AT_a.synth_time": 0,
+    "AT_b.forward": 0.004145872197113931,
+    "AT_b.reverse": 0.00030595273710787296,
+    "AT_b.synth_time": 0,
+    "AT_c.forward": 0.0065998958889395,
+    "AT_c.reverse": 0.0006068641087040305,
+    "AT_c.synth_time": 0,
+    "plugin_graph": 0.0011520839761942625
+  },
+  "elapsed": 0.01703083305619657,
+  "shared": 0.002959134872071445,
+  "start_rss": 43253760,
+  "peak_rss": 43843584,
+  "retained_delta": 589824,
+  "bytes_per_state": 914.4558139534884,
+  "issues": [
+    "W_HOOK_EXCLUSIVE",
+    "W_HOOK_EXCLUSIVE",
+    "W_HOOK_EXCLUSIVE"
+  ]
+}

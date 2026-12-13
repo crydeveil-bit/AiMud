@@ -14,6 +14,7 @@ from aimud.contracts.meta import Catalog, HeirSpec, MetaConfig, RunSave, Settlem
 from aimud.contracts.play import PlayPackage
 from aimud.meta.library import (
     atomic_write,
+    check_history_keys,
     check_stable_keys,
     library_sha256,
     package_map,
@@ -22,7 +23,14 @@ from aimud.meta.library import (
 )
 from aimud.meta.operations import active_profile, checked
 from aimud.meta.settlement import HeirRequired, settle, settle_missing
-from aimud.runtime.replay import advance, make_run_id, new_run, replay, run_identity
+from aimud.runtime.replay import (
+    advance,
+    make_run_id,
+    new_run,
+    pending_settlement,
+    replay,
+    run_identity,
+)
 
 
 def _locked(world: World) -> None:
@@ -123,6 +131,7 @@ class Store:
         proposed = self.packages if packages is None else package_map(packages)
         active = prepare_library(self.root, new_catalog, proposed, upgrading=True)
         check_stable_keys(self.packages, active)
+        check_history_keys(self.root, self.world.history, active)
         removed = tuple(sorted((self.packages.keys() | proposed.keys()) - active.keys()))
         world = self.world.model_copy(
             update={
@@ -225,9 +234,8 @@ class Store:
             raise ValueError("继承人 ID 已占用")
         # 一旦结算开始，未到终局即代表已确认放弃。重启时使用原时间和原继承人。
         settled_at = save.settled_at or settled_at
-        pending = RunSave.model_validate(
-            save.model_dump() | {"settled_at": settled_at, "heir": heir},
-            context={"config": self.config, "catalog": self.catalog},
+        pending = pending_settlement(
+            session, self.catalog, self.config, settled_at=settled_at, heir=heir
         )
         if pending != save:
             atomic_write(self.run_path(save.run_id), canonical_bytes(pending))

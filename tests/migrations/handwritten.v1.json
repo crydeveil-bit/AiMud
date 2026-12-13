@@ -1,0 +1,374 @@
+{
+  "states": 728004,
+  "edges": 2749438,
+  "faults": 0,
+  "layers": [
+    {
+      "step": 0,
+      "states": 1,
+      "keys": "8395601314800f687504fdf975ebee1654468591771822f81dbb8c2d9df66c27",
+      "menus": "613c6bbbce29965811e2b06f85e3c4d13059f58a80ee33858b0226ff2bb3cf5b",
+      "variants": "ab15d509c6c3a9e335a9741f699af6164fc0eb6586e4752b79de5d351f449059",
+      "edges": "03da4b1f31b5b763cff32c4d5f82a80be889762ba7cb43590318c50e8c4b8c86",
+      "proof": "9915171f5875edfbed589da51a48e79b4ce79e17fcd3a82ea593b51266a4a5b4"
+    },
+    {
+      "step": 1,
+      "states": 7,
+      "keys": "550eda1026c9867441008a121bac0a45dd61b68e28720806c5eaa175e670de2e",
+      "menus": "8e8b4dac655745974b9cb931fe315677d9b572dad8b6e64c9f0b6565e2aa8a6e",
+      "variants": "41a2fc494b20ac6169dc875ad5083c98cfe4f5b47b7506a9045762574fc15197",
+      "edges": "1ddb6c785259f1ff510f4a8ac9e2dd2d7b79693b23d29bc5e0a94664f3f51df6",
+      "proof": "3d13ae21ed064847ca3e3ce162d002bd4eb5aaeeefb8cca2825067f84c0ae9c8"
+    },
+    {
+      "step": 2,
+      "states": 35,
+      "keys": "aa6b67202e410c13bdb67ba1e1815033eaa70aed83137d52caf03e27ed258a7b",
+      "menus": "bfdda64ba4073a22fde41de0c9d549010ba4aafe90f149049276d83bc740b83f",
+      "variants": "bfe69f0da235282840bcf6064502626af6011566e5d7d11bf8bbb986e47797ac",
+      "edges": "ab83ad2dd1bee7520ae3bb3001afab3f4f2389a3e9fb31ea4be7818083db5dd9",
+      "proof": "1926ec7e912b2d671362e259ff6bdb6c494b3a4562856f3f6adcb1b354baf37c"
+    },
+    {
+      "step": 3,
+      "states": 107,
+      "keys": "f236e1beeb49692c1a32545e98049b35bb90a38f86515e1db42b5b5aa11e7de7",
+      "menus": "0920196a5a47717abcc993ec6e283e63280a7d5d9b72333e4b54717b9e11bcc2",
+      "variants": "e7c713b1acfe330c8fbaed55f190280bbf089bf8152fe2b9d8df55756ad2af78",
+      "edges": "63124a47fedc4ec07ce8dbd0a4ff8f409250b30b16f4bf1c07a2c26e3afba189",
+      "proof": "3f5bce6e31d5cc18164c5f0d2984407f4d7c18fd0c28880df3685c180e023833"
+    },
+    {
+      "step": 4,
+      "states": 261,
+      "keys": "5b7b22159d81bcda5269ade9e5fe234fca4458c6978288e5a305867644570c42",
+      "menus": "ea934359c123e8d61d58842efa3621f82d66f2458ec584f279f1a7cccb0b5d62",
+      "variants": "6beb9ac95b8573beeb777e7e5c66080514b6cf8c78fcce7c13665eb4076c46b6",
+      "edges": "e496970cd3af267748aedd713831fe9c0f2874cc459cc0bb87523755ff25b599",
+      "proof": "72aad090fcae725c0eb852dbf49087c5c9bcad7150a2d0dd8365e1c839628f34"
+    },
+    {
+      "step": 5,
+      "states": 659,
+      "keys": "5f4a1a4382e61b5eb4fdbef82bdcc6c6715b36cbd3964d7d89b21c79ba76be08",
+      "menus": "32cba8b221288c0924d41e8bb44f7163de60a2ba97eeb6af17b219c837d5ea65",
+      "variants": "771f9c0c3d838cf9882aea570a5291c59b00c23a80e060f176be6a19f309d8c9",
+      "edges": "d1bbb2b1f07709f859ab07ab15cddc085b4a4dd54bc4479baecf822e13c39afb",
+      "proof": "3df65cfd573434006778087a1ecf2921d624980612ad8d90c7f42991136f87fd"
+    },
+    {
+      "step": 6,
+      "states": 1481,
+      "keys": "f59d7121fb84ecd4a9a1fe93309d72873bff7426fdb3df25ff0854c726d67bbb",
+      "menus": "321197acd1f4224778ca0a9cad0633d781e62db5cc60459162004c1300bf17bd",
+      "variants": "0083f826831004d896116c261c1fbf622b17a6efbef464ef76f455e28157d85a",
+      "edges": "326f45d8a84afc4eaf4d8ff69177c175cecf6d6459f74eebc6b6d864e54701dd",
+      "proof": "f8fe76f31a0b47f781e6e267fe08dd0c6f97db055d41f6dd7a2cdd2d3013f402"
+    },
+    {
+      "step": 7,
+      "states": 2669,
+      "keys": "fa2a616355fd870260729b0c6a38020b8ebaf9f9fd2d15a0b378a76a5f6e5106",
+      "menus": "5549a6f45bf072f94d4b27c4d7cc04a98f2f98d2a40a2784b1bb64039eb725d2",
+      "variants": "f1a218dc2fb9820231ed7d3ccbcf8e63ae6d26eb8347acc488adabbfd112736a",
+      "edges": "2274494bf3853e141415589c0eaa0c42f70918ad476a11b2f7932137e821264a",
+      "proof": "2d823b793f9c40af9f67317208874a2bd58413cdc6cee6827736db9a4373f900"
+    },
+    {
+      "step": 8,
+      "states": 4193,
+      "keys": "b51ae3640a455136531c4dece83242358f201f2dee7351b49930d91562916ada",
+      "menus": "26f04df3f3063df7cc23c3ee3c070abec16f23ee1d607cffd33ad6d0dc5a8527",
+      "variants": "53cf1ef920cb5635a46de0051fb4d1877c486705692a495d0b5317f7cb0b4244",
+      "edges": "3d3c8787252269812fb70e27aabd44c0b624c580bc2692c5f79a55349ce0cada",
+      "proof": "f69ea43a1ce858e77c690c1d7c6e284fd59e5fb2afa8ec99b1dd8897dbe86c81"
+    },
+    {
+      "step": 9,
+      "states": 5759,
+      "keys": "829629eea4bf46cd412ba251c8a9a392f22a6b16a6db545a9112efe3ee97c53b",
+      "menus": "4d9579d3701718720e529204798538e910a37f9557109eabf5d48a41b49e9aea",
+      "variants": "8aa28015b6fd53fc55d1c4a8394035ad6b0d3391b8db769aea286c83484b3319",
+      "edges": "c06c0626626be86129953e177dce70fa6f90efe56269da4683dd255b1b4c919c",
+      "proof": "f534e6d2ad51eb7ae43cd5ccc0f9375fa96ba91e7ae02799a490000c012ea043"
+    },
+    {
+      "step": 10,
+      "states": 8729,
+      "keys": "630426614cc934fcfbed110257fff72298f18da97d9a848672f6ba07968e3cc6",
+      "menus": "2f57dc649825c288b3d80607ac12e5ab2e0cb59a4cfd6d0a1d3ae09b4ff68a40",
+      "variants": "8bdb866f02a309f89e78faa6efc7bfef391c8a2b4cdcb7dcb837ab4c3eb5dcb7",
+      "edges": "398872dffe4c9a75510d2469e7e79bef7999d3c75e46e1bd77ed523d9a10a0d3",
+      "proof": "2e13b8e1f3c3d794557570ed883b929473d85bd50a27481b862c6a1434c87ba0"
+    },
+    {
+      "step": 11,
+      "states": 13147,
+      "keys": "5d16c427f40f3be231bb9cb88c0f06d13c3545dfa891090d34691ef79286289d",
+      "menus": "19091e26363925d98f79065f02a44fee4eae34b29aede655b488b02effb68f5e",
+      "variants": "f4d7ba0861dd508e8976ff98f6c1d5013f49f8d2f8e97cbc71e4d3822f517c52",
+      "edges": "231580bbfc58c100c858de6bc0f958bba7637a3befc796500fefac5dc8ace2e4",
+      "proof": "d215943746edf8c92a0826b1546b875752b3470b2e2b66ed455a6922396783e8"
+    },
+    {
+      "step": 12,
+      "states": 17677,
+      "keys": "c2414460dd13df4ce1d6aa3b86ddcf6589a764bff48b1aadbe411135c048bb2a",
+      "menus": "37e5735cd38ce54fd0c322c58b0015c52a52b39e2c322385780d69a8ebcf4199",
+      "variants": "25f2ae4c91626027754bb1c21bfafbc854865ead3e9057e885bab6d02984fb9d",
+      "edges": "e7dfd1227e8652a1a4daed2aa52f96326c994707a06d79c4e865e586f083bc62",
+      "proof": "4928cd770292d99ac18e0d629543986fa92b4aa3b02356555334eb5e05d44638"
+    },
+    {
+      "step": 13,
+      "states": 24660,
+      "keys": "771a18d46314273f3f6317305030781d8fcaec9a193f9e59156700134e9eea00",
+      "menus": "ac03105f1654e2f714222505d2e71b23634d34b725674c15c645fcf22c50ebe2",
+      "variants": "0aecd511729e34bd88c269d5e26069b3e155ff95da7b412bf0b4f22763d5a5ee",
+      "edges": "8a062aadda9cab4200435870155d28375dc3636f678c52b75a7cb566944c53b3",
+      "proof": "b3e60ec1c7dccfd8574fa63f56fce20219f20a0163344cb3d414c55cafcb5663"
+    },
+    {
+      "step": 14,
+      "states": 37180,
+      "keys": "2d22b031857a89bffe16d0972fe6423c8ffa3f0df1c1892cbc7bbc455633edec",
+      "menus": "054c4d296ee98458b7abd974104b7e0bb1313a3f10580e465e303ad6fc691b6b",
+      "variants": "b9cfe308b12b23639b41a9ce8e65bbf73c64e6d0f5393e9ed4beceee837f5ed6",
+      "edges": "6fa3f40158633fb4c867ba715577f8e9b60413abf801b0c1813c1948792b1faf",
+      "proof": "616ee6a5dd468bb2b27a80a48b8f6636203a57df1a511ec6055636321e51af88"
+    },
+    {
+      "step": 15,
+      "states": 44514,
+      "keys": "64aee2642fd6d94e874d32d2e48a27182cd71e9a2ed216a68cd9e7449e2d83fa",
+      "menus": "ebd0a62a3e091179c79f7720c97f6d59b099de62ba5d6be7723eaa86310f2238",
+      "variants": "77bef299ec8b6303d0b0aedea7c822804def77a3f3d9c58e843f46a39c250161",
+      "edges": "1dedf4e90cc0700bb2ad6b8c23be5da016f4df4ef49ff13f453cac0e78b9f2bd",
+      "proof": "07b9a1bf94b92266d8a37be6d4baffe245dfbc508654557568fc5b5955f9cd7e"
+    },
+    {
+      "step": 16,
+      "states": 49787,
+      "keys": "0e1d2769eb49e3322eac2b7ea66ff2df3e7afc0e0f023df970f8cc79cceb3039",
+      "menus": "4a6eb7153d6f14e9610fbfb6fecf6fac8a183414e857014fc685342af808f950",
+      "variants": "9ebb35952a9b04dcdab0c05a5f3f1c77c4f506ac6089eb106e8d0362d5d665ff",
+      "edges": "bd0289bc13bc08907b05275b991877b6135ffcbbf8c9a9f398b8c591d4f06a3b",
+      "proof": "f315e194580c36242a239dcaab0a1150e9b987a38af8b21f79444038dcd9935c"
+    },
+    {
+      "step": 17,
+      "states": 32404,
+      "keys": "d926bea30ba1d0917a4abca253701e7e604fed8b966b79a9848b7c606e228df2",
+      "menus": "3376e722a8def659fe785106a21d7cbe48b7241d627eec97cbd42c4ef49a803f",
+      "variants": "071be893e35459e5c842e06c41f0f7b885cb32781216a8da2cf9cb5a3f73442c",
+      "edges": "4fcca90760f9cfba12832a6434d7074d630a33926271a44a16593e5360340695",
+      "proof": "3ba1159a57d285c44f727f29cbc0c412ac278e814256ee3d87f88930101cc5aa"
+    },
+    {
+      "step": 18,
+      "states": 54990,
+      "keys": "42b1b559cd9b8b3d22610e39c54986ef61a68a16ff4365767e73476ffc2c00d3",
+      "menus": "378c1ca475b8052d4653d155d5c642f50b47ea665361067bc7f5c84c7566fc79",
+      "variants": "72064da3f5446f779af142619688a406fbad04e44607579f012af1ed65395137",
+      "edges": "3977879158c9ebe57568cae6b9834c34e633548fe0f514bb5660aa3b7dca9b07",
+      "proof": "f59e244faf7597c31d3fa42607ecc031035cbd3f11764807fd59c8bcbfe8cc41"
+    },
+    {
+      "step": 19,
+      "states": 56208,
+      "keys": "b3f21c30e2101bed62657e0284ed043a726d0f7251aef5410107a722ab9a9aad",
+      "menus": "9c18fe7ac701d05ef4aab1bb28e308aa8f00b9122afcd61afa63399f9aa3d557",
+      "variants": "556019176439942eca54ab3fa3ac6dfe1b2c48a36391037ed579af47f2636f8b",
+      "edges": "0640c15077c6e66854a786a27437beeb64db9bf4ebbb117407b07ad8aa16fa20",
+      "proof": "afef5af278a4078a4e466ab3b3db5710a33a3723d090826dd63402d8389b8981"
+    },
+    {
+      "step": 20,
+      "states": 56208,
+      "keys": "9fe004a7c4f390b1a08f116b6a9d569bfbe7515f4e7efcc00d57e447000b17b5",
+      "menus": "cb28d98d95e57230d4b51e7d5a19bc1b4d42e45630c7a2b119bf690449bce17e",
+      "variants": "c1cae2207c01f4c3d578bca2ceab469ef02ad9ee485026e742c532be234fb671",
+      "edges": "ad381c7d9f9b4f6b9ac57a3282f2e3d5cf8600578f104713575b2a7e637c3529",
+      "proof": "0c2d3a21368ade6faf6f4c04fb29e6af800d0b573f6592c8a04218f6d7d597ba"
+    },
+    {
+      "step": 21,
+      "states": 78048,
+      "keys": "2edd0d71cfe6d80896876b5f81769efcaac14eecfe687d6ade5d6e9ab7ba09eb",
+      "menus": "c2b55789808a361bad183de284a3a9347865d98d44d80a331dad8dd721ce5571",
+      "variants": "a4d2df48b567ca687a2399fc9e2df85d504ab19c38a79ec3a71a4d4175f1947f",
+      "edges": "a24d280dc44f021de13d2ec1652b692f5be452f24f0d1eff767428872225606c",
+      "proof": "9f70cd339f9793530c4ffa639a40fe3d146527dd7836822a29777b571213a43f"
+    },
+    {
+      "step": 22,
+      "states": 78048,
+      "keys": "adf19b4fe7538180a427dcb3b47370387622cce073987ef7b2ad5d157aaee3e0",
+      "menus": "c2499c623dac0901db436e09d947ccc4c35b32fc9de88474bd45545a7be7a8d2",
+      "variants": "e07071c586c59d9489630acfcc680517a6db89e3b540b038b52d3d135cd3a0ed",
+      "edges": "47fa484ef2c1a40e190570329e2b8974a5db49d88687529dadf86bc8385c51fa",
+      "proof": "56d2a36fde1c20cc464bc1a96056feab45af14cb61f02af985e4ccd287661fc1"
+    },
+    {
+      "step": 23,
+      "states": 78048,
+      "keys": "4bd3fb89510de96daa0589477ba29a98a50964e87f765bce61dfe88c01e03334",
+      "menus": "3ea97eb3fd3ad1b9a2256e3c0a00c5aebdbdcb5ab2e40b8426697299cac22803",
+      "variants": "d45ad807829c7a7c52cfd693df7ae2432969530cea036b84a19244f9c594be1d",
+      "edges": "b38d71cf0dc63aab00100b10dc3a222c1b42b54b6d796c37b5b69f4c6e9e4cd5",
+      "proof": "31a5c2ea0013dd838dc255049a9f94cfb1ab642d6b66922ba30b7877e245a359"
+    },
+    {
+      "step": 24,
+      "states": 81648,
+      "keys": "3d9c334194139e9c258eb7f35ea48248addd6ead8f84febde00f6eee0a273125",
+      "menus": "e6ad8e4fb89e64a413a977d25c9c65b0002e7f06e457d71e31b9ffabcb5c7c30",
+      "variants": "96efcc5f38937a8d7544e8d2e5927cdfa5bde5f3229f9aa8c8b4c20dab7232d6",
+      "edges": "e6ad8e4fb89e64a413a977d25c9c65b0002e7f06e457d71e31b9ffabcb5c7c30",
+      "proof": "c063dba5c587c08e6ae94c61d9e025897db2435eddbd2be522cac1d40a53770e"
+    },
+    {
+      "step": 25,
+      "states": 1536,
+      "keys": "1830581e605c4f6561a1cea4d60a45546b9468dd3114f1849e63cb86d2b1b4b0",
+      "menus": "1eaefb0b8ce9acfdf9166ddf6a9cbcc4664ec4d0f68af1ccda1508e4742f460b",
+      "variants": "32bd3ce288d52667006b2aa99932993d9311a3f24d8ab14fb49123d891454a3e",
+      "edges": "1eaefb0b8ce9acfdf9166ddf6a9cbcc4664ec4d0f68af1ccda1508e4742f460b",
+      "proof": "9065628d9a37c1fe34c3fa37c65611929eaabd52a4c4995850ffbf34803e040d"
+    }
+  ],
+  "rendered": "dd7aea51b11230d9e366851161596dc68a417d7e318977935a37770f25907692",
+  "paths": [
+    [
+      "KN_tally",
+      "AC_registry__compare",
+      true
+    ],
+    [
+      "KN_bound",
+      "AC_registry__guestbook",
+      true
+    ],
+    [
+      "KN_appendix",
+      "AC_registry__ashes",
+      true
+    ],
+    [
+      "KN_appendix",
+      "AC_registry__press_zhou",
+      true
+    ],
+    [
+      "KN_tally",
+      "AC_belltower__beam",
+      true
+    ],
+    [
+      "KN_strike_river",
+      "AC_belltower__ask_ringer",
+      true
+    ],
+    [
+      "KN_bell_sunk",
+      "AC_belltower__inscription",
+      true
+    ],
+    [
+      "KN_strike_river",
+      "AC_belltower__ring",
+      true
+    ],
+    [
+      "KN_drowned",
+      "AC_shrine__backroom",
+      true
+    ],
+    [
+      "KN_bell_sunk",
+      "AC_shrine__accounts",
+      true
+    ],
+    [
+      "KN_signal",
+      "AC_shrine__accounts",
+      true
+    ],
+    [
+      "KN_tally",
+      "AC_pharmacy__ledger",
+      true
+    ],
+    [
+      "KN_bound",
+      "AC_pharmacy__apprentice",
+      true
+    ],
+    [
+      "KN_appendix",
+      "AC_pharmacy__keeper",
+      true
+    ],
+    [
+      "KN_strike_river",
+      "AC_dock__waterline",
+      true
+    ],
+    [
+      "KN_drowned",
+      "AC_dock__agen_flood",
+      true
+    ],
+    [
+      "KN_bell_sunk",
+      "AC_dock__agen_flood",
+      true
+    ],
+    [
+      "KN_bound",
+      "AC_dock__agen_vanished",
+      true
+    ],
+    [
+      "KN_strike_river",
+      "AC_midnight__count",
+      true
+    ],
+    [
+      "KN_drowned",
+      "AC_sluice__gearhouse",
+      true
+    ],
+    [
+      "KN_signal",
+      "AC_sluice__agen_gate",
+      true
+    ],
+    [
+      "KN_signal",
+      "AC_sluice__wheel",
+      true
+    ],
+    [
+      "KN_drowned",
+      "AC_oldquay__doors",
+      true
+    ],
+    [
+      "KN_where",
+      "AC_oldquay__house",
+      true
+    ],
+    [
+      "KN_where",
+      "AC_oldquay__call",
+      true
+    ],
+    [
+      "KN_appendix",
+      "AC_bellpit__read",
+      true
+    ]
+  ]
+}

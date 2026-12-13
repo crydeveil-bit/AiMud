@@ -1,0 +1,57 @@
+{
+  "version": "acts-v1",
+  "items": [
+    {
+      "id": "CI_key",
+      "name": "铜钥匙",
+      "description": "铜钥匙",
+      "tags": [
+        "TG_key"
+      ],
+      "kind": "consumable",
+      "uses": 2,
+      "numeric": [],
+      "price": 10,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_spare",
+      "name": "旧钥匙",
+      "description": "旧钥匙",
+      "tags": [
+        "TG_key"
+      ],
+      "kind": "passive",
+      "uses": null,
+      "numeric": [],
+      "price": 10,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_bead",
+      "name": "盐珠",
+      "description": "盐珠",
+      "tags": [
+        "TG_ward"
+      ],
+      "kind": "passive",
+      "uses": null,
+      "numeric": [],
+      "price": 10,
+      "rarity": "common"
+    },
+    {
+      "id": "CI_shell",
+      "name": "螺壳",
+      "description": "螺壳",
+      "tags": [
+        "TG_record"
+      ],
+      "kind": "passive",
+      "uses": null,
+      "numeric": [],
+      "price": 10,
+      "rarity": "common"
+    }
+  ]
+}

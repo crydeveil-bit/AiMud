@@ -1,0 +1,1887 @@
+{
+  "meta": {
+    "id": "tidal_relay",
+    "title": "无舌钟",
+    "schema_version": "2.0",
+    "seed": 7,
+    "archetype": "investigation",
+    "genre_shell": "水乡异闻",
+    "scale": "acts_test",
+    "style_profile": "冷峻",
+    "difficulty": "D1"
+  },
+  "truth": {
+    "entities": [
+      {
+        "id": "EN_boat",
+        "name": "渡船",
+        "anchors": [
+          "铜钟"
+        ]
+      }
+    ],
+    "timeline": {
+      "points": [],
+      "before": []
+    },
+    "facts": [
+      {
+        "id": "FC_a",
+        "entity": "EN_boat",
+        "attr": "a",
+        "value": "石缆是真正的登船索。",
+        "statement": "石缆是真正的登船索。",
+        "spoiler_terms": []
+      },
+      {
+        "id": "FC_x",
+        "entity": "EN_boat",
+        "attr": "x",
+        "value": "涨潮改了方向。",
+        "statement": "涨潮改了方向。",
+        "spoiler_terms": []
+      },
+      {
+        "id": "FC_y",
+        "entity": "EN_boat",
+        "attr": "y",
+        "value": "航标随潮漂走。",
+        "statement": "航标随潮漂走。",
+        "spoiler_terms": []
+      },
+      {
+        "id": "FC_c",
+        "entity": "EN_boat",
+        "attr": "c",
+        "value": "东面有活水。",
+        "statement": "东面有活水。",
+        "spoiler_terms": []
+      }
+    ],
+    "laws": [],
+    "twists": [],
+    "agenda": "让来者留在船上。"
+  },
+  "qualities": {
+    "knowledge": [
+      {
+        "id": "KN_a",
+        "act": "AT_a",
+        "journal": "船印只在石缆上。",
+        "fact_refs": [
+          "FC_a"
+        ],
+        "note": "船印只在石缆上。"
+      },
+      {
+        "id": "KN_x",
+        "act": "AT_b",
+        "journal": "潮向被改过。",
+        "fact_refs": [
+          "FC_x"
+        ],
+        "note": "潮向被改过。"
+      },
+      {
+        "id": "KN_y",
+        "act": "AT_b",
+        "journal": "航标曾经漂移。",
+        "fact_refs": [
+          "FC_y"
+        ],
+        "note": "航标曾经漂移。"
+      },
+      {
+        "id": "KN_sum",
+        "act": "AT_b",
+        "journal": "潮向和漂移的航标连成新航线。",
+        "fact_refs": [
+          "FC_x",
+          "FC_y"
+        ],
+        "note": "潮向和漂移的航标连成新航线。",
+        "summary_of": [
+          "KN_x",
+          "KN_y"
+        ]
+      },
+      {
+        "id": "KN_c",
+        "act": "AT_c",
+        "journal": "活水在东。",
+        "fact_refs": [
+          "FC_c"
+        ],
+        "note": "活水在东。"
+      }
+    ],
+    "progress": [],
+    "items": [
+      {
+        "id": "IT_key",
+        "act": "AT_a",
+        "max": 1,
+        "initial": 0,
+        "name": "闸钥匙",
+        "note": "闸钥匙",
+        "exportable": null
+      },
+      {
+        "id": "IT_bead",
+        "act": "AT_a",
+        "max": 2,
+        "initial": 0,
+        "name": "盐珠",
+        "note": "盐珠",
+        "exportable": "CI_bead"
+      },
+      {
+        "id": "IT_shell",
+        "act": "AT_a",
+        "max": 1,
+        "initial": 0,
+        "name": "螺壳",
+        "note": "螺壳",
+        "exportable": "CI_shell"
+      }
+    ],
+    "flags": [
+      {
+        "id": "FL_bell",
+        "act": "AT_a",
+        "reversible": true,
+        "note": "bell"
+      },
+      {
+        "id": "FL_mid",
+        "act": "AT_a",
+        "reversible": false,
+        "note": "mid"
+      },
+      {
+        "id": "FL_final",
+        "act": "AT_c",
+        "reversible": false,
+        "note": "final"
+      }
+    ],
+    "tiered": [
+      {
+        "id": "CS_tide",
+        "kind": "cost",
+        "cost_class": "CC_mind",
+        "tiers": [
+          {
+            "index": 0,
+            "name": "干燥"
+          },
+          {
+            "index": 1,
+            "name": "潮湿"
+          },
+          {
+            "index": 2,
+            "name": "浸透"
+          }
+        ],
+        "initial": 0,
+        "cross_events": [
+          {
+            "tier": 1,
+            "direction": "up",
+            "event": "EV_tide"
+          }
+        ],
+        "note": "水痕",
+        "meta_binding": "erosion"
+      }
+    ]
+  },
+  "structure": {
+    "start_scene": "SC_a",
+    "acts": [
+      {
+        "id": "AT_a",
+        "order": 0,
+        "interface_vars": [
+          "IT_bead",
+          "IT_shell",
+          "FL_bell"
+        ],
+        "time": {
+          "ticks": 2,
+          "steps_per_tick": 3
+        },
+        "clock": {
+          "ticks": [
+            {
+              "tick": 1,
+              "events": [
+                "EV_a1"
+              ]
+            },
+            {
+              "tick": 2,
+              "events": [
+                "EV_a2"
+              ]
+            }
+          ]
+        },
+        "entry_scenes": [
+          "SC_a"
+        ],
+        "goal_text": "查清缆柱的旧记号。"
+      },
+      {
+        "id": "AT_b",
+        "order": 1,
+        "interface_vars": [
+          "IT_shell",
+          "KN_sum"
+        ],
+        "time": {
+          "ticks": 2,
+          "steps_per_tick": 3
+        },
+        "clock": {
+          "ticks": [
+            {
+              "tick": 1,
+              "events": [
+                "EV_b1"
+              ]
+            },
+            {
+              "tick": 2,
+              "events": [
+                "EV_b2"
+              ]
+            }
+          ]
+        },
+        "entry_scenes": [
+          "SC_b",
+          "SC_quay",
+          "SC_trap"
+        ],
+        "goal_text": "沿船坞的回声找到值班室。",
+        "entry_offset": {
+          "thresholds": [
+            5,
+            4
+          ],
+          "offsets": [
+            0,
+            1,
+            2
+          ]
+        }
+      },
+      {
+        "id": "AT_c",
+        "order": 2,
+        "interface_vars": [],
+        "time": {
+          "ticks": 2,
+          "steps_per_tick": 3
+        },
+        "clock": {
+          "ticks": [
+            {
+              "tick": 1,
+              "events": [
+                "EV_c1"
+              ]
+            },
+            {
+              "tick": 2,
+              "events": [
+                "EV_c2"
+              ]
+            }
+          ]
+        },
+        "entry_scenes": [
+          "SC_c"
+        ],
+        "goal_text": "从三面舷窗中辨出活水。",
+        "entry_offset": {
+          "thresholds": [
+            5,
+            4
+          ],
+          "offsets": [
+            0,
+            1,
+            2
+          ]
+        }
+      }
+    ],
+    "entry_hooks": [
+      {
+        "id": "HK_key",
+        "requires_tag": "TG_key",
+        "grants_item": "IT_key",
+        "consume_on_use": true
+      }
+    ],
+    "progress_spines": [],
+    "archetype_data": {
+      "archetype": "investigation",
+      "conclusions": [
+        {
+          "id": "CN_mid",
+          "statement": "石缆能登船。",
+          "fact_refs": [
+            "FC_a"
+          ],
+          "support_sets": [
+            [
+              "KN_a"
+            ]
+          ]
+        },
+        {
+          "id": "CN_final",
+          "statement": "东窗通往活水。",
+          "fact_refs": [
+            "FC_c"
+          ],
+          "support_sets": [
+            [
+              "KN_c"
+            ]
+          ]
+        }
+      ],
+      "choice_points": [
+        {
+          "id": "CP_mid",
+          "scene": "SC_a",
+          "stage": "mid",
+          "infer_from": [
+            "CN_mid"
+          ],
+          "consume_flag": "FL_mid",
+          "candidates": [
+            {
+              "action": "AC_a__stone",
+              "value": "沿石缆下船",
+              "is_correct": true
+            },
+            {
+              "action": "AC_a__rope",
+              "value": "沿草缆下船",
+              "is_correct": false
+            },
+            {
+              "action": "AC_a__paper",
+              "value": "沿纸缆下船",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "id": "CP_final",
+          "scene": "SC_c",
+          "stage": "final",
+          "infer_from": [
+            "CN_final"
+          ],
+          "consume_flag": "FL_final",
+          "candidates": [
+            {
+              "action": "AC_c__east",
+              "value": "推开东窗",
+              "is_correct": true
+            },
+            {
+              "action": "AC_c__west",
+              "value": "推开西窗",
+              "is_correct": false
+            },
+            {
+              "action": "AC_c__north",
+              "value": "推开北窗",
+              "is_correct": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "SC_a",
+      "kind": "normal",
+      "act": "AT_a",
+      "text": {
+        "first_visit": [
+          {
+            "text": "退潮后，码头多出一条无名船。三根缆绳都通向水底。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "缆柱上有未干的盐渍。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a__inspect",
+          "label": [
+            {
+              "text": "查看缆柱"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "once",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_a"
+                  },
+                  {
+                    "type": "give_item",
+                    "var": "IT_bead",
+                    "count": 2
+                  },
+                  {
+                    "type": "give_item",
+                    "var": "IT_shell",
+                    "count": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "石槽里压着船印，还有两串珠子和一枚螺壳。",
+                "text": [
+                  {
+                    "text": "石槽里压着船印，还有两串珠子和一枚螺壳。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__stone",
+          "label": [
+            {
+              "text": "沿石缆下船"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_b"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "绳结陷入石槽，船身稳住了。",
+                "text": [
+                  {
+                    "text": "绳结陷入石槽，船身稳住了。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__rope",
+          "label": [
+            {
+              "text": "沿草缆下船"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_quay"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "草索断了，你跌到旧浮台。",
+                "text": [
+                  {
+                    "text": "草索断了，你跌到旧浮台。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__paper",
+          "label": [
+            {
+              "text": "沿纸缆下船"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_hidden"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "水面倒挂起一道纸梯。",
+                "text": [
+                  {
+                    "text": "水面倒挂起一道纸梯。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__next",
+          "label": [
+            {
+              "text": "登上渡船"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_b"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "船板一颤，水闸在身后落下。",
+                "text": [
+                  {
+                    "text": "船板一颤，水闸在身后落下。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__quick",
+          "label": [
+            {
+              "text": "用钥匙开暗闸"
+            }
+          ],
+          "visible_when": {
+            "op": "item_cmp",
+            "var": "IT_key",
+            "cmp": "ge",
+            "value": 1
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "take_item",
+                    "var": "IT_key",
+                    "count": 1
+                  },
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_trap"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "钥匙断在锁里，你抢先一步下水。",
+                "text": [
+                  {
+                    "text": "钥匙断在锁里，你抢先一步下水。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__late",
+          "label": [
+            {
+              "text": "绕路进暗闸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 3,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_trap"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": true,
+                "narration_seed": "下游闸灯全灭，最后的浮桥已经收起。",
+                "text": [
+                  {
+                    "text": "下游闸灯全灭，最后的浮桥已经收起。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__listen",
+          "label": [
+            {
+              "text": "回应船笛"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "enter_interrupt",
+                    "scene": "SC_i"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "雾里有人呼唤你的名字。",
+                "text": [
+                  {
+                    "text": "雾里有人呼唤你的名字。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_a__safe",
+          "label": [
+            {
+              "text": "回到岸上"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "岸边还有一盏灯。",
+                "text": [
+                  {
+                    "text": "岸边还有一盏灯。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_i",
+      "kind": "interrupt",
+      "act": "AT_a",
+      "text": {
+        "first_visit": [
+          {
+            "text": "雾里伸来一只湿手。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "那只手还悬在雾里。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_i__exit",
+          "label": [
+            {
+              "text": "退开一步"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "湿手缩了回去。",
+                "text": [
+                  {
+                    "text": "湿手缩了回去。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_i__next",
+          "label": [
+            {
+              "text": "抓住湿手"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "advance_act",
+                    "act": "AT_b",
+                    "entry": "SC_b"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "你被一把拉上了渡船。",
+                "text": [
+                  {
+                    "text": "你被一把拉上了渡船。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_b",
+      "kind": "normal",
+      "act": "AT_b",
+      "text": {
+        "first_visit": [
+          {
+            "text": "甲板的铜钟没有钟舌。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "甲板上的水迹绕过铜钟。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_b__display",
+          "label": [
+            {
+              "text": "端详钟座"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 0,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "钟座里刻着一排潮汐线。",
+                "text": [
+                  {
+                    "text": "钟座里刻着一排潮汐线。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__ring",
+          "label": [
+            {
+              "text": "拉动钟绳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_bell",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "空钟轻轻晃了一下。",
+                "text": [
+                  {
+                    "text": "空钟轻轻晃了一下。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__hush",
+          "label": [
+            {
+              "text": "松开钟绳"
+            }
+          ],
+          "visible_when": {
+            "op": "flag",
+            "var": "FL_bell",
+            "value": true
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_bell",
+                    "value": false
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "绳头落在木板上。",
+                "text": [
+                  {
+                    "text": "绳头落在木板上。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__collect",
+          "label": [
+            {
+              "text": "比对航海图"
+            }
+          ],
+          "visible_when": {
+            "op": "clock_cmp",
+            "cmp": "lt",
+            "value": 1
+          },
+          "repeat": "once",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_x"
+                  },
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_y"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "图上有两笔修订，一笔改潮向，一笔改航标。",
+                "text": [
+                  {
+                    "text": "图上有两笔修订，一笔改潮向，一笔改航标。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__use",
+          "label": [
+            {
+              "text": "取一串珠子测水深"
+            }
+          ],
+          "visible_when": {
+            "op": "item_cmp",
+            "var": "IT_bead",
+            "cmp": "ge",
+            "value": 1
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "take_item",
+                    "var": "IT_bead",
+                    "count": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "一串珠子沉入了水中。",
+                "text": [
+                  {
+                    "text": "一串珠子沉入了水中。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__next",
+          "label": [
+            {
+              "text": "进入值班室"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "advance_act",
+                    "act": "AT_c",
+                    "entry": "SC_c"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "舱门轻轻一推就开了。",
+                "text": [
+                  {
+                    "text": "舱门轻轻一推就开了。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_b__safe",
+          "label": [
+            {
+              "text": "搭救生艇撤离"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "你爬上橡皮艇。",
+                "text": [
+                  {
+                    "text": "你爬上橡皮艇。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_trap",
+      "kind": "normal",
+      "act": "AT_b",
+      "text": {
+        "first_visit": [
+          {
+            "text": "浮桥只剩一根横梁，闸口每刻都在收窄。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "水势愈急。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_trap__swim",
+          "label": [
+            {
+              "text": "游向渡船"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 4,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "move_to",
+                    "scene": "SC_b"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "横梁滑过掌心。",
+                "text": [
+                  {
+                    "text": "横梁滑过掌心。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_trap__wait",
+          "label": [
+            {
+              "text": "等待空隙"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "水里有东西撞到你的脚踝。",
+                "text": [
+                  {
+                    "text": "水里有东西撞到你的脚踝。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_quay",
+      "kind": "normal",
+      "act": "AT_b",
+      "text": {
+        "first_visit": [
+          {
+            "text": "浮台上系着一只小舢板。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "脚下的浮台在晃。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_quay__join",
+          "label": [
+            {
+              "text": "沿跳板登船"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "move_to",
+                    "scene": "SC_b"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "浮台被跳板压入水中。",
+                "text": [
+                  {
+                    "text": "浮台被跳板压入水中。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_quay__safe",
+          "label": [
+            {
+              "text": "划舢板离开"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "小船飘向了岸边。",
+                "text": [
+                  {
+                    "text": "小船飘向了岸边。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SC_c",
+      "kind": "normal",
+      "act": "AT_c",
+      "text": {
+        "first_visit": [
+          {
+            "when": {
+              "op": "has",
+              "k": "KN_sum"
+            },
+            "text": "航标在图上对齐了。值班室里有三面舷窗。"
+          },
+          {
+            "text": "值班室有三面舷窗，每面窗外都有人挥手。"
+          }
+        ],
+        "revisit": [
+          {
+            "text": "窗外的人换了位置。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_c__mark",
+          "label": [
+            {
+              "text": "擦亮罗盘"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "once",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_c"
+                  }
+                ],
+                "cost_tags": [
+                  {
+                    "var": "CS_tide",
+                    "intensity": "mid"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "磁针指在东面，那里有活水。",
+                "text": [
+                  {
+                    "text": "磁针指在东面，那里有活水。"
+                  }
+                ]
+              }
+            ],
+            [
+              "failure",
+              {
+                "effects": [],
+                "cost_tags": [
+                  {
+                    "var": "CS_tide",
+                    "intensity": "mid"
+                  }
+                ],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "玻璃裂了，指针不见了。",
+                "text": [
+                  {
+                    "text": "玻璃裂了，指针不见了。"
+                  }
+                ]
+              }
+            ]
+          ],
+          "check": {
+            "tag": "RQ_perception",
+            "risk": "low",
+            "outcomes_allowed": [
+              "success",
+              "failure"
+            ]
+          }
+        },
+        {
+          "id": "AC_c__east",
+          "label": [
+            {
+              "text": "推开东窗"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_true"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "潮声退到身后，窗外有船靠岸。",
+                "text": [
+                  {
+                    "text": "潮声退到身后，窗外有船靠岸。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_c__west",
+          "label": [
+            {
+              "text": "推开西窗"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_hidden"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "你和倒影同时迈进舷窗。",
+                "text": [
+                  {
+                    "text": "你和倒影同时迈进舷窗。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_c__north",
+          "label": [
+            {
+              "text": "推开北窗"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "巡夜人抛来一根救生索。",
+                "text": [
+                  {
+                    "text": "巡夜人抛来一根救生索。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_c__safe",
+          "label": [
+            {
+              "text": "从后舱撤离"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "你沿梯子爬下舱壁。",
+                "text": [
+                  {
+                    "text": "你沿梯子爬下舱壁。"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": "AC_c__wait",
+          "label": [
+            {
+              "text": "听一会儿潮声"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "narration_seed": "潮声漫过指针。",
+                "text": [
+                  {
+                    "text": "潮声漫过指针。"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "EV_a1",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "岸灯一盏盏熄灭。",
+      "text": [
+        {
+          "text": "岸灯一盏盏熄灭。"
+        }
+      ]
+    },
+    {
+      "id": "EV_a2",
+      "kind": "tick",
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "最后一声船笛断了。",
+      "text": [
+        {
+          "text": "最后一声船笛断了。"
+        }
+      ]
+    },
+    {
+      "id": "EV_b1",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "水线已经没过甲板。",
+      "text": [
+        {
+          "text": "水线已经没过甲板。"
+        }
+      ]
+    },
+    {
+      "id": "EV_b2",
+      "kind": "tick",
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "最后一声船笛断了。",
+      "text": [
+        {
+          "text": "最后一声船笛断了。"
+        }
+      ]
+    },
+    {
+      "id": "EV_c1",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "水渗进了值班室。",
+      "text": [
+        {
+          "text": "水渗进了值班室。"
+        }
+      ]
+    },
+    {
+      "id": "EV_c2",
+      "kind": "tick",
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "narration_seed": "最后一声船笛断了。",
+      "text": [
+        {
+          "text": "最后一声船笛断了。"
+        }
+      ]
+    },
+    {
+      "id": "EV_edge",
+      "kind": "conditional",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "船底应了一声钟响。",
+      "text": [
+        {
+          "text": "船底应了一声钟响。"
+        }
+      ],
+      "act": "AT_b",
+      "trigger_mode": "on_edge",
+      "when": {
+        "op": "flag",
+        "var": "FL_bell",
+        "value": true
+      }
+    },
+    {
+      "id": "EV_summary",
+      "kind": "conditional",
+      "effects": [
+        {
+          "type": "grant_knowledge",
+          "k": "KN_sum"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "两处修订连成了一道新的航线。",
+      "text": [
+        {
+          "text": "两处修订连成了一道新的航线。"
+        }
+      ],
+      "act": "AT_b",
+      "trigger_mode": "once",
+      "when": {
+        "op": "all",
+        "args": [
+          {
+            "op": "has",
+            "k": "KN_x"
+          },
+          {
+            "op": "has",
+            "k": "KN_y"
+          }
+        ]
+      }
+    },
+    {
+      "id": "EV_tide",
+      "kind": "tier_cross",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "narration_seed": "水痕爬上了你的手背。",
+      "text": [
+        {
+          "text": "水痕爬上了你的手背。"
+        }
+      ]
+    }
+  ],
+  "endings": [
+    {
+      "id": "ED_true",
+      "type": "true_end",
+      "text": [
+        {
+          "text": "东方露白，那条船没有留下倒影。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "standard",
+        "reward_key": "true"
+      }
+    },
+    {
+      "id": "ED_safe",
+      "type": "survive",
+      "text": [
+        {
+          "text": "雾散了，你在岸边醒来。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "minor",
+        "reward_key": "safe"
+      }
+    },
+    {
+      "id": "ED_fail",
+      "type": "fail",
+      "text": [
+        {
+          "text": "船舱灌满了黑水。"
+        }
+      ],
+      "meta": {
+        "outcome": "lost",
+        "reward_class": "none",
+        "reward_key": "fail"
+      }
+    },
+    {
+      "id": "ED_hidden",
+      "type": "hidden",
+      "text": [
+        {
+          "text": "你的名字也刻上了钟座。"
+        }
+      ],
+      "meta": {
+        "outcome": "dead",
+        "reward_class": "none",
+        "reward_key": "hidden"
+      }
+    }
+  ],
+  "overlays": [
+    {
+      "id": "OV_bell",
+      "scene": "SC_b",
+      "when": {
+        "op": "flag",
+        "var": "FL_bell",
+        "value": true
+      },
+      "order": 0,
+      "text": "空钟仍在微微颤动。"
+    }
+  ]
+}

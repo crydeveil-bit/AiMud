@@ -1,0 +1,126 @@
+{
+  "states": 41158,
+  "edges": 83563,
+  "faults": 0,
+  "layers": [
+    {
+      "step": 0,
+      "states": 1,
+      "keys": "1e87e4dfc203bcdd521e355836d66b967af768484635704cb4e30c47f66537c8",
+      "menus": "22afde72c3140da19bfd03f6957a76a91e9308aaa5d7e7e3c7431cf71cd809a6",
+      "variants": "2345edc10923cb9ea19a27bbbb4bfa3a530e71747d8544fe9c5b4ee16c82af8c",
+      "edges": "b9dd20854eb49f7f590fcd8f0b818ffeb5a6f40f5a90642d9b7d9c507c5133a7",
+      "proof": "c6dd2be72cb46e0d1e459548d0344a6805c5ad1fdc303fbe2af867fcc5d1683f"
+    },
+    {
+      "step": 1,
+      "states": 11,
+      "keys": "a020a221035c8b8cc5ba1651446c01cfde7067a9e607c7aabbf5e2428cfd5def",
+      "menus": "f8a8e13b776c4345f57442f92eaddec5b03a7e7ba8e894addcbebf9d63f59740",
+      "variants": "4f0fe78cce44f0896822b593bce14e91264c327c89b4be49de86230988596e37",
+      "edges": "e9b70fbe502a59bd93d2d564611f3fefde10b58b0409ac3037d9d5907823cf14",
+      "proof": "210c685ae9232e94b55174bbea6b845e1e82562808dd4cf4857e88e430985c27"
+    },
+    {
+      "step": 2,
+      "states": 57,
+      "keys": "f2e316045fb89b460147fe34a6f591d05a99b4eabd8327487ee5192ff435ff10",
+      "menus": "4fe4878aefc8f5bbb99fc46a35794aa7ecc34c1cbe39aa88746d879ec7b58c2f",
+      "variants": "224a275a7a431a02e231f56751693ca298026b0fe223dc1d1a8743d7e540dcb8",
+      "edges": "a02d6c62c0cf8bbd4288a8e5896ea8af5bb55befc6b897fbe43b47047c78c8a9",
+      "proof": "c790d33c6d2d134ad60f9db5890a0a8f999579bdb75a47ce45fe44c1348bb474"
+    },
+    {
+      "step": 3,
+      "states": 227,
+      "keys": "070c3b7a625ba3c87892bad43b1b8e794001b5d8661f4b2d973cc67e32075e7f",
+      "menus": "4092bc8a5ff5372603f01c367b93faefb7f2a5327f61b74b5585f270a2d67eaa",
+      "variants": "fba75865ef88d9fe5072efc045c065fa48a0af4645324cc46b2968077cb4f5bb",
+      "edges": "e9d6eec1aafc0b79bfbe43222a61a8d565213e96f97b62d8239f33a312c75593",
+      "proof": "a1d66bebadea81476fa520c8a1f01bc7b7ab0f08d39d6436d14aec211fab5d28"
+    },
+    {
+      "step": 4,
+      "states": 735,
+      "keys": "d13f3022ecaca37deb6b32270f2e053d969fabe251061b23408f0e33b9764215",
+      "menus": "4686d74aa716b126753574621ea6dec380729aeb11ef115c565214463d44e099",
+      "variants": "12c58ef3a35432ce5e59a4cab054f56bf898446234052cdf6a82963938f323dc",
+      "edges": "50e205ce16646a080c0f905a59b064d0a2519fcbdc8f273167e797980c16780f",
+      "proof": "6700211b36788dd29e0cd2488d58223dd866794479e9155cbec95573a50dfa8a"
+    },
+    {
+      "step": 5,
+      "states": 2117,
+      "keys": "d35765a935323f064cdcfe1a9d627aa4f86a195e35d1597f651a5fc838a86d9d",
+      "menus": "6b89f8d26cbad32c4e51ed4201e1a5eb6f1bcb43ff148fe11b8bdd30a3b48a49",
+      "variants": "71ad486330ead403e2c0b2709592459509673853c8fee9e81ff1f655241b8946",
+      "edges": "dfa3fb79088715b47fcae027fb8be58152739e8a5a235a1a0c8c71b57d70f7f2",
+      "proof": "66a8e6e028f252a5a154afa1496783c036a7ebaaebd01b395a1507e080cf2d3f"
+    },
+    {
+      "step": 6,
+      "states": 5207,
+      "keys": "fcccd49525c16f11bf608a2ac200c9fb1f932d8e22a1a3519635aaece1f5e41e",
+      "menus": "dd2c9f0b87b294f66fbb229be7d754bca1c727521252282e5cc02acc25228abc",
+      "variants": "2a42fa8dad6fd6767b7ec84f3506d88325536fbd1023a81083976fdc5e01e7eb",
+      "edges": "ff3ada21427930caa3e055e1b0d8d32d95f45001aaaf99829cf73eaa107cb7dc",
+      "proof": "2c102b1c452d11f92c8674ab9f9519c6fbad968d2955cab06a3abfa8ac6c552f"
+    },
+    {
+      "step": 7,
+      "states": 11044,
+      "keys": "840aaeb49803335916a4a83b687e4fdeb73b3c6910f3ba750f045004e1be60f9",
+      "menus": "90af3ed58cdaa72ee679bc86a5ed69c69cc421b4aa69f6e683a7c404e7b535d7",
+      "variants": "09cadd31625a0ceb6e47f1fc179ff6fc2bbcc41ff8040ba827c487cc10411a61",
+      "edges": "20c0c9130cadb26108f1e9dbbbead28f15d6896511464650f1906e189cf1453a",
+      "proof": "9b7b68e869c67ef5b23ae62c3576ba4e19c38dca1dbd82b133a0c6841de445ff"
+    },
+    {
+      "step": 8,
+      "states": 21759,
+      "keys": "d1ae41358a71dd443ec4624284cf55ca6ba3c4b496b4c7700a7759bdd311f178",
+      "menus": "c087f379e6307e89c1931d80c27b9fb8a0b78976b0c86d6de4c21ec55ab2d87d",
+      "variants": "bc58864d5d110aa6f00e4809aa9f877c4c7973ba65d6966ba0c06436a837440a",
+      "edges": "c087f379e6307e89c1931d80c27b9fb8a0b78976b0c86d6de4c21ec55ab2d87d",
+      "proof": "e5c7f13e4386771c09fcc2edc6a5a687630849861f9ed337b77ad80be0006b9b"
+    }
+  ],
+  "rendered": "ca8a97653b0f03b908937908622f3c2df5e676f28119610dbe3f943706b6cd9a",
+  "paths": [
+    [
+      "KN_ledger_names",
+      "AC_platform__read_board",
+      true
+    ],
+    [
+      "KN_missing_count",
+      "AC_platform__count_shoes",
+      true
+    ],
+    [
+      "KN_platform__wet_soles",
+      "AC_platform__count_shoes",
+      true
+    ],
+    [
+      "KN_ledger_names",
+      "AC_archive__read_ledger",
+      true
+    ],
+    [
+      "KN_well_rope",
+      "AC_archive__find_receipt",
+      true
+    ],
+    [
+      "KN_well_rope",
+      "AC_well__measure_rope",
+      true
+    ],
+    [
+      "KN_missing_count",
+      "AC_whisper__listen",
+      true
+    ]
+  ]
+}

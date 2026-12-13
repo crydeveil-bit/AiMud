@@ -207,3 +207,17 @@ def test_changed_frozen_archive_or_selected_package_not_repaired(tmp_path: Path)
     with pytest.raises(ScenarioLoadError) as err:
         Store(tmp_path, new, CONFIG, [p])
     assert err.value.code == issues.E_HASH_MISMATCH and path.read_bytes() == b"{}"
+
+
+@pytest.mark.parametrize("changed", ["xp_key", "reward_key"])
+def test_relisting_keeps_keys_of_already_settled_packages(tmp_path: Path, changed: str) -> None:
+    store = opened(tmp_path)
+    store.start("p", "micro", oracle_seed=77, saved_at=NOW)
+    store.play("p", WIN, saved_at=NOW)
+    store.finish("p", abandon=False, settled_at=NOW)
+    store.upgrade(packages=[])
+    before = store.world_path.read_bytes()
+    with pytest.raises(ScenarioLoadError) as err:
+        store.upgrade(packages=[package(changed_key=changed)])
+    assert changed in err.value.message and store.world_path.read_bytes() == before
+    assert store.upgrade(packages=[package(title="重印")]) == ()

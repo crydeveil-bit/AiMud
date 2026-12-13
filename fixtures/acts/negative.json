@@ -1,0 +1,25 @@
+{
+  "risk": {"tag": "RQ_perception", "risk": "low", "outcomes_allowed": ["success", "failure"]},
+  "unsafe": ["AC_a__safe", "AC_b__safe", "AC_quay__safe", "AC_c__safe", "AC_c__east", "AC_c__west", "AC_c__north"],
+  "hidden": {"type": "end_scenario", "ending": "ED_hidden"},
+  "out_of_scope": {"when": {"op": "has", "k": "KN_a"}, "text": "你记起了旧船印。"},
+  "unmarked": "AC_a__late",
+  "pending": {"op": "at_scene", "scene": "SC_b"},
+  "overflow": {
+    "id": "CS_full", "kind": "cost", "cost_class": "CC_body",
+    "initial": 1, "tiers": [{"index": 0, "name": "轻微"}, {"index": 1, "name": "饱和"}],
+    "note": "仅改变答案路径，不改变等级。"
+  },
+  "queries": {
+    "kind": "conditional", "act": "AT_a", "trigger_mode": "once",
+    "when": {"op": "has", "k": "KN_a"},
+    "effects": [], "narration_seed": "海水灌进船舱。", "text": [{"text": "海水漫过甲板。"}],
+    "cost_tags": [
+      {"var": "CS_full", "intensity": "mid"}, {"var": "CS_full", "intensity": "mid"},
+      {"var": "CS_full", "intensity": "mid"}, {"var": "CS_full", "intensity": "mid"}
+    ]
+  },
+  "premature": {"type": "advance_act", "act": "AT_c", "entry": "SC_c"},
+  "forward": {"type": "move_to", "scene": "SC_b"},
+  "back": {"type": "move_to", "scene": "SC_a"}
+}

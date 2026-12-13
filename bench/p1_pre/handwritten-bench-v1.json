@@ -1,0 +1,21 @@
+{
+  "system": "macOS-26.5.2-arm64-arm-64bit",
+  "python": "3.12.15",
+  "revision": "fe0dd68",
+  "timings": {
+    "v3": 0.0018095410196110606,
+    "search": 35.84906358306762,
+    "properties": 11.622873665997759,
+    "properties.dist": 1.6345003750175238,
+    "properties.reach": 2.575879165902734,
+    "properties.safe_luck": 3.5909199580783024,
+    "properties.doom": 3.809618875035085,
+    "plugin_graph": 0.022660250077024102
+  },
+  "elapsed": 47.613540542079136,
+  "states": 728004,
+  "start_rss": 40943616,
+  "peak_rss": 2476408832,
+  "retained_delta": 2415542272,
+  "bytes_per_state": 3318.034340470657
+}
