@@ -47,6 +47,21 @@ LOG = {
 }
 
 
+def test_provider_endpoint_reasoning_effort_default() -> None:
+    assert ProviderEndpoint.model_validate(ENDPOINT).reasoning_effort is None
+
+
+@pytest.mark.parametrize("effort", ["low", "medium", "high"])
+def test_provider_endpoint_reasoning_effort_accepts_valid_values(effort: str) -> None:
+    endpoint = ProviderEndpoint.model_validate({**ENDPOINT, "reasoning_effort": effort})
+    assert endpoint.reasoning_effort == effort
+
+
+def test_provider_endpoint_reasoning_effort_rejects_invalid_value() -> None:
+    with pytest.raises(ValidationError, match="reasoning_effort"):
+        ProviderEndpoint.model_validate({**ENDPOINT, "reasoning_effort": "invalid"})
+
+
 def test_llm_config_defaults_and_json() -> None:
     config = LLMConfig.model_validate(
         {

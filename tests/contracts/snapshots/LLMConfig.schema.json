@@ -41,6 +41,23 @@
           "title": "Output Usd Per Mtok",
           "type": "number"
         },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning Effort"
+        },
         "timeout_sec": {
           "default": 120,
           "maximum": 9007199254740991,

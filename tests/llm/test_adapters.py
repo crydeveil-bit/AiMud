@@ -101,6 +101,20 @@ def test_openai_response_format_and_urllib(
     assert reply.data == text and reply.cache_read_tokens == 20
 
 
+@pytest.mark.parametrize("effort", ["medium", None])
+def test_openai_reasoning_effort_payload(credential: str, effort: str | None) -> None:
+    endpoint = ProviderEndpoint.model_validate(
+        {**_endpoint("openai_compatible").model_dump(), "reasoning_effort": effort}
+    )
+    transport = Mock(return_value=(200, _openai({"content": json.dumps(_OUTPUT)})))
+    OpenAICompatibleAdapter(transport).send(endpoint, TickPlan, "system", "user", None)
+    payload = json.loads(transport.call_args.args[0].data)
+    if effort is None:
+        assert "reasoning_effort" not in payload
+    else:
+        assert payload["reasoning_effort"] == "medium"
+
+
 @pytest.mark.parametrize("suffix", ["", "/v1", "/v1/"])
 def test_anthropic_tool_and_cache_cost(credential: str, suffix: str) -> None:
     body = _encode(

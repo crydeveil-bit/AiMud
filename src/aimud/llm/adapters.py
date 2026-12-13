@@ -128,6 +128,8 @@ class OpenAICompatibleAdapter:
         }
         if temperature is not None:
             payload["temperature"] = temperature
+        if endpoint.reasoning_effort is not None:
+            payload["reasoning_effort"] = endpoint.reasoning_effort
         if self._use_tools:
             function = {"name": _TOOL, "parameters": schema.model_json_schema()}
             payload["tools"] = [{"type": "function", "function": function}]

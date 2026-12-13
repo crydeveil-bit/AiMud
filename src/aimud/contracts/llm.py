@@ -11,6 +11,7 @@ from aimud.contracts.scenario import StableKey
 from aimud.contracts.text import Text
 
 ModelTier = Literal["strong", "mid", "light"]
+ReasoningEffort = Literal["low", "medium", "high"]
 # FiniteNumber 自带输入校验器，Pydantic 默认会把其后的 ge 原样写入 Schema。
 _USD = Annotated[FiniteNumber, Field(ge=0), WithJsonSchema({"type": "number", "minimum": 0})]
 T = TypeVar("T", bound=BaseModel)
@@ -25,6 +26,7 @@ class ProviderEndpoint(ContractModel):
     output_usd_per_mtok: _USD
     cache_read_usd_per_mtok: _USD = 0.0
     timeout_sec: PositiveInt = 120
+    reasoning_effort: ReasoningEffort | None = None
 
 
 class LLMConfig(ContractModel):
