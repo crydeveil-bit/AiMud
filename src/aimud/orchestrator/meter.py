@@ -81,9 +81,16 @@ class Meter:
         path = None
         if self._review and layer == "G7" and not prompt_version.startswith("M8/"):
             self._position += 1
+            # 轻审校仅依赖当次可见材料；局部修文无需重新付费审查完全相同的批次。
+            # 保留位置区分各场景，盲测和总评仍严格按轮次隔离。
+            light = (
+                tier == "light"
+                and temperature == 0
+                and prompt_version in {"M12a/interactables.v1", "M12a/spoiler.v1"}
+            )
             key = content_digest(
                 [
-                    self._review,
+                    self.store.state.inputs if light else self._review,
                     self._position,
                     tier,
                     prompt_version,

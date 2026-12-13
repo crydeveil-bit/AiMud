@@ -96,3 +96,9 @@ def test_no_actionable_findings(scenario: Scenario, unfounded: bool) -> None:
     report, discarded = review_with_stats(scenario, llm_client=client, run_id="empty")
     assert report == CriticReport(issues=[], summary="未发现可定位问题")
     assert discarded == int(unfounded)
+
+
+def test_repeated_critic_evidence_counted_once(scenario):
+    raw = dict(issues=[_issue("SC_a", "SC_a", "SC_missing")], summary="局部建议")
+    report, dropped = review_with_stats(scenario, llm_client=FakeLLMClient([raw]), run_id="crit")
+    assert dropped == 0 and report.issues[0].refs == ["SC_a"]

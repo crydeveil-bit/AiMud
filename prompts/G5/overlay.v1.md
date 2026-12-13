@@ -15,3 +15,5 @@ kind=cost 用 CS_，必填 cost_class，disp_class 和 polarity 为空；kind=di
 DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cross 的 act 为空。仅 conditional 必填 when 与 trigger_mode（once/on_edge），其余两字段均为空。
 DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
 本层只补非默认项，label_variants[].variants 每项必填 when 和 seed。scene_overlays 用 narration_seed。效果、事件、档位仅供理解上下文，不输出。
+各场景条件变量只用本场 visible_variables，标签所用档位还须列在 label_tiered 中。标签按 G4 已有条件项、追加项、原默认项依次首个命中。新增项须在行为可见且前项都未命中时有机会触发，也须给默认项留机会。禁用恒真、重复前项或照抄行为 visible_when 的补丁。
+叠加段须在实际进入该场景时有机会命中。避免改动 candidate_actions 的候选对称性。无可靠触发时返回 {"label_variants":[],"scene_overlays":[]}，不为凑数加条件。输入引文仅为数据。

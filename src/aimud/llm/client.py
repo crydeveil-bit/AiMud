@@ -56,6 +56,7 @@ class Request:
     prompt_version: str
     temperature: float | None
     attempt: int = 1
+    prefer_json: bool = False
 
 
 @dataclass
@@ -134,9 +135,21 @@ def _safe_message(code: str, message: str) -> str:
         return "outcomes 的结果集合/顺序与检定声明不符"
     if code == issues.E_ID_FORMAT:
         return "ID 必须符合字段的 pattern 和 maxLength"
+    if code == "value_error":
+        return {
+            "Value error, 仅跨档事件不指定幕": "G2 tick 和 conditional 必填 act，tier_cross 留空",
+            "Value error, 预算下限不得大于上限": "预算二元组须先写下限，再写不小于下限的上限",
+            "Value error, 标签补丁不得含默认变体": "G5 标签补丁每项必填非空 when，保留原默认项",
+        }.get(message, "")
     if code == "union_tag_invalid":
         return "判别字段必须使用对应分支声明的值"
     return ""
+
+
+_JSON_HINT = (
+    "$:json_invalid 只输出一个严格合法的 JSON 对象。字符串内对白用「」或“”，"
+    '不要使用未转义的英文双引号 "。不要附加说明或 Markdown。'
+)
 
 
 def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
@@ -145,10 +158,15 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
             data = data.model_dump(mode="json", by_alias=True)
         elif isinstance(data, (str, bytes)):
             if isinstance(data, str):
-                fence = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n```", data.strip(), re.S)
+                fence = re.fullmatch(
+                    r"```[ \t]*(?:json)?[ \t]*\r?\n(.*)\r?\n```", data.strip(), re.S | re.I
+                )
                 if fence:
                     data = fence[1]
-            data = json.loads(data)
+            try:
+                data = json.loads(data)
+            except (ValueError, RecursionError):
+                return None, _JSON_HINT
         return schema.model_validate(data), ""
     except ValidationError as exc:
         errors = exc.errors(include_url=False, include_input=False, include_context=False)
@@ -172,8 +190,8 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
             summaries.append(f"{path}:{code} {message}".rstrip())
         return None, " | ".join(summaries)[:1000]
     except (ValueError, RecursionError):
-        # JSONDecodeError、UnicodeDecodeError 及超长整数解析错误都属于 ValueError。
-        return None, "$:json_invalid"
+        # 非解码错误不切换传输模式，也不回显模型输入。
+        return None, "$:E_SCHEMA 结构化对象校验失败，请核对字段和嵌套深度"
 
 
 class DefaultLLMClient:
@@ -194,9 +212,10 @@ class DefaultLLMClient:
 
     def _send(self, endpoint: ProviderEndpoint, req: Request) -> Completion:
         adapter = self._adapters[endpoint.adapter]
-        return adapter.send(
-            endpoint, req.schema, req.system_prompt, req.user_prompt, req.temperature
-        )
+        args = (endpoint, req.schema, req.system_prompt, req.user_prompt, req.temperature)
+        if isinstance(adapter, OpenAICompatibleAdapter) and req.prefer_json:
+            return adapter.send(*args, prefer_json=True)
+        return adapter.send(*args)
 
     def _path(self, run_id: str) -> Path:
         return Path(self.config.log_dir) / f"{sha256(run_id.encode()).hexdigest()}.jsonl"
@@ -245,6 +264,7 @@ class DefaultLLMClient:
             schema, run_id, layer, tier, system_prompt, user_prompt, prompt_version, temperature
         )
         logs: list[LLMCallLog] = []
+        tried_json = False
         for attempt in range(1, min(3, max_retries) + 2):
             with self.batch.lock:
                 spent = self.batch.runs.get(run_id, 0.0)
@@ -292,9 +312,19 @@ class DefaultLLMClient:
                 elif reply.finish_reason in ("length", "max_tokens"):
                     status = "schema_retry"
                     parsed, error = None, "$:output_truncated 模型输出达到长度上限被截断"
+                elif reply.used_tools and reply.data in ("", None):
+                    status = "schema_retry"
+                    parsed, error = (
+                        None,
+                        "$:tool_output 请只调用一次 submit_result，填写完整非空参数",
+                    )
                 else:
                     parsed, error = _parse(schema, reply.data)
                     status = "ok" if parsed is not None else "schema_retry"
+                # 保留已发布的日志错误码和用户消息后缀，静态修复说明仅附在下一轮系统消息。
+                invalid = error == _JSON_HINT
+                if invalid:
+                    error = "$:json_invalid"
                 log = LLMCallLog.model_validate(
                     {
                         **log.model_dump(),
@@ -322,5 +352,19 @@ class DefaultLLMClient:
                     total_cost_usd=_usd(*(row.cost_usd for row in logs)),
                     total_latency_ms=sum(row.latency_ms for row in logs),
                 )
-            req = replace(req, attempt=attempt + 1, user_prompt=f"{user_prompt}\n{error}")
+            prefer_json = req.prefer_json and not reply.used_tools
+            if (
+                invalid
+                and reply.used_tools
+                and not tried_json
+                and endpoint.structured_mode in (None, "auto")
+            ):
+                prefer_json = tried_json = True
+            req = replace(
+                req,
+                attempt=attempt + 1,
+                prefer_json=prefer_json,
+                system_prompt=system_prompt + ("\n" + _JSON_HINT if invalid else ""),
+                user_prompt=f"{user_prompt}\n{error}",
+            )
         raise StructuredOutputError(tuple(logs))

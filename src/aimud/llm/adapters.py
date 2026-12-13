@@ -7,7 +7,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from itertools import count
 from threading import Lock
@@ -56,6 +56,7 @@ class Completion:
     cost_usd: float = 0.0
     finish_reason: str | None = None
     refusal: bool = False
+    used_tools: bool = False
 
 
 class _StreamTimeout(TimeoutError):
@@ -109,6 +110,8 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
     content: list[str] = []
     arguments: dict[int, list[str]] = {}
     names: dict[int, str] = {}
+    call_ids: dict[str, int] = {}
+    index_ids: dict[int, str] = {}
     usage = None
     finish = None
     refusal = False
@@ -123,10 +126,10 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
             raise AdapterError("模型 SSE 选项结构无效")
         if not choices:
             continue
-        choice = choices[0]
-        if not isinstance(choice, dict):
+        if not all(isinstance(c, dict) for c in choices):
             raise AdapterError("模型 SSE 选项结构无效")
-        if choice.get("index", 0) != 0:
+        choice = next((c for c in choices if c.get("index", 0) == 0), None)
+        if choice is None:
             continue
         has_choice = True
         if choice.get("finish_reason") is not None:
@@ -148,20 +151,42 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
         for position, call in enumerate(calls):
             if not isinstance(call, dict):
                 raise AdapterError("模型 SSE 工具调用无效")
-            index = call.get("index", position)
+            call_id = call.get("id")
+            index = call.get("index")
+            if index is None:
+                if isinstance(call_id, str) and call_id:
+                    index = call_ids.get(call_id, position)
+                    if call_id not in call_ids and index in index_ids:
+                        index = len(arguments)
+                        while index in arguments:
+                            index += 1
+                elif len(arguments) == 1 and len(calls) == 1:
+                    index = next(iter(arguments))
+                else:
+                    index = position
             function = call.get("function", {})
             if type(index) is not int or index < 0 or not isinstance(function, dict):
                 raise AdapterError("模型 SSE 工具调用无效")
-            if isinstance(function.get("name"), str):
-                names[index] = function["name"]
+            if (
+                isinstance(call_id, str)
+                and call_id
+                and (
+                    call_ids.setdefault(call_id, index) != index
+                    or index_ids.setdefault(index, call_id) != call_id
+                )
+            ):
+                raise AdapterError("模型 SSE 工具索引冲突")
+            name = function.get("name")
+            if isinstance(name, str) and name and names.setdefault(index, name) != name:
+                raise AdapterError("模型 SSE 工具名称冲突")
             pieces = arguments.setdefault(index, [])
             fragment = function.get("arguments")
             if fragment is not None:
                 if not isinstance(fragment, str):
                     raise AdapterError("模型 SSE 工具参数无效")
                 pieces.append(fragment)
-    if not has_choice or (arguments and 0 not in arguments):
-        raise AdapterError("模型 SSE 缺少首个选项或工具调用")
+    if not has_choice:
+        raise AdapterError("模型 SSE 缺少首个选项")
     message: dict[str, Any] = {"content": "".join(content) if content else None}
     message["refusal"] = refusal
     if arguments:
@@ -487,6 +512,24 @@ def _tool_arguments(arguments: object, schema: dict[str, Any]) -> object:
     return arguments
 
 
+def _message_data(message: dict[str, Any], schema: dict[str, Any]) -> object:
+    calls = message.get("tool_calls")
+    if not calls:
+        return message.get("content")
+    # 只接受唯一的目标函数。部分兼容端点省略函数名，或只发工具头、正文放在 content。
+    if not isinstance(calls, list) or not all(isinstance(call, dict) for call in calls):
+        raise AdapterError("模型工具调用结构无效")
+    functions = [call.get("function", {}) for call in calls]
+    named = [fn for fn in functions if fn.get("name") == _TOOL]
+    candidates = named or [fn for fn in functions if not fn.get("name")]
+    if len(candidates) != 1:
+        return ""  # 歧义输出交给 L0 记账重试，不能拼接不同调用。
+    arguments = candidates[0].get("arguments")
+    if arguments is None or (isinstance(arguments, str) and not arguments.strip()):
+        return message.get("content") or ""
+    return _tool_arguments(arguments, schema)
+
+
 class OpenAICompatibleAdapter:
     """默认强制函数调用；支持原生 response_format 的端点也可选择 JSON Schema。"""
 
@@ -503,7 +546,7 @@ class OpenAICompatibleAdapter:
     ) -> None:
         self._transport = transport or _http
         self._use_tools = use_tools
-        self._modes: dict[tuple[str, str, str, bool], str] = {}
+        self._modes: dict[tuple[str, str, str, bool, str], str] = {}
         self._mode_lock = Lock()
         self._max_http_retries = max_http_retries
         self._max_timeout_retries = max_timeout_retries
@@ -518,6 +561,8 @@ class OpenAICompatibleAdapter:
         system_prompt: str,
         user_prompt: str,
         temperature: float | None,
+        *,
+        prefer_json: bool = False,
     ) -> Completion:
         if endpoint.adapter != "openai_compatible":
             raise AdapterError("端点与 OpenAI 适配器不匹配")
@@ -541,19 +586,27 @@ class OpenAICompatibleAdapter:
             payload["stream_options"] = {"include_usage": True}
         raw_schema = schema.model_json_schema()
         url = f"{endpoint.base_url.rstrip('/')}/chat/completions"
-        key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, self._use_tools)
+        policy = endpoint.structured_mode or "auto"
+        tools = policy == "tools" or (policy == "auto" and self._use_tools)
+        key = (endpoint.base_url, endpoint.model_id, schema.__qualname__, tools, policy)
         modes = ["raw"]
-        if "$defs" in raw_schema or _simplify_wire_schema(raw_schema) != raw_schema:
+        if policy == "json_object":
+            modes = ["json"]
+        elif "$defs" in raw_schema or _simplify_wire_schema(raw_schema) != raw_schema:
             # 递归分支简化为空对象时，受限解码器可能禁止输出 args 等必填字段。
-            if self._use_tools and not _cyclic_defs(raw_schema.get("$defs", {})):
+            if tools and not _cyclic_defs(raw_schema.get("$defs", {})):
                 modes.append("simplified")
-            modes.append("json")
+            if policy == "auto":
+                modes.append("json")
         with self._mode_lock:
             cached = self._modes.get(key)
         if cached in modes:
             start = modes.index(cached)
             modes = modes[start:] + modes[:start]
 
+        # 语法重试只影响此次生成；端点拒绝 JSON 模式时仍可走原工具路径。
+        if prefer_json and policy == "auto":
+            modes = ["json", *(m for m in modes if m != "json")]
         for mode in modes:
             wire = payload.copy()
             if mode != "raw":
@@ -569,7 +622,7 @@ class OpenAICompatibleAdapter:
                 ]
             if mode == "json":
                 wire["response_format"] = {"type": "json_object"}
-            elif self._use_tools:
+            elif tools:
                 params = raw_schema if mode == "raw" else _simplify_wire_schema(raw_schema)
                 function = {"name": _TOOL, "parameters": params}
                 wire["tools"] = [{"type": "function", "function": function}]
@@ -596,9 +649,10 @@ class OpenAICompatibleAdapter:
                     raise
                 continue
             reply = self._parse_completion(endpoint, envelope, raw_schema)
-            with self._mode_lock:
-                self._modes[key] = mode
-            return reply
+            if not prefer_json:
+                with self._mode_lock:
+                    self._modes[key] = mode
+            return replace(reply, used_tools="tools" in wire)
         raise AssertionError("缺少请求模式")
 
     @staticmethod
@@ -611,10 +665,7 @@ class OpenAICompatibleAdapter:
                 "cached_tokens", usage.get("prompt_cache_hit_tokens", 0)
             )
             message = envelope["choices"][0]["message"]
-            if message.get("tool_calls"):
-                data = _tool_arguments(message["tool_calls"][0]["function"]["arguments"], schema)
-            else:
-                data = message.get("content")
+            data = _message_data(message, schema)
             # OpenAI 的 prompt_tokens 已含缓存命中量。
             return _completion(
                 endpoint,
@@ -659,6 +710,8 @@ class AnthropicAdapter:
     ) -> Completion:
         if endpoint.adapter != "anthropic":
             raise AdapterError("端点与 Anthropic 适配器不匹配")
+        if endpoint.structured_mode == "json_object":
+            raise AdapterError("Anthropic 适配器不支持 json_object")
         if endpoint.stream:
             raise AdapterError("Anthropic 适配器不支持 stream=True")
         payload: dict[str, Any] = {

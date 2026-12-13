@@ -24,7 +24,7 @@ def review_with_stats(
     known = frozenset(_all_defined_ids(sc))
     kept = []
     for issue in report.issues:
-        refs = [ref for ref in issue.refs if ref in known]
+        refs = list(dict.fromkeys(ref for ref in issue.refs if ref in known))
         if refs:
             kept.append(issue.model_copy(update={"refs": refs}))
     return CriticReport(issues=kept, summary=report.summary), len(report.issues) - len(kept)

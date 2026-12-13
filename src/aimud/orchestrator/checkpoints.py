@@ -51,6 +51,7 @@ class Ref(BaseModel):
     digest: Digest
     parents: list[Digest]
     context: Digest | None = None
+    revision: Digest | None = None
 
 
 class Manifest(BaseModel):
@@ -93,7 +94,8 @@ class Checkpoints:
         atomic_write(self.index, self.state.model_dump_json().encode())
 
     def _path(self, ref: Ref) -> Path:
-        return self.root / f"{ref.layer}-{ref.digest[:12]}.json"
+        suffix = f"-{ref.revision}" if ref.revision else ""
+        return self.root / f"{ref.layer}-{ref.digest[:12]}{suffix}.json"
 
     def save[T](
         self, key: str, value: LayerEnvelope[T], context: str | None = None
@@ -106,9 +108,14 @@ class Checkpoints:
         path = self._path(ref)
         data = value.model_dump_json(by_alias=True).encode()
         if path.exists():
-            old = LayerEnvelope[Any].model_validate_json(path.read_bytes())
+            previous = path.read_bytes()
+            old = LayerEnvelope[Any].model_validate_json(previous)
             if old.content_hash != value.content_hash:
                 raise ValueError(E_HASH_MISMATCH)
+            # 相同内容重新绑定到不同父节点时，旧索引仍须指向完整的旧信封。
+            if previous != data:
+                ref.revision = sha256(data).hexdigest()
+                path = self._path(ref)
         atomic_write(path, data)
         self.state.entries[key] = ref
         self.flush()
@@ -126,7 +133,10 @@ class Checkpoints:
         if not path.is_file():
             return None
         # JSON Schema 与 LayerEnvelope 的 JCS 摘要双重检查。
-        document = LayerEnvelope[Any].model_validate_json(path.read_bytes())
+        data = path.read_bytes()
+        if ref.revision and sha256(data).hexdigest() != ref.revision:
+            raise ValueError(E_HASH_MISMATCH)
+        document = LayerEnvelope[Any].model_validate_json(data)
         item = schema.model_validate(document.content)
         raw = LayerEnvelope[T].model_validate({**document.model_dump(), "content": item})
         if raw.content_hash != ref.digest or raw.layer != ref.layer or raw.parents != ref.parents:

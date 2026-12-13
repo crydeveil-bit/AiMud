@@ -175,3 +175,42 @@ def test_rendered_non_text_never_requests_structural_patch(source, refs, level):
     directive = decide(source, failure(codes.E_DEAD_ACTION, *refs), client)
     assert directive.level == level and directive.action == "rollback"
     assert not client.calls
+
+
+def test_single_mid_failure_returns_to_scene_without_m8(source):
+    client = FakeLLMClient([])
+    cp = next(c for c in source.structure.archetype_data.choice_points if c.stage == "mid")
+    result = decide(strip_texts(source), failure(codes.E_CP_MID_NO_EFFECT, cp.id), client)
+    assert (result.level, result.target_layer, result.affected_scenes) == ("L2", "G4", [cp.scene])
+    assert not client.calls
+
+
+def test_journal_repair_supplies_exact_op_and_facts(source):
+    k = source.qualities.knowledge[0]
+    patch = dict(
+        scope="global",
+        mode="text_only",
+        ops=[dict(op="set_journal", knowledge=k.id, journal="一页旧记录。")],
+    )
+    client = FakeLLMClient([patch])
+    result = decide(source, failure(codes.E_SPOILER_TERM, k.id + "/journal", "0"), client)
+    assert result.level == "T"
+    payload = json.loads(client.calls[0].user_prompt)
+    row = next(item for item in payload["target"]["slots"] if item.get("knowledge") == k.id)
+    assert row["op"] == "set_journal" and "slot" not in row
+    assert row["limit"] == 60 and row["allowed_facts"] == sorted(k.fact_refs)
+
+
+def test_repair_feedback_removes_free_text_but_keeps_full_outcome_paths(source):
+    slot = "AC_a__inspect/outcome/success/text"
+    patch = dict(
+        scope="SC_a",
+        mode="text_only",
+        ops=[dict(op="set_text_slot", slot=slot, text="旧柜发出轻响。")],
+    )
+    client = FakeLLMClient([patch])
+    error = failure(codes.E_STYLE_FORBIDDEN, slot, "0", "Authorization: Bearer secret")
+    decide(source, error.model_copy(update={"message": "private-body"}), client)
+    payload = client.calls[0].user_prompt
+    assert json.loads(payload)["issues"][0]["refs"] == [slot, "0"]
+    assert "secret" not in payload and "private-body" not in payload

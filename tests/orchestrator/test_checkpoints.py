@@ -114,3 +114,45 @@ def test_tampered_trial_cannot_count_as_hit(tmp_path):
     atomic_write(path, json.dumps(data).encode())
     with pytest.raises(ValidationError, match="content_hash"):
         ask(FakeLLMClient([]))
+
+
+def test_rebind_keeps_previous_manifest_readable_if_flush_fails(tmp_path, monkeypatch):
+    store = Checkpoints(tmp_path, "a" * 64)
+    old = sample_seed_card(SPEC)
+    context = "b" * 64
+    store.save("G0", old, context)
+
+    def fail():
+        raise OSError("simulated interruption")
+
+    monkeypatch.setattr(store, "flush", fail)
+    with pytest.raises(OSError):
+        store.load("G0", SeedCard, ["c" * 64], context=context)
+    resumed = Checkpoints(tmp_path, "a" * 64)
+    assert resumed.load("G0", SeedCard, [], context=context) == old
+    rebound = resumed.load("G0", SeedCard, ["c" * 64], context=context)
+    assert rebound.content == old.content
+    assert (
+        Checkpoints(tmp_path, "a" * 64).load("G0", SeedCard, ["c" * 64], context=context) == rebound
+    )
+
+
+def test_identical_light_material_reused_across_text_edits_only(tmp_path):
+    from aimud.contracts.pipeline import ContentPrefs
+    from aimud.orchestrator.meter import Meter
+
+    client = FakeLLMClient([{}, {}, {}])
+    meter = Meter(client, "r", Checkpoints(tmp_path, "a" * 64))
+    for i, body in enumerate(("same", "same", "changed")):
+        meter.begin_review([str(i) * 64])
+        meter.generate_structured(
+            ContentPrefs,
+            run_id="r",
+            layer="G7",
+            tier="light",
+            system_prompt="review",
+            user_prompt=body,
+            prompt_version="M12a/spoiler.v1",
+            temperature=0.0,
+        )
+    assert [r.user_prompt for r in client.calls] == ["same", "changed"]

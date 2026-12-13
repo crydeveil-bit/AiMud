@@ -293,3 +293,21 @@ def test_cannot_change_exits_even_with_valid_scene_id(inputs):
 
     with pytest.raises(StructuredOutputError):
         generate_g3(*inputs, llm_client=FakeLLMClient(callback), run_id="g3")
+
+
+def test_impossible_menu_entity_rejected_before_g4(inputs):
+    spec, card, truth, plan, scale = inputs
+    entity = next(e for e in truth.content.entities if e.id == "EN_stamp")
+    prefs = spec.content_prefs.model_copy(
+        update={"banned_elements": [entity.name, *entity.aliases]}
+    )
+    spec = spec.model_copy(update={"content_prefs": prefs})
+
+    def answer(req):
+        assert "EN_stamp" in json.loads(req.user_prompt)["unavailable_interactables"]
+        data = respond(req)
+        data["scenes"][0]["interactables"] = ["EN_stamp"]
+        return data
+
+    with pytest.raises(GateError, match=issues.E_INTERACTABLE_UNCOVERED):
+        generate_g3(spec, card, truth, plan, scale, llm_client=FakeLLMClient(answer), run_id="g3")

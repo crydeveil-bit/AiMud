@@ -345,7 +345,9 @@ def test_g7_blind_failure_rolls_back_one_scene_and_revalidates_structure(
         for i, req in enumerate(retried, second)
         if req.layer == "G6"
     ]
-    assert mid in {scope for _, scope in renders} <= {mid, "global"}
+    assert {scope for _, scope in renders} == {mid, "global"}
+    for i, _ in renders:
+        assert issues.M_BLIND_INFERENCE_FAIL in json.loads(client.calls[i].user_prompt)["feedback"]
     assert any(second < i <= renders[0][0] and not full for i, full in validations)
     assert any(i > renders[-1][0] and full for i, full in validations)
     assert sum(req.prompt_version == "M12a/blind.v1" for req in retried) >= 18
@@ -479,3 +481,174 @@ def test_rollback_resets_local_retries_preserving_total_and_cap(tmp_path):
         assert not {"L1", "T"} & run.state.retries.keys()
     with pytest.raises(pipeline.GateError):
         run._rollback(directive, [error])
+
+
+def test_pressure_rollback_survives_macro_retry_and_reaches_g4_only(tmp_path, monkeypatch, caplog):
+    gates = pipeline._Run._gates
+    failed = False
+    pressure = issues.metric_code("clock_pressure", True)
+
+    def inject(run, sc, graph, full):
+        nonlocal failed
+        analysis, errors = gates(run, sc, graph, full)
+        if not failed and not full:
+            failed = True
+            errors.extend(
+                [
+                    pipeline.Issue(
+                        code=pressure,
+                        severity="error",
+                        layer="V4",
+                        refs=["clock_pressure"],
+                        message="指标 clock_pressure = 4/15，secret-provider",
+                    ),
+                    pipeline.Issue(
+                        code=issues.E_CP_MID_NO_EFFECT,
+                        severity="error",
+                        layer="V4",
+                        refs=["CP_mid", "Authorization: Bearer secret"],
+                        message="secret-body",
+                    ),
+                ]
+            )
+        return analysis, errors
+
+    monkeypatch.setattr(pipeline._Run, "_gates", inject)
+
+    def retry_macro(req):
+        data = respond(req)
+        if req.layer == "G2" and pressure in req.user_prompt:
+            data["acts"][0]["order"] = 1
+        return data
+
+    client = FakeLLMClient(retry_macro)
+    assert_frozen(compile_run(tmp_path, client))
+    macros = [i for i, r in enumerate(client.calls) if r.layer == "G2"]
+    assert len(macros) == 3
+    assert "G2 E_STRUCTURE" in caplog.text and "secret" not in caplog.text
+    for i, r in enumerate(client.calls):
+        if r.layer not in {"G2", "G3", "G4", "G5", "G6"}:
+            continue
+        feedback = json.loads(r.user_prompt).get("feedback", "")
+        assert "secret" not in feedback
+        if i == macros[1] or (i > macros[-1] and r.layer == "G4"):
+            assert pressure in feedback and "4/15" in feedback
+            assert issues.E_CP_MID_NO_EFFECT in feedback
+        elif r.layer != "G2":
+            assert not feedback
+    assert json.loads((tmp_path / "r" / "checkpoints.json").read_bytes())["scene_feedback"] == {}
+
+
+def test_mid_local_gate_only_retries_own_scene(tmp_path, caplog):
+    changed = False
+
+    def fail_once(req):
+        nonlocal changed
+        data = respond(req)
+        if req.layer == "G4" and not changed:
+            payload = json.loads(req.user_prompt)
+            if "CP_mid" in payload["contract"]["choice_points"]:
+                changed = True
+                ids = {c["action"] for c in data["choice_candidates"]}
+                for action in data["actions"]:
+                    if action["id"] in ids:
+                        action["outcomes"][0][1]["effects"] = [
+                            dict(type="set_flag", var="FL_mid", value=True)
+                        ]
+        return data
+
+    client = FakeLLMClient(fail_once)
+    assert_frozen(compile_run(tmp_path, client))
+    assert "G4 E_CP_MID_NO_EFFECT" in caplog.text
+    assert sum(r.layer == "G2" for r in client.calls) == 1
+    assert sum(r.layer == "G4" for r in client.calls) == 12
+    assert sum(issues.E_CP_MID_NO_EFFECT in r.user_prompt for r in client.calls) == 1
+
+
+def test_text_failures_rerender_only_affected_shard_after_resume(tmp_path):
+    scene = "SC_a0_n0"
+    slot = scene + "/first_visit"
+    calls = []
+
+    def reject(req):
+        payload = json.loads(req.user_prompt)
+        if req.prompt_version == "M8/patch.v1":
+            calls.append(payload)
+            assert "！" in payload["forbidden_terms"]
+            assert payload["target"]["scenes"].keys() == {scene}
+            item = next(r for r in payload["target"]["slots"] if r["slot"] == slot)
+            assert item["limit"] == 220 and item["sampled"]
+            assert item["op"] == "set_text_slot" and "allowed_facts" in item
+            return dict(
+                mode="text_only",
+                scope=scene,
+                ops=[dict(op="set_text_slot", slot=slot, variant_index=0, text="旧柜响了！")],
+            )
+        reply = respond(req)
+        if req.layer == "G6" and payload["scope"] == scene:
+            if calls:
+                raise TimeoutError("interrupt rerender")
+            for row in reply["variants"]:
+                if row["slot"] == slot:
+                    row["text"] = "旧柜响了！"
+        return reply
+
+    first = FakeLLMClient(reject)
+    result = compile_run(tmp_path, first)
+    assert result.status == "failed" and len(calls) == 3
+    assert "补丁没有改变目标" in calls[1]["feedback"]
+    path = tmp_path / "r/checkpoints.json"
+    state = json.loads(path.read_bytes())
+    assert state["retries"]["L2"] == 1 and "L4" not in state["retries"]
+    assert issues.E_STYLE_FORBIDDEN in state["scene_feedback"]["G6"]
+    resumed = FakeLLMClient(respond)
+    assert_frozen(compile_run(tmp_path, resumed))
+    assert [q.layer for q in resumed.calls if q.layer != "G7"] == ["G6"]
+    payload = json.loads(resumed.calls[0].user_prompt)
+    assert payload["scope"] == scene and issues.E_STYLE_FORBIDDEN in payload["feedback"]
+    assert not json.loads(path.read_bytes())["scene_feedback"]
+
+
+def test_hints_persist_across_resumed_macro_and_clear_after_scenes(tmp_path):
+    identity = pipeline.content_digest(SPEC)
+    run = pipeline._Run(
+        SPEC, CATALOG, FakeLLMClient([]), "r", pipeline.Checkpoints(tmp_path, identity)
+    )
+    issue = pipeline.Issue(
+        code=issues.E_CP_MID_NO_EFFECT,
+        severity="error",
+        layer="V4",
+        refs=["CP_mid"],
+        message="private",
+    )
+    run._rollback(
+        pipeline.RepairDirective(level="L3", action="rollback", target_layer="G2", reason="macro"),
+        [issue],
+    )
+    client = FakeLLMClient(respond)
+    resumed = pipeline._Run(SPEC, CATALOG, client, "r", pipeline.Checkpoints(tmp_path, identity))
+    resumed._generate(pipeline.sample_seed_card(SPEC))
+    for request in client.calls:
+        feedback = json.loads(request.user_prompt).get("feedback", "")
+        assert "private" not in feedback
+        assert (issue.code in feedback) == (request.layer in {"G2", "G4"})
+    state = pipeline.Checkpoints(tmp_path, identity).state
+    assert not state.feedback and not state.feedback_target and not state.scene_feedback
+
+
+def test_local_structural_repair_must_still_fit_original_contract(tmp_path):
+    from aimud.repair import PatchScopeError
+
+    run = pipeline._Run(
+        SPEC,
+        CATALOG,
+        FakeLLMClient(respond),
+        "r",
+        pipeline.Checkpoints(tmp_path, pipeline.content_digest(SPEC)),
+    )
+    graph, draft = run._generate(pipeline.sample_seed_card(SPEC))
+    scene = draft.content.scenes[0]
+    run._check_local_patch(draft.content, graph.content, scene.id)
+    scene.actions.clear()
+    with pytest.raises(PatchScopeError, match=issues.E_DIM_LIMIT):
+        run._check_local_patch(draft.content, graph.content, scene.id)

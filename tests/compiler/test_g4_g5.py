@@ -264,3 +264,35 @@ def test_overlay_references(inputs, expansions, case, code):
         generate_overlay(plan, g3, expansions, llm_client=FakeLLMClient([raw]), run_id="r")
     if case == "local":
         assert "OV_a0_n0__xxx" in str(exc.value)
+
+
+def test_mid_equal_consequences_fail_locally_despite_different_text(inputs):
+    contract = next(c for c in inputs[2].content.contracts if "CP_mid" in c.choice_points)
+    raw = scene(contract.model_dump(mode="json"))
+    ids = {candidate["action"] for candidate in raw["choice_candidates"]}
+    for action in raw["actions"]:
+        if action["id"] in ids:
+            block = action["outcomes"][0][1]
+            block["effects"] = [dict(type="set_flag", var="FL_mid", value=True)]
+            block["narration_seed"] = action["id"]
+    client = FakeLLMClient([raw])
+    with pytest.raises(GateError, match=issues.E_CP_MID_NO_EFFECT) as exc:
+        generate_scene(contract.scene, *inputs, llm_client=client, run_id="r")
+    assert exc.value.issues[0].refs == [contract.scene, "CP_mid"]
+    payload = json.loads(client.calls[0].user_prompt)
+    assert payload["mid_consume_flags"] == ["FL_mid"]
+    assert "4–7" in payload["timing_guidance"]
+    assert payload["survival"]["safe_endings"] == ["ED_safe"]
+
+
+def test_repeated_label_condition_rejected_in_g5(inputs, expansions):
+    _, plan, g3 = inputs
+    patch = dict(
+        action="AC_a0_n0__stamp", variants=[dict(when=dict(op="has", k="KN_mark"), seed="戳记")]
+    )
+    client = FakeLLMClient([dict(label_variants=[patch, patch])])
+    with pytest.raises(GateError, match=issues.E_TEXT_DEAD_VARIANT):
+        generate_overlay(plan, g3, expansions, llm_client=client, run_id="r")
+    payload = json.loads(client.calls[0].user_prompt)
+    assert "KN_mark" in payload["scenes"][0]["visible_variables"]
+    assert any(s["candidate_actions"] for s in payload["scenes"])

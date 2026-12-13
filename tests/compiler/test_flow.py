@@ -162,3 +162,31 @@ def test_merge_binds_nested_ending_scene():
         sc.endings[0].text[0].when.args[0].scene
         == graph.content.bound_macro.entry_slot_bindings["lobby"]
     )
+
+
+def test_render_guidance_and_global_completeness():
+    from pydantic_core import to_jsonable_python
+
+    from aimud.text_gates.code_gates import FORBIDDEN_TERMS
+
+    from .sample import render
+
+    card, t, m, g, parts, o = layers()
+    draft = merge_structural(SPEC, card, t, m, g, parts, o)
+    analysis = analyzed(materialize_structural_preview(draft.content))
+    jobs = render_jobs(draft, g, analysis)
+    assert all(job.payload["forbidden_terms"] == FORBIDDEN_TERMS for job in jobs)
+    groups = [group for job in jobs for group in job.payload["candidate_groups"]]
+    assert {group["id"] for group in groups} == {"CP_mid", "CP_final"}
+    for job in jobs:
+        for row in job.payload["slots"]:
+            assert row["limit"] > 0 and "allowed_facts" in row and "forbidden_terms" in row
+            if row["slot"].endswith("/label"):
+                assert row["limit"] == 24
+    job = jobs[-1]
+    limits = {row["slot"]: row["limit"] for row in job.payload["fixed_slots"]}
+    assert limits["KN_mark/journal"] == limits["AT_hall/goal_text"] == 60
+    output = render(to_jsonable_python(job.payload))
+    output["journals"].pop("KN_mark")
+    with pytest.raises(GateError, match="KN_mark/journal"):
+        render_part(job, llm_client=FakeLLMClient([output]), run_id="r")

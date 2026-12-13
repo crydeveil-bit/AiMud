@@ -50,6 +50,9 @@ def generate_overlay(
                 "summary": contract.summary,
                 "tone_beat": contract.tone_beat,
                 "local_qualities": expansion.local_qualities,
+                "visible_variables": sorted(scopes[contract.scene].visible),
+                "label_tiered": sorted(scopes[contract.scene].allowed_tiered),
+                "candidate_actions": [c.action for c in expansion.choice_candidates],
                 "actions": [
                     {"id": a.id, "label": a.label, "visible_when": a.visible_when}
                     for a in expansion.actions
@@ -71,11 +74,22 @@ def generate_overlay(
         run_id=run_id,
         feedback=feedback,
     )
+    conditions = {
+        action.id: [v.when for v in action.label if v.when is not None]
+        for part in expansions
+        for action in part.content.actions
+    }
     for patch in reply.parsed.label_variants:
         if patch.action not in owners:
             raise GateError(issues.E_REF_MISSING, "标签行为不存在", patch.action)
         for variant in patch.variants:
-            scopes[owners[patch.action]].condition(variant.when)
+            assert variant.when is not None  # LabelVariantPatch 保证条件非空
+            scopes[owners[patch.action]].condition(variant.when, budget=True)
+            if variant.when in conditions[patch.action]:
+                raise GateError(
+                    issues.E_TEXT_DEAD_VARIANT, "标签条件与前项重复，删除该补丁", patch.action
+                )
+            conditions[patch.action].append(variant.when)
     seen = set()
     for overlay in reply.parsed.scene_overlays:
         if overlay.id in seen:
@@ -90,7 +104,8 @@ def generate_overlay(
                 issues.E_LOCAL_SCOPE,
                 f"局部编号必须使用本场景前缀 {expected}__"
                 f"（原样保留 SC_ 后的下划线，例如 OV_{expected}__xxx）",
-                overlay.id, overlay.scene,
+                overlay.id,
+                overlay.scene,
             )
         scopes[overlay.scene].condition(overlay.when)
     return envelope("G5", reply.parsed, parents, reply)

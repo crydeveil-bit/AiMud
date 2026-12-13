@@ -764,3 +764,100 @@ def test_anthropic_terminal_metadata(credential):
     reply = AnthropicAdapter(transport).send(endpoint, TickPlan, "s", "u", None)
     assert reply.finish_reason == "refusal" and reply.refusal
     assert json.loads(transport.call_args.args[0].data)["max_tokens"] == 5000
+
+
+def test_structured_mode_explicit_policy_isolated_from_cache(credential):
+    transport = Mock(return_value=(200, _openai({"content": "{}"})))
+    adapter = OpenAICompatibleAdapter(transport, use_tools=False)
+    endpoint = _endpoint("openai_compatible")
+    for mode in ("json_object", "tools", "auto", None):
+        adapter.send(
+            endpoint.model_copy(update={"structured_mode": mode}), MacroPlan, "s", "u", None
+        )
+    direct, forced, auto, default = [json.loads(c.args[0].data) for c in transport.call_args_list]
+    assert direct["response_format"] == {"type": "json_object"} and "tools" not in direct
+    assert (
+        json.loads(direct["messages"][0]["content"].splitlines()[-1])
+        == MacroPlan.model_json_schema()
+    )
+    assert forced["tool_choice"]["function"]["name"] == "submit_result"
+    assert auto == default and auto["response_format"]["type"] == "json_schema"
+
+
+def test_forced_tools_never_falls_back_to_json(credential):
+    transport = Mock(return_value=(400, b""))
+    endpoint = _endpoint("openai_compatible").model_copy(update={"structured_mode": "tools"})
+    with pytest.raises(AdapterError, match="400"):
+        OpenAICompatibleAdapter(transport).send(endpoint, Truth, "s", "u", None)
+    assert transport.call_count == 2
+    assert all("tools" in json.loads(c.args[0].data) for c in transport.call_args_list)
+
+
+def test_stream_missing_indices_split_calls_by_id(credential):
+    body = _sse(
+        _delta(tool_calls=[{"id": "a", "function": {"name": "other", "arguments": "wrong"}}]),
+        _delta(
+            tool_calls=[{"id": "b", "function": {"name": "submit_result", "arguments": '{"tick":'}}]
+        ),
+        _delta(tool_calls=[{"id": "b", "function": {"arguments": "1}"}}]),
+        {"usage": {"prompt_tokens": 10, "completion_tokens": 2}},
+    )
+    reply = OpenAICompatibleAdapter(Mock(return_value=(200, body))).send(
+        _stream_endpoint(), TickPlan, "s", "u", None
+    )
+    assert reply.data == '{"tick":1}'
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_empty_tool_arguments_use_content_only_when_unambiguous(credential, stream):
+    endpoint = _endpoint("openai_compatible").model_copy(update={"stream": stream})
+
+    def send(args):
+        message = {
+            "content": "{}",
+            "tool_calls": [{"function": {"name": "submit_result", "arguments": a}} for a in args],
+        }
+        body = (
+            _sse(_delta(**message), {"usage": {"prompt_tokens": 10, "completion_tokens": 2}})
+            if stream
+            else _openai(message)
+        )
+        return OpenAICompatibleAdapter(Mock(return_value=(200, body))).send(
+            endpoint, TickPlan, "s", "u", None
+        )
+
+    assert send([" "]).data == "{}"
+    assert send(["{"]).data == "{"
+    ambiguous = send(["{}", "{}"])
+    assert ambiguous.data == "" and ambiguous.output_tokens > 0
+
+
+def test_concurrent_json_preference_does_not_change_cached_wire(credential):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    barrier = Barrier(2)
+    wires = {}
+
+    def send(request, timeout):
+        payload = json.loads(request.data)
+        key = payload["messages"][1]["content"]
+        wires[key] = payload
+        if key != "after":
+            barrier.wait(timeout=5)
+        return 200, _openai({"content": "{}"})
+
+    adapter = OpenAICompatibleAdapter(send)
+    endpoint = _endpoint("openai_compatible")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        calls = [
+            pool.submit(
+                adapter.send, endpoint, TickPlan, "s", key, None, prefer_json=key == "retry"
+            )
+            for key in ("retry", "normal")
+        ]
+        for call in calls:
+            call.result()
+    adapter.send(endpoint, TickPlan, "s", "after", None)
+    assert wires["retry"]["response_format"] == {"type": "json_object"}
+    assert "tools" in wires["normal"] and "tools" in wires["after"]

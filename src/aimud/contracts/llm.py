@@ -32,6 +32,7 @@ class ProviderEndpoint(ContractModel):
     reasoning_effort: ReasoningEffort | None = None
     thinking: ThinkingMode | None = None
     stream: bool = False
+    structured_mode: Literal["auto", "tools", "json_object"] | None = None
 
 
 class LLMConfig(ContractModel):

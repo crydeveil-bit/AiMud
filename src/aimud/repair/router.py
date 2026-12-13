@@ -1,20 +1,24 @@
 """只提出补丁或回退请求，重验与重跑由 M10 统一负责。"""
 
 import json
+import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Literal
 
 from aimud.contracts import issues as codes
+from aimud.contracts.analysis import Analysis
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.patch import PatchSet, RepairDirective
-from aimud.contracts.pipeline import Layer, StructuralScenario
+from aimud.contracts.pipeline import Layer, SceneContract, StructuralScenario
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.repair.deterministic import deterministic_fix
 from aimud.repair.patcher import PatchScopeError, validate_patch_scope
+from aimud.text_gates.code_gates import FORBIDDEN_TERMS
+from aimud.text_gates.guidance import repair_target
 
 type Target = StructuralScenario | Scenario
 _TEXT = {
@@ -64,19 +68,34 @@ _CROSS = {
 }
 
 
+def safe_issue_refs(issue: Issue) -> list[str]:
+    """只向重试传递编号、完整文本位路径及变体序号，不回传自由文本。"""
+    return [
+        ref
+        for ref in issue.refs
+        if re.fullmatch(r"[A-Z]{2}_[a-z0-9_]{1,64}(?:/[a-z_]{1,20}){0,3}|[0-9]{1,6}", ref)
+    ]
+
+
 def _affected(target: Target, issues: Sequence[Issue]) -> list[str]:
     owners = {s.id: s.id for s in target.scenes}
     owners.update({a.id: s.id for s in target.scenes for a in s.actions})
     owners.update({o.id: o.scene for o in target.overlays})
     owners.update({cp.id: cp.scene for cp in target.structure.archetype_data.choice_points})
+    for item in (
+        *target.events,
+        *target.qualities.knowledge,
+        *target.qualities.progress,
+        *target.qualities.flags,
+    ):
+        if slug := local_scene_slug(item.id):
+            owners[item.id] = "SC_" + slug
     found = set()
     for issue in issues:
         for ref in issue.refs:
             key = ref.partition("/")[0]
             if key in owners:
                 found.add(owners[key])
-            elif "_" in key and (slug := local_scene_slug(key)):
-                found.add("SC_" + slug)
         if issue.trace and issue.trace[-1].action in owners:
             found.add(owners[issue.trace[-1].action])
     return [s.id for s in target.scenes if s.id in found]
@@ -92,17 +111,33 @@ def _ask(
     *,
     feedback: str = "",
     content_prefs: Sequence[str] = (),
+    analysis: Analysis | None = None,
+    contracts: Sequence[SceneContract] = (),
 ) -> PatchSet:
     version, prompt = load_prompt("M8", "patch", 1)
-    payload = {
+    payload: dict[str, object] = {
         "scope": scope,
         "mode": mode,
-        "issues": [i.model_dump(mode="json") for i in issues],
-        "target": target.model_dump(mode="json", by_alias=True),
+        "issues": [
+            {"code": i.code, "layer": i.layer, "severity": i.severity, "refs": safe_issue_refs(i)}
+            for i in issues
+        ],
     }
     if feedback:
         payload["feedback"] = feedback
-    if mode == "text_only":
+    if mode == "structural":
+        payload["target"] = target.model_dump(mode="json", by_alias=True)
+        if contracts:
+            payload["contract"] = next(
+                (c.model_dump(mode="json", by_alias=True) for c in contracts if c.scene == scope),
+                None,
+            )
+    else:
+        assert isinstance(target, Scenario)
+        payload["target"] = repair_target(
+            target, analysis, contracts, scope, issues, _affected(target, issues)
+        )
+        payload["forbidden_terms"] = FORBIDDEN_TERMS
         if content_prefs:
             payload["content_prefs"] = list(content_prefs)
         payload["style_guide"] = (
@@ -132,7 +167,10 @@ def decide_repair(
     retries_in_stage: int,
     feedback: str = "",
     content_prefs: Sequence[str] = (),
+    analysis: Analysis | None = None,
+    contracts: Sequence[SceneContract] = (),
     overlay_variants: Collection[tuple[str, str]] = (),
+    allow_rerender: bool = False,
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -150,6 +188,8 @@ def decide_repair(
         )
 
     if retries_in_stage >= 3 or kinds & _TRUTH:
+        if allow_rerender and kinds <= _TEXT and isinstance(target, Scenario):
+            return rollback("L2", "G6")
         return rollback("L4")
     if kinds <= _TEXT and isinstance(target, Scenario):
         scope = (
@@ -166,12 +206,16 @@ def decide_repair(
             run_id,
             feedback=feedback,
             content_prefs=content_prefs,
+            analysis=analysis,
+            contracts=contracts,
         )
         return RepairDirective(
             level="T", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
         )
     if kinds & _MACRO:
         return rollback("L3")
+    if len(scenes) == 1 and kinds <= {codes.E_CP_MID_NO_EFFECT, codes.E_CP_FINAL_NO_EFFECT}:
+        return rollback("L2", "G4")
     if kinds == {codes.E_TEXT_DEAD_VARIANT}:
         overlays = {o.id for o in target.overlays}
         local = [
@@ -189,7 +233,7 @@ def decide_repair(
         return rollback("L2" if scenes else "L3")
     if kinds & _CROSS or len(scenes) > 1:
         return rollback("L2")
-    if fixed := deterministic_fix(target, issues):
+    if not feedback and (fixed := deterministic_fix(target, issues)):
         validate_patch_scope(target, fixed)
         return RepairDirective(
             level="L1",

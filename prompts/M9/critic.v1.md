@@ -17,3 +17,4 @@
 - 替玩家做推理总结，尤其是笔记或正文直接代答抉择题。
 
 每条问题填写 dimension、severity、refs、message、suggestion。严重破坏推理成立性或玩法体验的问题用 error，局部质量建议用 warning。refs 按证据顺序引用剧本中实际声明的对象 ID，如场景、行为、事实或抉择点。不可使用猜测的 ID、文本位路径、数组下标或原文片段充当 ID。message 说明证据和影响，suggestion 给出可执行的局部修改方向。无证据时不要凑数，全部通过时 issues 留空。summary 用简体中文概括关键判断。
+仅返回 JSON 对象，如 {"issues":[],"summary":"未发现有证据的问题。"}。每项 refs 为对象编号数组，message、suggestion 和 summary 均为字符串，不加额外字段。

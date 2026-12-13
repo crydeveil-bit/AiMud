@@ -186,3 +186,20 @@ def test_spoiler_batch_bounds_retry_and_order(acts, monkeypatch):
     )
     assert sizes == [12, 1, 1]
     assert [i.refs for i in found] == [[slot.name, str(i)] for i in (0, 11, 12)]
+
+
+def test_interaction_findings_preserve_all_grounded_mentions(acts):
+    sc, idx, graph = acts
+
+    def answer(request):
+        if request.prompt_version == "M12a/spoiler.v1":
+            return {"flagged": []}
+        if "甲板的铜钟没有钟舌。" in json.loads(request.user_prompt)["first_visit"]:
+            return {"undeclared": ["铜钟", "钟座", "铜钟", "forged-secret"]}
+        return {"undeclared": []}
+
+    findings = run_model_gates(
+        sc, idx, graph, contracts=[_deck_contract()], llm_client=FakeLLMClient(answer), run_id="r"
+    )
+    assert len(findings) == 1 and findings[0].refs == ["SC_b"]
+    assert "铜钟、钟座" in findings[0].message and "secret" not in findings[0].message

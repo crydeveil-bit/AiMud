@@ -11,9 +11,17 @@ from aimud.archetypes.planning import required_redundancy, validate_macro_invest
 from aimud.compiler.common import GateError, envelope, invoke
 from aimud.compiler.g3_skeleton import build_topology_skeleton
 from aimud.contracts import issues
-from aimud.contracts.conditions import CondAll, CondHas
+from aimud.contracts.conditions import CondAll, CondHas, knowledge_polarity, referenced_ids
 from aimud.contracts.config import ScaleConfig
-from aimud.contracts.effects import AdvanceAct, EndScenario, GiveItem, GrantKnowledge
+from aimud.contracts.effects import (
+    AdvanceAct,
+    EndScenario,
+    EnterInterrupt,
+    ExitInterrupt,
+    GiveItem,
+    GrantKnowledge,
+    MoveTo,
+)
 from aimud.contracts.entry import witness
 from aimud.contracts.enums import EndingType, EventKind, RewardClass, TriggerMode, is_safe_outcome
 from aimud.contracts.ids import is_local_id
@@ -22,6 +30,7 @@ from aimud.contracts.meta import Catalog
 from aimud.contracts.pipeline import (
     DraftCodexPlan,
     EndingPlan,
+    G3Artifact,
     GenSpec,
     GlobalEventDraft,
     LayerEnvelope,
@@ -30,6 +39,7 @@ from aimud.contracts.pipeline import (
     _validate_order,
 )
 from aimud.contracts.truth import Truth
+from aimud.validator.static import _effect_refs
 
 
 def _unique(values: Iterable[str]) -> None:
@@ -191,6 +201,102 @@ def _summaries(plan: MacroPlan, visible: dict[str, set[str]]) -> None:
             )
 
 
+def _check_global_refs(plan: MacroPlan, graph: G3Artifact, visible: dict[str, set[str]]) -> None:
+    """全局事件和结局不能等到 G4 再补定义。场景占位已经过 G3 绑定。"""
+    tiers = {t.id for t in plan.global_qualities.tiered}
+    variables = tiers.union(*visible.values())
+    endings = {e.id for e in plan.endings}
+    scene_act = {c.scene: c.act for c in graph.contracts}
+    crosses = Counter(c.event for t in plan.global_qualities.tiered for c in t.cross_events)
+    if crosses != Counter(e.id for e in plan.global_events if e.kind == EventKind.tier_cross):
+        raise GateError(issues.E_TIER_EVENT_REF, "cross_events 与 tier_cross 事件须按 ID 一一对应")
+
+    def check(owner: str, keys: set[str], acts: set[str]) -> None:
+        for key in sorted(keys):
+            if key.startswith("SC_"):
+                continue  # 已由场景绑定器检查
+            if key not in variables:
+                raise GateError(
+                    issues.E_REF_MISSING, "请先在 global_qualities 声明变量", owner, key
+                )
+            for act in sorted(acts):
+                if key not in tiers and key not in visible[act]:
+                    raise GateError(
+                        issues.E_ACT_SCOPE, "变量在使用幕不可见，请核对接口", owner, key, act
+                    )
+
+    ending_acts: dict[str, set[str]] = {eid: set() for eid in endings}
+    owners = {e.id: e.act for e in plan.global_events}
+    for event in graph.bound_macro.bound_global_events:
+        owner = owners[event.id]
+        acts = {owner} if owner else set(visible)
+        keys = set(referenced_ids(event.when)) if event.when else set()
+        if event.when and any(not positive for _, positive in knowledge_polarity(event.when)):
+            raise GateError(issues.E_POLARITY, "事件 when 中的 has 必须为正极性", event.id)
+        for variant in event.text:
+            if variant.when:
+                keys.update(referenced_ids(variant.when))
+        tags = [t.var for t in event.cost_tags] + [t.var for t in event.disposition_tags]
+        if len(tags) > 4:
+            raise GateError(issues.E_QUERY_LIMIT, "单事件两类标签合计不得超过四项", event.id)
+        keys.update(tags)
+        for ref in _effect_refs(event.effects, event.id, None):
+            if ref.id.startswith("ED_"):
+                if ref.id not in endings:
+                    raise GateError(issues.E_REF_MISSING, "事件指向未声明的结局", event.id, ref.id)
+                ending_acts[ref.id].update(acts)
+            elif not ref.id.startswith(("SC_", "AT_")):
+                keys.add(ref.id)
+        check(event.id, keys, acts)
+        for effect in event.effects:
+            if (
+                event.kind == EventKind.tier_cross
+                and len(visible) > 1
+                and isinstance(effect, MoveTo | EnterInterrupt | ExitInterrupt)
+            ):
+                raise GateError(issues.E_ACT_SCOPE, "多幕跨档事件不得使用空间效果", event.id)
+            if (
+                isinstance(effect, MoveTo | EnterInterrupt)
+                and owner
+                and scene_act[effect.scene] != owner
+            ):
+                raise GateError(
+                    issues.E_ACT_SCOPE, "跨幕移动必须用 advance_act", event.id, effect.scene
+                )
+    for ending in plan.endings:
+        for variant in ending.text_variants:
+            if variant.when:
+                check(ending.id, set(referenced_ids(variant.when)), ending_acts[ending.id])
+
+
+def _check_summary_ticks(plan: MacroPlan) -> None:
+    """同格 tick 连续执行，结局会截断随后的摘要条件事件。"""
+    materials = {
+        (summary.act, key): summary.id
+        for summary in plan.global_qualities.knowledge
+        for key in summary.summary_of
+    }
+    if not materials:
+        return
+    events = {event.id: event for event in plan.global_events}
+    for act in plan.acts:
+        earlier: set[str] = set()
+        for cell in act.ticks:
+            effects = [effect for eid in cell.events for effect in events[eid].effects]
+            grants = {effect.k for effect in effects if isinstance(effect, GrantKnowledge)}
+            if any(isinstance(effect, EndScenario) for effect in effects):
+                for key in sorted(grants - earlier):
+                    if (act.id, key) in materials:
+                        raise GateError(
+                            issues.E_SUMMARY_UNDELIVERED,
+                            f"第 {cell.tick} 格首次授予摘要材料并触发结局，请把材料提前到更早的格",
+                            act.id,
+                            materials[act.id, key],
+                            key,
+                        )
+            earlier.update(grants)
+
+
 def _catalog(plan: MacroPlan, catalog: Catalog) -> None:
     items = {i.id: i for i in plan.global_qualities.items}
     first = next(a.id for a in plan.acts if a.order == 0)
@@ -252,14 +358,15 @@ def _endings(plan: MacroPlan, spec: GenSpec, visible: dict[str, set[str]]) -> No
 
 
 def _budget_hints(plan: MacroPlan, visible: dict[str, set[str]], scale: ScaleConfig) -> None:
-    # G4 前尚无行为。按每条独立供给途径各占一条有效 once 估算，只作收缩提示。
+    # 独立供给途径数仅为全部采用 once 时的假设值。
     duties = required_redundancy(plan, scale)
     for act in plan.acts:
         bits = sum(k.id in visible[act.id] for k in plan.global_qualities.knowledge)
-        once = sum(duties.get(k.id, 0) for k in plan.global_qualities.knowledge if k.act == act.id)
-        if bits > 10 or once > 6:
+        paths = sum(duties.get(k.id, 0) for k in plan.global_qualities.knowledge if k.act == act.id)
+        if bits > 10 or paths > 6:
             warnings.warn(
-                f"{act.id} 可见知识 {bits} 位，预计有效 once {once} 条，请收缩状态空间",
+                f"{act.id} 可见知识 {bits} 位，若独立供给全用一次性行为则需 once {paths} 条，"
+                "实际数量由 G4 决定，幂等调查优先用 repeatable",
                 RuntimeWarning,
                 stacklevel=3,
             )
@@ -324,7 +431,9 @@ def generate_macro(
     _catalog(plan, catalog)
     _endings(plan, spec, visible)
     _clock(plan)
+    _check_summary_ticks(plan)
     # 用相同种子预演 G3 的纯代码部分，预算、入口和事件绑定错误须由 G2 修正。
-    build_topology_skeleton(spec.seed, seed_card.content, plan, scale)
+    graph = build_topology_skeleton(spec.seed, seed_card.content, plan, scale)
+    _check_global_refs(plan, graph, visible)
     _budget_hints(plan, visible, scale)
     return envelope("G2", plan, [seed_card.content_hash, truth.content_hash], response)

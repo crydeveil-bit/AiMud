@@ -81,7 +81,16 @@ class SceneScope:
                 self.visible.update(previous.interface_vars)
         self.tiers = {v.id for v in macro.global_qualities.tiered}
         self.allowed_tiered = set(contract.budgets.allowed_tiered)
-        self.endings = {e.id for e in macro.endings}
+        self.endings = {
+            e.id: {
+                key
+                for variant in e.text_variants
+                if variant.when
+                for key in referenced_ids(variant.when)
+                if not key.startswith("SC_")
+            }
+            for e in macro.endings
+        }
         self.hooks = {h.grants_item for h in macro.entry_hooks}
 
     def check_ref(self, ref: str, *, budget: bool = False) -> None:
@@ -141,8 +150,11 @@ def _check_block(
     for effect in block.effects:
         if isinstance(effect, GiveItem) and effect.var in scope.hooks:
             raise GateError(issues.E_HOOK_DEF, "禁止生成钩子物品", owner, effect.var)
-        if isinstance(effect, EndScenario) and effect.ending not in scope.endings:
-            raise GateError(issues.E_REF_MISSING, "结局不存在", owner, effect.ending)
+        if isinstance(effect, EndScenario):
+            if effect.ending not in scope.endings:
+                raise GateError(issues.E_REF_MISSING, "结局不存在", owner, effect.ending)
+            for var in sorted(scope.endings[effect.ending]):
+                scope.check_ref(var)
         if isinstance(effect, MoveTo | EnterInterrupt):
             scope.check_ref(effect.scene)
             if isinstance(effect, EnterInterrupt) and contract.kind == SceneKind.interrupt:
@@ -284,6 +296,7 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
                 issues.E_CP_CANDIDATES, "候选值或正确项与计划不符", contract.scene, cp_id
             )
         uniform = None
+        consequences = []
         for candidate in candidates:
             if candidate.action not in actions or candidate.action in used:
                 raise GateError(
@@ -307,6 +320,13 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
             ):
                 raise GateError(issues.E_CP_UNIFORM, "候选门控或代价不一致", cp_id, action.id)
             uniform = shape
+            # 档位变化也可能触发跨档事件；文案差异不改变可达性。
+            consequences.append(
+                [
+                    (outcome, block.effects, block.cost_tags, block.disposition_tags)
+                    for outcome, block in action.outcomes
+                ]
+            )
             for _, block in action.outcomes:
                 if not any(
                     isinstance(e, EndScenario)
@@ -314,6 +334,13 @@ def _check_choices(expansion: SceneExpansion, contract: SceneContract, macro: Ma
                     for e in block.effects
                 ):
                     raise GateError(issues.E_CP_CONSUME, "候选未消费本题", cp_id, action.id)
+        if plan.stage == "mid" and all(c == consequences[0] for c in consequences):
+            raise GateError(
+                issues.E_CP_MID_NO_EFFECT,
+                "中段候选所有结果同效。保留统一门控和消费标记，让正误分支触发不同事件或改变可达场景",
+                contract.scene,
+                cp_id,
+            )
     if cursor != len(expansion.choice_candidates):
         raise GateError(issues.E_CP_CANDIDATES, "多余候选", contract.scene)
 
@@ -338,13 +365,17 @@ def validate_expansion(
                 issues.E_LOCAL_SCOPE,
                 f"局部编号必须使用本场景前缀 {expected}__"
                 f"（原样保留 SC_ 后的下划线，例如 AC_{expected}__xxx）",
-                scene, identifier,
+                scene,
+                identifier,
             )
         if identifier in seen:
             raise GateError(issues.E_ID_DUP, "场景内定义重复", scene, identifier)
         seen.add(identifier)
     if any(k.summary_of for k in local.knowledge):
         raise GateError(issues.E_SUMMARY_DEF, "摘要必须由 G2 全局声明", scene)
+    for knowledge in local.knowledge:
+        if any(f not in contract.related_facts for f in knowledge.fact_refs):
+            raise GateError(issues.E_REF_MISSING, "局部知识引用未提供的事实", scene, knowledge.id)
     budgets = contract.budgets
     once = sum(
         a.repeat == Repeat.once
@@ -444,8 +475,21 @@ def generate_scene(
     related = set(contract.related_facts)
     facts = [f for f in truth.content.facts if f.id in related]
     entities = {f.entity for f in facts} | set(contract.interactables)
+    act = next((a for a in plan.acts if a.id == contract.act), None)
+    if act is None:
+        raise GateError(issues.E_REF_MISSING, "场景引用未声明的幕", scene, contract.act)
+    total = act.time.ticks * act.time.steps_per_tick
     payload = {
         "contract": contract,
+        "survival": plan.survival,
+        "mid_consume_flags": [
+            cp.consume_flag for cp in plan.choice_points if cp.act == act.id and cp.stage == "mid"
+        ],
+        "conditional_events": [
+            {"id": e.id, "when": e.when}
+            for e in g3.content.bound_macro.bound_global_events
+            if e.act == act.id and e.kind == EventKind.conditional
+        ],
         "facts": facts,
         "entities": [e for e in truth.content.entities if e.id in entities],
         "global_qualities": plan.global_qualities,
@@ -459,6 +503,12 @@ def generate_scene(
             if any(e.target_scene == c.scene for e in contract.exits)
         },
     }
+    # 单场景看不到其他场景的实际入口门槛和耗时，只提示可行窗口，由 M2 判定。
+    if len(plan.acts) == 1 and total >= 10:
+        payload["timing_guidance"] = (
+            f"本幕共 {total} 步，真结局最早耗时须在 {(2 * total + 4) // 5}–{3 * total // 4} 步。"
+            "终局候选和安全出口需防止早通关，保证安全的最短路线目标至少 8 回合。"
+        )
     reply = invoke(
         SceneExpansion,
         "G4",
@@ -470,9 +520,6 @@ def generate_scene(
         feedback=feedback,
     )
     validate_expansion(reply.parsed, contract, plan, g3.content)
-    for knowledge in reply.parsed.local_qualities.knowledge:
-        if any(f not in related for f in knowledge.fact_refs):
-            raise GateError(issues.E_REF_MISSING, "局部知识引用未提供的事实", scene, knowledge.id)
     return envelope(
         "G4", reply.parsed, [truth.content_hash, macro.content_hash, g3.content_hash], reply
     )

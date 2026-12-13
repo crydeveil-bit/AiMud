@@ -31,8 +31,9 @@ from aimud.contracts.pipeline import (
     SceneContract,
     SeedCard,
 )
-from aimud.contracts.text import Text
+from aimud.contracts.text import Text, text_length
 from aimud.contracts.truth import Truth
+from aimud.text_gates.code_gates import FORBIDDEN_TERMS
 
 
 def _fit(ranges: list[tuple[int, int]], limits: tuple[int, int]) -> list[tuple[int, int]]:
@@ -79,9 +80,7 @@ def _exits(space: str, normal: list[str], interrupt: str | None) -> dict[str, li
     return graph
 
 
-def _scene_binder(
-    bindings: dict[str, str], owners: Iterable[str]
-) -> Callable[[object], object]:
+def _scene_binder(bindings: dict[str, str], owners: Iterable[str]) -> Callable[[object], object]:
     aliases = {scene: scene for scene in owners}
     for slot, scene in bindings.items():
         ref = slot if slot.startswith("SC_") else f"SC_{slot}"
@@ -354,6 +353,21 @@ def generate_g3(
     feedback: str = "",
 ) -> LayerEnvelope[G3Artifact]:
     skeleton = build_topology_skeleton(spec.seed, seed_card.content, macro.content, scale)
+    # M12 要求名称或别名原样出现在至少一条真实菜单标签里。
+    prefs = spec.content_prefs
+    banned = [
+        term
+        for term in (*FORBIDDEN_TERMS, *prefs.banned_elements, *prefs.banned_motifs)
+        if term.strip()
+    ]
+    unavailable = {
+        entity.id
+        for entity in truth.content.entities
+        if not any(
+            0 < text_length(name) <= 24 and not any(term in name for term in banned)
+            for name in (entity.name, *entity.aliases)
+        )
+    }
     response = invoke(
         G3Semantics,
         "G3",
@@ -365,6 +379,7 @@ def generate_g3(
             truth=truth.content,
             macro=macro.content,
             contracts=skeleton.contracts,
+            unavailable_interactables=sorted(unavailable),
         ),
         llm_client=llm_client,
         run_id=run_id,
@@ -386,6 +401,13 @@ def generate_g3(
         if missing:
             raise GateError(
                 issues.E_REF_MISSING, "场景语义引用不存在", contract.scene, *sorted(missing)
+            )
+        if blocked := unavailable.intersection(row.interactables):
+            raise GateError(
+                issues.E_INTERACTABLE_UNCOVERED,
+                "交互实体无可用的 24 字内名称或别名，请另选实体",
+                contract.scene,
+                *sorted(blocked),
             )
         if not row.summary.strip():
             raise GateError(issues.E_TEXT_EMPTY, "场景摘要不得为空", contract.scene)

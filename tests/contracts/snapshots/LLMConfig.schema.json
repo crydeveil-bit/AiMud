@@ -91,6 +91,23 @@
           "default": null,
           "title": "Stream Deadline Sec"
         },
+        "structured_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "tools",
+                "json_object"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structured Mode"
+        },
         "thinking": {
           "anyOf": [
             {

@@ -230,6 +230,8 @@ def _resolve(nodes: dict[str, _Node], op: PatchOp, scope: str) -> _Doc:
 
     if isinstance(op, SetField | ReplaceCondition):
         node = owned(op.target)
+        if node.path[0] in ("truth", "meta"):
+            raise PatchScopeError("不能覆盖定义或更改归属")
         value = op.value if isinstance(op, SetField) else op.condition.model_dump(mode="json")
         return _operation("replace", _field(node, op.field), value)
     if isinstance(op, SetTextSlot):

@@ -279,3 +279,10 @@ def test_json_pointer_escaping(sc):
     translated = translate_to_rfc6902(data, patch(field("SC_a", "x/y~z", 2)))
     assert translated == [{"op": "replace", "path": "/scenes/0/x~1y~0z", "value": 2}]
     assert data == saved
+
+
+def test_global_patch_cannot_modify_truth(sc):
+    fact = sc.truth.facts[0]
+    op = field(fact.id, "statement", "伪造真相")
+    with pytest.raises(PatchScopeError):
+        apply_patch_set(strip_texts(sc), patch(op, scope="global"))

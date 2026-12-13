@@ -23,7 +23,7 @@ from aimud.validator.text_checks import _slots, _visible_knowledge
 
 
 class _InteractableReview(ContractModel):
-    undeclared: list[StableKey]
+    undeclared: list[Annotated[StableKey, Field(pattern=r"\S")]]
 
 
 class _SpoilerReview(ContractModel):
@@ -63,13 +63,17 @@ def run_model_gates(
             for i, label in enumerate(action.label)
             if (text_slot_id("label", action.id), i) in samples
         ]
-        payload = {
+        passages = {
             "first_visit": [v.text for v in scene.text.first_visit],
             "revisit": [v.text for v in scene.text.revisit],
             "overlays": [o.text for o in sc.overlays if o.scene == scene.id],
             "outcomes": [
                 v.text for a in scene.actions for _, block in a.outcomes for v in block.text
             ],
+        }
+        prose = [text for group in passages.values() for text in group]
+        payload = {
+            **passages,
             "interactables": whitelist.get(scene.id, []),
             "menu": menu,
         }
@@ -83,14 +87,20 @@ def run_model_gates(
             prompt_version=version,
             temperature=0.0,
         ).parsed
-        for name in dict.fromkeys(review.undeclared):
+        if review.undeclared:
+            # 同一场景的门禁按 code + refs 去重，合并所有定位，绝不回显模型自造的描述。
+            names = [
+                name
+                for name in dict.fromkeys(review.undeclared)
+                if len(name) <= 32 and any(name in text for text in prose)
+            ]
             result.append(
                 Issue(
                     code=issues.M_UNDECLARED_INTERACTABLE,
                     severity=Severity.error,
                     layer="MODEL",
                     refs=[scene.id],
-                    message=f"文本暗示未声明的交互对象：{name}",
+                    message="文本暗示未声明的交互对象" + ("：" + "、".join(names) if names else ""),
                 )
             )
 

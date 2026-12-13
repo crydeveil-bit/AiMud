@@ -369,3 +369,97 @@ def test_single_outer_fence_only(tmp_path, lang):
         ["intro " + block, block + " tail", block + "\n" + block, block], log_dir=tmp_path
     )
     assert _call(client).attempts == 4
+
+
+@pytest.mark.parametrize("mode,blocked", [(None, False), ("auto", True), ("tools", False)])
+def test_json_retry_is_local_charged_and_sanitized(tmp_path, monkeypatch, mode, blocked):
+    import json
+
+    monkeypatch.setenv(_ENV, "secret-token")
+    config = _config(tmp_path)
+    config.tiers["strong"] = config.tiers["strong"].model_copy(update={"structured_mode": mode})
+    calls = []
+
+    def send(request, timeout):
+        payload = json.loads(request.data)
+        calls.append(payload)
+        if "tools" not in payload and blocked:
+            return 400, b"secret-provider"
+        arguments = '{"bad":"secret-data"oops"}' if len(calls) == 1 else json.dumps(_VALID)
+        message = (
+            {"tool_calls": [{"function": {"arguments": arguments}}]}
+            if "tools" in payload
+            else {"content": arguments}
+        )
+        return 200, json.dumps(
+            {
+                "choices": [{"message": message}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+        ).encode()
+
+    client = DefaultLLMClient(config, transport=send)
+    result = _call(client)
+    assert result.attempts == 2 and result.total_cost_usd == pytest.approx(0.00004)
+    assert "tools" in calls[0]
+    assert "严格合法" in calls[1]["messages"][0]["content"]
+    assert "secret" not in json.dumps(calls[1:]) + result.model_dump_json()
+    if mode == "tools":
+        assert "tools" in calls[1]
+    else:
+        assert calls[1]["response_format"] == {"type": "json_object"}
+        assert len(calls) == 2 + int(blocked)
+    assert _call(client).attempts == 1 and "tools" in calls[-1]
+
+
+def test_uppercase_crlf_fence_and_invalid_mode(tmp_path):
+    import json
+
+    block = "``` JSON\r\n" + json.dumps(_VALID) + "\r\n```"
+    assert _call(FakeLLMClient([block], log_dir=tmp_path)).attempts == 1
+    with pytest.raises(ValidationError):
+        ProviderEndpoint.model_validate(
+            _config(tmp_path).tiers["strong"].model_dump() | {"structured_mode": "free"}
+        )
+
+
+@pytest.mark.parametrize("first", ["schema", "ambiguous", "syntax"])
+def test_only_decoder_errors_switch_the_wire(tmp_path, monkeypatch, first):
+    import json
+
+    monkeypatch.setenv(_ENV, "offline")
+    calls = []
+
+    def send(request, timeout):
+        payload = json.loads(request.data)
+        calls.append(payload)
+        message = {"content": json.dumps(_VALID)}
+        if len(calls) == 1:
+            arguments = {"schema": "{}", "syntax": "{", "ambiguous": "{}"}[first]
+            message = {
+                "tool_calls": [{"function": {"arguments": arguments}}]
+                * (2 if first == "ambiguous" else 1)
+            }
+        return 200, json.dumps(
+            {
+                "choices": [{"message": message}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+        ).encode()
+
+    result = _call(DefaultLLMClient(_config(tmp_path), transport=send))
+    assert result.attempts == 2
+    if first == "syntax":
+        assert calls[1]["response_format"] == {"type": "json_object"}
+        assert "JSON" in calls[1]["messages"][0]["content"]
+    else:
+        assert "tools" in calls[1] and "json_invalid" not in result.logs[0].error_summary
+
+
+def test_label_patch_feedback_uses_static_hint():
+    from aimud.contracts.pipeline import OverlayArtifact
+    from aimud.llm.client import _parse
+
+    output = {"label_variants": [{"action": "AC_a__x", "variants": [{"seed": "private"}]}]}
+    parsed, feedback = _parse(OverlayArtifact, output)
+    assert parsed is None and "非空 when" in feedback and "private" not in feedback

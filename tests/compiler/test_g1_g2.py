@@ -282,3 +282,64 @@ def test_g2_unknown_ending_scene():
     with pytest.raises(GateError) as exc:
         _generate(plan)
     assert exc.value.code == issues.E_REF_MISSING
+
+
+@pytest.mark.parametrize("separate", [True, False])
+def test_summary_material_cannot_first_arrive_on_ending_tick(separate):
+    plan = macro()
+    knowledge = plan["global_qualities"]["knowledge"]
+    keys = ["KN_mark", "KN_seal"]
+    knowledge.extend(
+        [dict(knowledge[0], id="KN_seal"), dict(knowledge[0], id="KN_sum", summary_of=keys)]
+    )
+    events = plan["global_events"]
+    last = events[-1]
+    events.append(
+        dict(
+            id="EV_sum",
+            kind="conditional",
+            act="AT_hall",
+            trigger_mode="once",
+            when={"op": "all", "args": [{"op": "has", "k": k} for k in keys]},
+            effects=[dict(type="grant_knowledge", k="KN_sum")],
+            narration_seed="摘要",
+            text_variants=variants("摘要"),
+        )
+    )
+    grant = dict(type="grant_knowledge", k="KN_seal")
+    if separate:
+        events.append(dict(last, id="EV_material", effects=[grant]))
+        plan["acts"][0]["ticks"][-1]["events"].insert(0, "EV_material")
+    else:
+        last["effects"].insert(0, grant)
+    with pytest.raises(GateError, match=issues.E_SUMMARY_UNDELIVERED) as exc:
+        _generate(plan)
+    assert "KN_seal" in exc.value.issues[0].refs
+    events[1]["effects"].append(grant)
+    assert _generate(plan).title
+
+
+@pytest.mark.parametrize(
+    "case, code",
+    [
+        ("effect", issues.E_REF_MISSING),
+        ("ending", issues.E_REF_MISSING),
+        ("condition", issues.E_REF_MISSING),
+        ("cross", issues.E_TIER_EVENT_REF),
+    ],
+)
+def test_global_refs_fail_before_scene_generation(case, code):
+    plan = macro()
+    events = plan["global_events"]
+    if case == "effect":
+        events[0]["effects"].append(dict(type="grant_knowledge", k="KN_unknown"))
+    elif case == "ending":
+        events[0]["effects"].append(dict(type="end_scenario", ending="ED_unknown"))
+    elif case == "condition":
+        plan["endings"][0]["text_variants"].insert(
+            0, dict(when=dict(op="flag", var="FL_unknown", value=True), seed="回执")
+        )
+    else:
+        events.append(dict(events[0], id="EV_extra", kind="tier_cross", act=None))
+    with pytest.raises(GateError, match=code):
+        _generate(plan)

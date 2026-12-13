@@ -1,5 +1,7 @@
 """G0–G7 编排。所有回退都显式作废下游索引，已落盘的产物可供审计。"""
 
+import logging
+import re
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +23,7 @@ from aimud.compiler import (
     render_part,
 )
 from aimud.compiler.common import envelope
+from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_render import RenderJob
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
@@ -36,6 +39,7 @@ from aimud.contracts.pipeline import (
     BlindInferenceSummary,
     BlindInferenceTrial,
     CriticReport,
+    DraftQualities,
     G3Artifact,
     GenSpec,
     LayerEnvelope,
@@ -60,6 +64,7 @@ from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_direct
 from aimud.orchestrator.meter import Meter
 from aimud.orchestrator.result import CompileResult, Status
 from aimud.repair import PatchScopeError, apply_patch_set, decide_repair
+from aimud.repair.router import safe_issue_refs
 from aimud.seeder import SeedExhaustedError, sample_seed_card, structural_fingerprint
 from aimud.sim import check
 from aimud.text_gates import run_blind_inference, run_model_gates, run_text_code_gates
@@ -91,10 +96,46 @@ def _errors(items: list[Issue]) -> list[Issue]:
     return result
 
 
+_PRESSURE = codes.metric_code("clock_pressure", True)
+_SCENE_HINTS = {
+    codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
+    codes.M_BLIND_INFERENCE_FAIL: "笔记须足以推理候选差异，仅看选项不能猜中答案。",
+    codes.E_TEXT_DEAD_VARIANT: "删除或调整永远无法命中的条件项，给后续项及默认项留出可达状态。",
+    codes.E_CP_MID_NO_EFFECT: "中段题正误分支须改变可达场景或触发不同事件，仅消费标记无效。",
+    codes.E_CP_FINAL_NO_EFFECT: "终局题须在可推理状态下仅正确项能通往真结局。",
+    codes.E_CP_CROSS_ACT: "中段题正误分支须通向不同且非空的后幕安全场景集合。",
+    codes.E_CP_UNINFERABLE: "保证证据齐备时所有候选同时可用，禁止用知识限制候选。",
+    codes.E_STATE_BUDGET: "减少局部计数器、标记和 once，幂等调查使用 repeatable。",
+    codes.E_EDGE_BUDGET: "减少无用分支、局部变量和 once，幂等调查使用 repeatable。",
+    _PRESSURE: "按真结局耗时调节中段消费标记与时钟门槛，目标 50%–70%，保留无检定安全路线。",
+}
+
+
+def _scene_hint(issue: Issue) -> str:
+    hint = _SCENE_HINTS.get(issue.code)
+    if not hint:
+        return ""
+    if issue.code == _PRESSURE:
+        match = re.match(r"指标 clock_pressure = (\d{1,10}(?:/\d{1,10})?)，", issue.message)
+        if match:
+            hint = f"上轮为 {match[1]}。" + hint
+    return f"{issue.code} {hint}"
+
+
+def _safe_refs(issue: Issue) -> str:
+    return " ".join(safe_issue_refs(issue)[:8])
+
+
 def _repair_feedback(exc: PatchScopeError | ValidationError | StructuredOutputError) -> str:
     # 补丁异常可能包含模型自造的字段、路径和原始值，不能直接回传。
     if isinstance(exc, PatchScopeError):
+        if str(exc).startswith(f"{codes.E_PATCH_SCOPE} 场景合同 "):
+            return f"{codes.E_PATCH_SCOPE} 场景合同 {codes.issue_code_for(str(exc).split()[-1])}"
         for reason in (
+            "补丁没有改变目标",
+            "非法文本位",
+            "结果不存在",
+            "缺少可重写的笔记",
             "目标不存在",
             "目标不属于作用域",
             "无此字段",
@@ -142,9 +183,12 @@ class _Run:
         return self.state.l0 + self.state.prior_retries + sum(self.state.retries.values())
 
     def _feedback(self, key: str) -> str:
+        parts = [self.state.scene_feedback.get(key, "")]
+        if "/" in key:
+            parts.append(self.state.scene_feedback.get(key.partition("/")[0], ""))
         if self.state.feedback_target == key:
-            return self.state.feedback
-        return self.state.scene_feedback.get(key, "")
+            parts.append(self.state.feedback)
+        return "\n".join(dict.fromkeys(filter(None, parts)))
 
     def _retry(self, key: str, reason: str, *, target: str = "") -> None:
         n = self.state.retries.get(key, 0)
@@ -182,7 +226,11 @@ class _Run:
             except GateError as exc:
                 if self.state.retries.get(key, 0) >= 3:
                     raise
-                self._retry(key, str(exc), target=key)
+                code = codes.issue_code_for(exc.code)
+                logging.getLogger(__name__).warning("%s %s", self.stage, code)
+                issue = exc.issues[0]
+                reason = f"{code} {issue.message} {_safe_refs(issue)}".strip()
+                self._retry(key, reason, target=key)
 
     def _generate(
         self, card: LayerEnvelope[SeedCard]
@@ -201,6 +249,7 @@ class _Run:
             [card.content_hash, truth.content_hash],
             lambda: generate_macro(s, card, truth, self.catalog, self.scale, **options("G2")),
         )
+        self.macro = macro.content
         g3 = self._get(
             "G3",
             G3Artifact,
@@ -222,6 +271,8 @@ class _Run:
                 content_digest([truth.content_hash, macro.content_hash, contract]),
             )
             parts.append(part)
+        # G2 成功后仍保留跨层提示，直到所有场景（含断点续跑）完成。
+        self.state.scene_feedback.pop("G4", None)
         hashes = [x.content_hash for x in parts]
         overlay = self._get(
             "G5",
@@ -295,36 +346,110 @@ class _Run:
         level = directive.level
         if self.state.retries.get(level, 0) >= 3:
             raise GateError.from_issues(errors)
+        hints = list(dict.fromkeys(h for i in errors if (h := _scene_hint(i))))
+        metrics = {codes.metric_code(t.name, t.kind == "hard") for t in self.metrics.thresholds}
+        details = [
+            f"{i.code} {_safe_refs(i)}".strip()
+            for i in errors[:12]
+            if i.code in codes.ALL_CODES or i.code in metrics
+        ]
         self._retry(
             level,
-            "\n".join(f"{i.code} {i.refs} {i.message}" for i in errors[:12]),
+            "\n".join([*hints, *details]) or codes.E_SCHEMA,
             target=directive.target_layer or "",
         )
         affected = set(directive.affected_scenes)
-        remove = ["G5", "G5.5", "G6", "G7"]
-        if directive.target_layer == "G4":
+        self.state.scene_feedback.clear()
+        rerender = directive.target_layer == "G6"
+        remove = ["G6", "G7"] if rerender else ["G5", "G5.5", "G6", "G7"]
+        if rerender:
+            # 笔记始终归 G6/global，即便其知识 ID 带有场景前缀。
+            if any(
+                issue.refs
+                and (
+                    issue.refs[0].startswith(("KN_", "CX_", "AT_", "ED_"))
+                    or (issue.refs[0].startswith("EV_") and "__" not in issue.refs[0])
+                )
+                for issue in errors
+            ):
+                affected.add("global")
+            if any(
+                not i.refs or i.code == codes.metric_code("turn_chars_p95", True) for i in errors
+            ):
+                affected.clear()
+            self.state.scene_feedback["G6"] = self.state.feedback
+            self.state.feedback = self.state.feedback_target = ""
+        elif directive.target_layer == "G4":
             self.state.scene_feedback = {f"G4/{scene}": self.state.feedback for scene in affected}
             self.state.feedback = self.state.feedback_target = ""
         elif directive.target_layer != "G5":
             remove.append("G3")
+            if hints:
+                self.state.scene_feedback["G4"] = "\n".join(hints)
         if level in ("L3", "L4"):
             remove.append("G2")
         if level == "L4":
             remove.append("G1")
+        # 盲测同时依赖候选和全局笔记。菜单歧义也需要渲染层保留可见差异。
+        render_hints = [
+            _scene_hint(i)
+            for i in errors
+            if i.code in {codes.M_BLIND_INFERENCE_FAIL, codes.E_NO_MENU_PLAN}
+        ]
+        if render_hints:
+            note = "\n".join(dict.fromkeys(render_hints))
+            if affected:
+                self.state.scene_feedback.update({f"G6/{scene}": note for scene in affected})
+            else:
+                self.state.scene_feedback["G6"] = note
+            if any(i.code == codes.M_BLIND_INFERENCE_FAIL for i in errors):
+                remove.append("G6/global")
+                self.state.scene_feedback["G6/global"] = note
         for key in self.state.entries:
             group, _, scene = key.partition("/")
             if (
                 directive.target_layer != "G5"
-                and group in ("G4", "G6")
+                and (group == "G6" or (group == "G4" and not rerender))
                 and (level != "L2" or not affected or scene in affected)
             ):
                 remove.append(key)
         # 只重置作废阶段与局部修复的额度，保留各级回退上限及累计次数。
-        for key in (*remove, "L1", "T"):
+        remove.extend(["T"] if rerender else ["L1", "T"])
+        for key in remove:
             self.state.prior_retries += self.state.retries.pop(key, 0)
         self.store.invalidate(remove)
 
-    def _repair[T: Scenario | StructuralScenario](self, target: T, errors: list[Issue]) -> T | None:
+    def _check_local_patch(self, draft: StructuralScenario, graph: G3Artifact, scope: str) -> None:
+        """用原合同重新验收 M8 修改的场景，防止绕过 G4 的出口、预算和证据约束。"""
+        contract = next(c for c in graph.contracts if c.scene == scope)
+        scene = next(s for s in draft.scenes if s.id == scope)
+        prefix = scope[3:] + "__"
+        cp = {c.id: c for c in draft.structure.archetype_data.choice_points}
+        local = DraftQualities.model_validate(
+            {
+                key: [q for q in group if q["id"][3:].startswith(prefix)]
+                for key, group in draft.qualities.model_dump(mode="json", by_alias=True).items()
+            }
+        )
+        expansion = SceneExpansion(
+            scene=scope,
+            actions=scene.actions,
+            first_visit_variants=scene.text.first_visit,
+            revisit_variants=scene.text.revisit,
+            local_qualities=local,
+            local_events=[ev for ev in draft.events if ev.id[3:].startswith(prefix)],
+            choice_candidates=[
+                candidate for key in contract.choice_points for candidate in cp[key].candidates
+            ],
+        )
+        try:
+            validate_expansion(expansion, contract, self.macro, graph)
+        except GateError as exc:
+            raise PatchScopeError(f"场景合同 {codes.issue_code_for(exc.code)}") from None
+
+    def _repair[T: Scenario | StructuralScenario](
+        self, target: T, errors: list[Issue], graph: G3Artifact, analysis: Analysis | None
+    ) -> T | None:
         stage = "T" if isinstance(target, Scenario) else "L1"
         feedback = ""
         while True:
@@ -337,6 +462,9 @@ class _Run:
                     run_id=self.run_id,
                     retries_in_stage=tries,
                     overlay_variants=self.overlay_variants,
+                    allow_rerender=True,
+                    analysis=analysis,
+                    contracts=graph.contracts,
                     feedback=feedback,
                     content_prefs=self.content_prefs,
                 )
@@ -347,6 +475,10 @@ class _Run:
                 if patch is None or (stage == "T") != (patch.mode == "text_only"):
                     raise PatchScopeError()
                 updated, _ = apply_patch_set(target, patch)
+                if updated == target:
+                    raise PatchScopeError("补丁没有改变目标")
+                if isinstance(updated, StructuralScenario) and patch.scope != "global":
+                    self._check_local_patch(updated, graph, patch.scope)
             except (PatchScopeError, ValidationError, StructuredOutputError) as exc:
                 feedback = _repair_feedback(exc)
                 self._retry(stage, feedback)
@@ -364,7 +496,7 @@ class _Run:
             )
             if not errors and analysis is not None:
                 return graph, draft, analysis
-            updated = self._repair(draft.content, errors)
+            updated = self._repair(draft.content, errors, graph.content, analysis)
             if updated is not None:
                 self.store.save("G5.5", envelope("G5.5", updated, draft.parents))
                 self.store.invalidate(["G6", "G7"])
@@ -402,12 +534,15 @@ class _Run:
         )
         try:
             assemble_scenario(draft.content, bundle)
-        except ValueError as exc:
+        except ValueError:
             self._retry(
-                "G6", f"{codes.E_RENDER_INCOMPLETE} {str(exc).splitlines()[0]}", target="G6/global"
+                "G6",
+                f"{codes.E_RENDER_INCOMPLETE} 请核对笔记、档案及幕目标的编号与长度",
+                target="G6/global",
             )
             self.store.invalidate(["G6/global"])
             return self._render(graph, draft, analysis)
+        self.state.scene_feedback.clear()
         return self.store.save(
             "G6",
             parts[-1].model_copy(
@@ -426,7 +561,7 @@ class _Run:
         self.stage = "G7"
         parents = [draft.content_hash, graph.content_hash, bundle.content_hash]
         prior = self.store.load("G7", Review, parents)
-        if prior:
+        if prior and prior.content.critic is not None:
             return prior.content
         idx = build_index(sc)
         self.meter.begin_review(parents)
@@ -477,6 +612,9 @@ class _Run:
         self.card = card.content
         while True:
             g, draft, preview = self._structure(card)
+            if banned and (fingerprint := structural_fingerprint(draft.content)) in banned:
+                self.fingerprint = fingerprint
+                return self.finish("duplicate_rejected", "duplicate", "成品结构指纹重复")
             rendered = self._render(g, draft, preview)
             while True:
                 self.stage = "G6"
@@ -490,10 +628,28 @@ class _Run:
                     if self.fingerprint in banned:
                         return self.finish("duplicate_rejected", "duplicate", "成品结构指纹重复")
                     return self.finish("frozen", scenario=sc)
-                fixed = self._repair(sc, problems)
+                fixed = self._repair(sc, problems, g.content, analysis)
                 if fixed is None:
                     break
                 bundle = extract_text_bundle(fixed)
+                # 同步已修复的分片。局部重绘或结构回退时不能把旧的坏文本再拼回来。
+                for job in render_jobs(draft, g, preview, content_prefs=self.content_prefs):
+                    keys = set(job.slots)
+                    rows = [v for v in bundle.variants if (v.slot, v.variant_index) in keys]
+                    part = (
+                        bundle.model_copy(update={"variants": rows})
+                        if job.scope == "global"
+                        else TextRenderBundle(variants=rows, journals={}, act_goals={})
+                    )
+                    key = "G6/" + job.scope
+                    previous = self.state.entries.get(key)
+                    digest = content_digest(part)
+                    if previous is None or previous.digest != digest:
+                        self.store.save(
+                            key,
+                            rendered.model_copy(update={"content": part, "content_hash": digest}),
+                            content_digest(job.payload),
+                        )
                 rendered = self.store.save(
                     "G6",
                     rendered.model_copy(
@@ -554,11 +710,22 @@ class _Run:
 
 def _input_hash(spec: GenSpec, catalog: Catalog, client: LLMClient) -> str:
     # 审校模型须预先固定。同一批次可以补充额度或迁移日志，不能混用两套模型的作答。
-    routes = (
-        {tier: (ep.adapter, ep.base_url, ep.model_id) for tier, ep in client.config.tiers.items()}
-        if isinstance(client, DefaultLLMClient)
-        else {}
-    )
+    routes: dict[str, tuple[str, ...]] = {}
+    if isinstance(client, DefaultLLMClient):
+        for tier, ep in client.config.tiers.items():
+            # 旧配置沿用原摘要。显式更换生成策略时，不能把两组回答混为同一批。
+            route = (ep.adapter, ep.base_url, ep.model_id)
+            options = (
+                ep.structured_mode or "auto",
+                ep.thinking,
+                ep.reasoning_effort,
+                ep.max_tokens,
+            )
+            routes[tier] = (
+                route
+                if options == ("auto", None, None, None)
+                else (*route, content_digest(options))
+            )
     return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes])
 
 
@@ -581,9 +748,10 @@ def compile_scenario(
     except SeedExhaustedError as exc:
         return run.finish("duplicate_rejected", "seed_exhausted", str(exc))
     except (GateError, ScenarioLoadError, PatchScopeError) as exc:
-        return run.finish("failed", exc.code, str(exc))
+        refs = _safe_refs(exc.issues[0]) if isinstance(exc, GateError) else ""
+        return run.finish("failed", exc.code, f"{exc.code} {refs}".strip())
     except ValidationError as exc:
         error = exc.errors(include_input=False, include_context=False)[0]
-        return run.finish("failed", codes.issue_code_for(error["type"]), str(error["loc"]))
+        return run.finish("failed", codes.issue_code_for(error["type"]), "产物字段未通过校验")
     except (ValueError, RuntimeError, LookupError, OSError) as exc:
         return run.finish("failed", type(exc).__name__, str(exc).split("\n")[0][:500])
