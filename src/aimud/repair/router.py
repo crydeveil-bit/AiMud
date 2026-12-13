@@ -1,0 +1,173 @@
+"""只提出补丁或回退请求，重验与重跑由 M10 统一负责。"""
+
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Literal
+
+from aimud.contracts import issues as codes
+from aimud.contracts.ids import local_scene_slug
+from aimud.contracts.issues import Issue
+from aimud.contracts.llm import LLMClient
+from aimud.contracts.patch import PatchSet, RepairDirective
+from aimud.contracts.pipeline import StructuralScenario
+from aimud.contracts.scenario import Scenario
+from aimud.llm import load_prompt
+from aimud.repair.deterministic import deterministic_fix
+from aimud.repair.patcher import PatchScopeError, validate_patch_scope
+
+type Target = StructuralScenario | Scenario
+_TEXT = {
+    codes.E_TEXT_LENGTH,
+    codes.E_STYLE_FORBIDDEN,
+    codes.E_SPOILER_TERM,
+    codes.E_CP_ASYMMETRIC,
+    codes.E_INTERACTABLE_UNCOVERED,
+    codes.E_TEXT_EMPTY,
+    codes.E_DRAFT_TEXT,
+    codes.E_TEXT_CHARS,
+    codes.E_RENDER_INCOMPLETE,
+    codes.M_OPTION_LEAK,
+    codes.M_UNDECLARED_INTERACTABLE,
+    codes.M_SEMANTIC_SPOILER,
+    codes.metric_code("turn_chars_p95", True),
+}
+_TRUTH = {codes.E_TIMELINE_CYCLE, codes.E_FACT_CONFLICT}
+_MACRO = {
+    codes.E_CLOCK_KEYS,
+    codes.E_CLOCK_END_UNBOUND,
+    codes.E_STATE_BUDGET,
+    codes.E_EDGE_BUDGET,
+    codes.E_NO_SAFE_ENDING,
+    codes.E_TRUE_END_UNREACHABLE,
+    codes.E_DEAD_ENDING,
+    codes.E_ENDING_META,
+    codes.E_CONCLUSION_CYCLE,
+    codes.E_CP_COUNT,
+    codes.E_SUMMARY_DEF,
+    codes.E_SUMMARY_UNDELIVERED,
+    codes.E_HOOK_DEF,
+    codes.E_HOOK_NO_WITNESS,
+    codes.metric_code("clock_pressure", True),
+}
+_CROSS = {
+    codes.E_REDUNDANCY,
+    codes.E_REDUNDANCY_FINAL,
+    codes.E_CP_CROSS_ACT,
+    codes.E_DEAD_SCENE,
+    codes.E_CP_FINAL_NO_EFFECT,
+    codes.E_CP_MID_NO_EFFECT,
+    codes.E_CP_FINAL_BYPASS,
+    codes.E_CP_UNINFERABLE,
+    codes.E_NO_MENU_PLAN,
+    codes.M_BLIND_INFERENCE_FAIL,
+    codes.E_TEXT_DEAD_VARIANT,
+}
+
+
+def _affected(target: Target, issues: Sequence[Issue]) -> list[str]:
+    owners = {s.id: s.id for s in target.scenes}
+    owners.update({a.id: s.id for s in target.scenes for a in s.actions})
+    owners.update({o.id: o.scene for o in target.overlays})
+    owners.update({cp.id: cp.scene for cp in target.structure.archetype_data.choice_points})
+    found = set()
+    for issue in issues:
+        for ref in issue.refs:
+            key = ref.partition("/")[0]
+            if key in owners:
+                found.add(owners[key])
+            elif "_" in key and (slug := local_scene_slug(key)):
+                found.add("SC_" + slug)
+        if issue.trace and issue.trace[-1].action in owners:
+            found.add(owners[issue.trace[-1].action])
+    return [s.id for s in target.scenes if s.id in found]
+
+
+def _ask(
+    target: Target,
+    issues: Sequence[Issue],
+    scope: str,
+    mode: Literal["structural", "text_only"],
+    llm_client: LLMClient,
+    run_id: str,
+) -> PatchSet:
+    version, prompt = load_prompt("M8", "patch", 1)
+    payload = {
+        "scope": scope,
+        "mode": mode,
+        "issues": [i.model_dump(mode="json") for i in issues],
+        "target": target.model_dump(mode="json", by_alias=True),
+    }
+    if mode == "text_only":
+        payload["style_guide"] = (
+            Path(__file__).resolve().parents[3] / "docs/design/style-guide.md"
+        ).read_text(encoding="utf-8")
+    patch = llm_client.generate_structured(
+        PatchSet,
+        run_id=run_id,
+        layer="G7" if mode == "text_only" else "G5.5",
+        tier="mid",
+        system_prompt=prompt,
+        user_prompt=json.dumps(payload, ensure_ascii=False),
+        prompt_version=version,
+    ).parsed
+    if patch.mode != mode or patch.scope != scope:
+        raise PatchScopeError(codes.E_PATCH_SCOPE)
+    validate_patch_scope(target, patch)
+    return patch
+
+
+def decide_repair(
+    target: Target,
+    issues: Sequence[Issue],
+    *,
+    llm_client: LLMClient,
+    run_id: str,
+    retries_in_stage: int,
+) -> RepairDirective:
+    if not issues or retries_in_stage < 0:
+        raise ValueError("修复需要非空问题列表和非负轮次")
+    kinds = {i.code for i in issues}
+    reason = ", ".join(sorted(kinds))
+    scenes = _affected(target, issues)
+
+    def rollback(level: Literal["L2", "L3", "L4"]) -> RepairDirective:
+        return RepairDirective(
+            level=level,
+            action="rollback",
+            reason=reason,
+            affected_scenes=scenes,
+            target_layer="G3" if level == "L2" else "G2" if level == "L3" else "G1",
+        )
+
+    if retries_in_stage >= 3 or kinds & _TRUTH:
+        return rollback("L4")
+    if kinds <= _TEXT and isinstance(target, Scenario):
+        scope = (
+            scenes[0]
+            if len(scenes) == 1 and all(_affected(target, [i]) == scenes for i in issues)
+            else "global"
+        )
+        patch = _ask(target, issues, scope, "text_only", llm_client, run_id)
+        return RepairDirective(
+            level="T", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
+        )
+    if kinds & _MACRO:
+        return rollback("L3")
+    if kinds & _CROSS or len(scenes) > 1:
+        return rollback("L2")
+    if fixed := deterministic_fix(target, issues):
+        validate_patch_scope(target, fixed)
+        return RepairDirective(
+            level="L1",
+            action="deterministic_patch",
+            reason=reason,
+            affected_scenes=scenes,
+            patch_set=fixed,
+        )
+    if not scenes:
+        return rollback("L3")
+    patch = _ask(target, issues, scenes[0], "structural", llm_client, run_id)
+    return RepairDirective(
+        level="L1", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
+    )
