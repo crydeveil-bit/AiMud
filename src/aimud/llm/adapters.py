@@ -223,6 +223,113 @@ def _simplify_wire_schema(raw: dict[str, Any]) -> dict[str, Any]:
     return simplified
 
 
+def _branches(
+    schema: dict[str, Any], defs: dict[str, Any], data: object, seen: frozenset[str] = frozenset()
+) -> Iterator[dict[str, Any]]:
+    """仅展开当前值的候选类型；进入子字段时重新允许递归引用。"""
+    ref = schema.get("$ref")
+    if isinstance(ref, str):
+        name = ref.removeprefix("#/$defs/").replace("~1", "/").replace("~0", "~")
+        if name in seen or name not in defs:
+            yield {}
+        else:
+            yield from _branches(defs[name], defs, data, seen | {name})
+        return
+    union = schema.get("anyOf") or schema.get("oneOf")
+    if not union:
+        yield schema
+        return
+    discriminator = schema.get("discriminator")
+    if discriminator and isinstance(data, dict):
+        tag = data.get(discriminator["propertyName"])
+        if not isinstance(tag, str):
+            return
+        target = discriminator.get("mapping", {}).get(tag)
+        if target:
+            yield from _branches({"$ref": target}, defs, data, seen)
+            return
+    for branch in union:
+        yield from _branches(branch, defs, data, seen)
+
+
+def _unwrap_tool_json(data: object, schema: dict[str, Any], defs: dict[str, Any]) -> object:
+    """仅解码明确要求容器的工具参数。自由 JSON 和含字符串的联合保留原文。"""
+    if isinstance(data, str):
+        if not data.lstrip().startswith(("{", "[")):
+            return data
+        types: set[str] = set()
+        for branch in _branches(schema, defs, data):
+            kind = branch.get("type")
+            if not kind:
+                return data
+            types.update([kind] if isinstance(kind, str) else kind)
+        if "string" in types or not types.intersection({"object", "array"}):
+            return data
+        try:
+            decoded = json.loads(data)
+        except (ValueError, RecursionError):
+            return data
+        if (isinstance(decoded, dict) and "object" in types) or (
+            isinstance(decoded, list) and "array" in types
+        ):
+            return _unwrap_tool_json(decoded, schema, defs)
+        return data
+    if not isinstance(data, dict | list):
+        return data
+
+    def child(value: object, candidates: list[Any]) -> object:
+        # 未约束的候选允许字符串；禁止的字段留给 L0 拒绝。
+        choices = [c for c in candidates if c is not False]
+        if not choices or any(c is True or not c for c in choices):
+            return value
+        return _unwrap_tool_json(value, {"anyOf": choices}, defs)
+
+    expected = "object" if isinstance(data, dict) else "array"
+    branches = []
+    for branch in _branches(schema, defs, data):
+        kind = branch.get("type")
+        if not kind:
+            return data
+        if kind == expected or (isinstance(kind, list) and expected in kind):
+            branches.append(branch)
+    if not branches:
+        return data
+    if isinstance(data, dict):
+        return {
+            key: child(
+                value,
+                [
+                    b.get("properties", {}).get(key, b.get("additionalProperties", True))
+                    for b in branches
+                ],
+            )
+            for key, value in data.items()
+        }
+    return [
+        child(
+            value,
+            [
+                b["prefixItems"][i] if i < len(b.get("prefixItems", [])) else b.get("items", True)
+                for b in branches
+            ],
+        )
+        for i, value in enumerate(data)
+    ]
+
+
+def _tool_arguments(arguments: object, schema: dict[str, Any]) -> object:
+    try:
+        parsed = json.loads(arguments) if isinstance(arguments, str) else arguments
+        if isinstance(parsed, dict | list):
+            normalized = _unwrap_tool_json(parsed, schema, schema.get("$defs", {}))
+            if normalized != parsed:
+                return normalized
+    except (ValueError, RecursionError):
+        pass
+    # 保留正常响应的原始表示，畸形 JSON 由 L0 记账并重试。
+    return arguments
+
+
 class OpenAICompatibleAdapter:
     """默认强制函数调用；支持原生 response_format 的端点也可选择 JSON Schema。"""
 
@@ -321,14 +428,16 @@ class OpenAICompatibleAdapter:
                 if str(exc) != _HTTP_400 or mode == modes[-1]:
                     raise
                 continue
-            reply = self._parse_completion(endpoint, envelope)
+            reply = self._parse_completion(endpoint, envelope, raw_schema)
             with self._mode_lock:
                 self._modes[key] = mode
             return reply
         raise AssertionError("缺少请求模式")
 
     @staticmethod
-    def _parse_completion(endpoint: ProviderEndpoint, envelope: dict[str, Any]) -> Completion:
+    def _parse_completion(
+        endpoint: ProviderEndpoint, envelope: dict[str, Any], schema: dict[str, Any]
+    ) -> Completion:
         try:
             usage = envelope["usage"]
             cached = (usage.get("prompt_tokens_details") or {}).get(
@@ -336,7 +445,7 @@ class OpenAICompatibleAdapter:
             )
             message = envelope["choices"][0]["message"]
             if message.get("tool_calls"):
-                data = message["tool_calls"][0]["function"]["arguments"]
+                data = _tool_arguments(message["tool_calls"][0]["function"]["arguments"], schema)
             else:
                 data = message.get("content")
             # OpenAI 的 prompt_tokens 已含缓存命中量。

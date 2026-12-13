@@ -12,7 +12,8 @@ from uuid import uuid4
 import pytest
 
 from aimud.contracts.llm import LLMConfig, ProviderEndpoint
-from aimud.contracts.pipeline import MacroPlan, TickPlan
+from aimud.contracts.patch import PatchSet
+from aimud.contracts.pipeline import GlobalEventDraft, MacroPlan, TickPlan
 from aimud.contracts.truth import Truth
 from aimud.llm import AdapterError, AnthropicAdapter, DefaultLLMClient, OpenAICompatibleAdapter
 from aimud.llm.adapters import _cyclic_defs, _simplify_wire_schema
@@ -446,3 +447,93 @@ def test_simple_schema_fallback_and_cache(credential, use_tools):
     assert "exclusiveMaximum" in payloads[-1]["messages"][0]["content"]
     with pytest.raises(ValidationError):
         schema.model_validate({"flagged": [3]})
+
+
+def _tool_reply(schema, payload):
+    message = {"tool_calls": [{"function": {"arguments": json.dumps(payload)}}]}
+    return (
+        OpenAICompatibleAdapter(Mock(return_value=(200, _openai(message))))
+        .send(_endpoint("openai_compatible"), schema, "system", "user", None)
+        .data
+    )
+
+
+def test_encoded_truth_containers_preserve_text(credential):
+    payload = dict(
+        timeline=json.dumps({"points": "[]", "before": []}),
+        entities=json.dumps([dict(id="EN_a", name="[1]", anchors='["anchor"]')]),
+        facts=[
+            dict(
+                id="FC_a",
+                entity="EN_a",
+                attr="mark",
+                value="{}",
+                statement="[1, 2]",
+                spoiler_terms=[],
+            )
+        ],
+        laws=[],
+        twists=[],
+        agenda="{}",
+    )
+    truth = Truth.model_validate(_tool_reply(Truth, payload))
+    assert truth.timeline.points == []
+    assert truth.entities[0].anchors == ["anchor"]
+    assert truth.entities[0].name == "[1]"
+    assert truth.facts[0].statement == "[1, 2]"
+    assert truth.agenda == "{}"
+
+    content = json.dumps(payload)
+    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, _openai({"content": content}))))
+    assert adapter.send(_endpoint("openai_compatible"), Truth, "s", "u", None).data == content
+
+
+def test_encoded_recursive_condition(credential):
+    seed = '{"not": "unwrapped"}'
+    payload = dict(
+        id="EV_a",
+        act="AT_a",
+        kind="conditional",
+        trigger_mode="once",
+        when=json.dumps({"op": "all", "args": json.dumps([{"op": "not", "arg": '{"op":"true"}'}])}),
+        effects=[],
+        narration_seed=seed,
+        text_variants=[dict(seed=seed)],
+    )
+    event = GlobalEventDraft.model_validate(_tool_reply(GlobalEventDraft, payload))
+    assert event.when.args[0].arg.op == "true"
+    assert event.narration_seed == event.text_variants[0].seed == seed
+
+
+def test_patch_free_json_and_malformed_container(credential):
+    from pydantic import ValidationError
+
+    value = '{"op":"true"}'
+    patch = PatchSet.model_validate(
+        _tool_reply(
+            PatchSet,
+            dict(
+                scope="global",
+                mode="structural",
+                ops=json.dumps([dict(op="set_field", target="EV_a", field="when", value=value)]),
+            ),
+        )
+    )
+    assert patch.ops[0].value == value
+    data = _tool_reply(Truth, {"timeline": "{broken", "entities": "[]", "facts": "{}"})
+    assert data == {"timeline": "{broken", "entities": [], "facts": "{}"}
+    with pytest.raises(ValidationError):
+        Truth.model_validate(data)
+
+
+def test_tool_json_tuple_map_and_string_union():
+    from aimud.llm.adapters import _unwrap_tool_json
+
+    schema = {
+        "type": "array",
+        "prefixItems": [
+            {"type": "object", "additionalProperties": {"type": "array"}},
+            {"anyOf": [{"type": "string"}, {"type": "object"}]},
+        ],
+    }
+    assert _unwrap_tool_json([{"rows": "[1,2]"}, "{}"], schema, {}) == [{"rows": [1, 2]}, "{}"]
