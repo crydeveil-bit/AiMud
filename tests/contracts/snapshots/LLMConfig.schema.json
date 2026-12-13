@@ -31,6 +31,20 @@
           "title": "Input Usd Per Mtok",
           "type": "number"
         },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Tokens"
+        },
         "model_id": {
           "minLength": 1,
           "title": "Model Id",
@@ -62,6 +76,20 @@
           "default": false,
           "title": "Stream",
           "type": "boolean"
+        },
+        "stream_deadline_sec": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stream Deadline Sec"
         },
         "thinking": {
           "anyOf": [

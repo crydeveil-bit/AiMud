@@ -335,6 +335,7 @@ def test_g7_blind_failure_rolls_back_one_scene_and_revalidates_structure(
     assert repairs[0].affected_scenes == [mid]
     first, second = [i for i, req in enumerate(client.calls) if req.layer == "G3"]
     assert first < second
+    assert not any(r.prompt_version == "M9/critic.v1" for r in client.calls[:second])
     retried = client.calls[second:]
     assert [
         json.loads(req.user_prompt)["contract"]["scene"] for req in retried if req.layer == "G4"
@@ -392,3 +393,65 @@ def test_preferences_and_local_repair_feedback(tmp_path):
     assert issues.E_PATCH_SCOPE in second["feedback"] and "目标不存在" in second["feedback"]
     assert "Authorization" not in second["feedback"] and "secret" not in second["feedback"]
     assert json.loads((tmp_path / "prefs/checkpoints.json").read_bytes())["feedback"] == ""
+
+
+@pytest.mark.parametrize("owner", ["G4", "G5"])
+def test_dead_variant_retries_owner_before_render(tmp_path, repairs, owner):
+    changed = False
+
+    def generate(req):
+        nonlocal changed
+        reply = respond(req)
+        if req.layer == owner and not changed:
+            changed = True
+            if owner == "G5":
+                reply["label_variants"][0]["variants"][0]["when"] = {"op": "true"}
+            else:
+                reply["first_visit_variants"].insert(0, dict(when={"op": "true"}, seed="柜台"))
+        return reply
+
+    client = FakeLLMClient(generate)
+    assert_frozen(compile_run(tmp_path, client))
+    assert [r.target_layer for r in repairs] == [owner]
+    retries = [
+        i
+        for i, r in enumerate(client.calls)
+        if r.layer == owner and issues.E_TEXT_DEAD_VARIANT in r.user_prompt
+    ]
+    assert len(retries) == 1
+    assert not any(r.layer == "G6" for r in client.calls[: retries[0]])
+    assert sum(r.layer == "G3" for r in client.calls) == 1
+    assert sum(r.layer == "G4" for r in client.calls) == (12 if owner == "G4" else 11)
+
+
+def test_light_failure_skips_blind_and_critic(tmp_path):
+    def generate(req):
+        if req.prompt_version == "M12a/spoiler.v1":
+            return {"flagged": [0]}
+        if req.prompt_version == "M8/patch.v1":
+            raise RuntimeError("stop at repair")
+        return respond(req)
+
+    client = FakeLLMClient(generate)
+    result = compile_run(tmp_path, client)
+    assert result.message == "stop at repair"
+    assert not any(r.prompt_version in {"M12a/blind.v1", "M9/critic.v1"} for r in client.calls)
+    assert "G7" not in json.loads((tmp_path / "r" / "checkpoints.json").read_bytes())["entries"]
+
+
+def test_rollback_resets_local_retries_preserving_total_and_cap(tmp_path):
+    store = pipeline.Checkpoints(tmp_path, pipeline.content_digest(SPEC))
+    run = pipeline._Run(SPEC, CATALOG, FakeLLMClient([]), "r", store)
+    error = pipeline.Issue(
+        code=issues.E_DEAD_ACTION, severity="error", refs=["SC_a"], message="dead", layer="V4"
+    )
+    directive = pipeline.RepairDirective(
+        level="L2", action="rollback", target_layer="G3", reason="dead"
+    )
+    for n in range(1, 4):
+        run.state.retries.update(L1=2, T=1)
+        run._rollback(directive, [error])
+        assert run.retries == n * 4
+        assert not {"L1", "T"} & run.state.retries.keys()
+    with pytest.raises(pipeline.GateError):
+        run._rollback(directive, [error])

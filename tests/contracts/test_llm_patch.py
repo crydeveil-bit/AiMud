@@ -271,3 +271,11 @@ def test_provider_stream_is_opt_in() -> None:
     assert ProviderEndpoint.model_validate(ENDPOINT | {"stream": True}).stream is True
     with pytest.raises(ValidationError, match="stream"):
         ProviderEndpoint.model_validate(ENDPOINT | {"stream": "invalid"})
+
+
+@pytest.mark.parametrize("name", ["max_tokens", "stream_deadline_sec"])
+def test_optional_positive_limits(name):
+    assert getattr(ProviderEndpoint.model_validate(ENDPOINT), name) is None
+    assert getattr(ProviderEndpoint.model_validate(ENDPOINT | {name: 120}), name) == 120
+    with pytest.raises(ValidationError):
+        ProviderEndpoint.model_validate(ENDPOINT | {name: 0})

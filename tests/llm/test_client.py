@@ -16,6 +16,7 @@ from aimud.contracts.llm import (
 )
 from aimud.contracts.pipeline import TickPlan
 from aimud.llm import (
+    AdapterError,
     BatchBudget,
     Completion,
     DefaultLLMClient,
@@ -323,3 +324,35 @@ def test_check_order_and_secret_tag_share_safe_retry_hint(tmp_path):
         assert logs[i].error_summary == expected
         assert client.calls[i + 1].user_prompt == f"user\n{expected}"
     assert secret.split()[-1] not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("reason", ["length", "max_tokens"])
+def test_truncated_valid_output_is_charged_and_retried(tmp_path, reason):
+    client = FakeLLMClient(
+        [Completion(_VALID, 20, 30, cost_usd=0.2, finish_reason=reason), _VALID], log_dir=tmp_path
+    )
+    result = _call(client)
+    assert result.attempts == 2 and result.total_cost_usd == 0.2
+    row = _persisted(tmp_path)[0]
+    assert row.status == "schema_retry" and row.output_tokens == 30
+    assert row.error_summary == "$:output_truncated 模型输出达到长度上限被截断"
+
+
+def test_refusal_charged_once_without_retry(tmp_path):
+    client = FakeLLMClient(
+        [Completion(_VALID, 20, 30, cost_usd=0.2, refusal=True)], log_dir=tmp_path
+    )
+    with pytest.raises(AdapterError, match="模型因安全审查拒绝输出"):
+        _call(client)
+    (row,) = _persisted(tmp_path)
+    assert row.status == "error" and row.error_summary == "content_filter"
+    assert row.cost_usd == client.batch.total_usd == 0.2 and row.input_tokens == 20
+
+
+@pytest.mark.parametrize("lang", ["json", ""])
+def test_single_outer_fence_only(tmp_path, lang):
+    block = f'```{lang}\n{{"tick":1,"events":["EV_bell"]}}\n```'
+    client = FakeLLMClient(
+        ["intro " + block, block + " tail", block + "\n" + block, block], log_dir=tmp_path
+    )
+    assert _call(client).attempts == 4

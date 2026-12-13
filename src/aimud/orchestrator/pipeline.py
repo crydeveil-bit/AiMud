@@ -65,10 +65,11 @@ from aimud.sim import check
 from aimud.text_gates import run_blind_inference, run_model_gates, run_text_code_gates
 from aimud.validator import validate
 from aimud.validator.menu_plan import check_menu_plan
+from aimud.validator.text_checks import text_checks
 
 
 class Review(ContractModel):
-    critic: CriticReport
+    critic: CriticReport | None = None
     dropped_issues: int
     trials: tuple[BlindInferenceTrial, ...]
     summaries: tuple[BlindInferenceSummary, ...]
@@ -128,6 +129,7 @@ class _Run:
         self.store = store
         self.state = store.state
         self.meter = Meter(client, run_id, store)
+        self.overlay_variants: set[tuple[str, str]] = set()
         self.stage = "G0"
         self.scale = SMALL_SCALE if spec.scale == ScaleTier.small else MEDIUM_SCALE
         self.metrics = release_metrics_config(spec.scale, spec.difficulty, RULES_VERSION)
@@ -140,7 +142,9 @@ class _Run:
         return self.state.l0 + sum(self.state.retries.values())
 
     def _feedback(self, key: str) -> str:
-        return self.state.feedback if self.state.feedback_target == key else ""
+        if self.state.feedback_target == key:
+            return self.state.feedback
+        return self.state.scene_feedback.get(key, "")
 
     def _retry(self, key: str, reason: str, *, target: str = "") -> None:
         n = self.state.retries.get(key, 0)
@@ -173,6 +177,7 @@ class _Run:
                     raise ValueError(codes.E_HASH_MISMATCH)
                 if self.state.feedback_target == key:
                     self.state.feedback = self.state.feedback_target = ""
+                self.state.scene_feedback.pop(key, None)
                 return self.store.save(key, result, context)
             except GateError as exc:
                 if self.state.retries.get(key, 0) >= 3:
@@ -224,6 +229,17 @@ class _Run:
             [macro.content_hash, g3.content_hash, *hashes],
             lambda: generate_overlay(macro, g3, parts, **options("G5")),
         )
+        # G5 的条件标签插在 G4 默认项之前，也可能遮蔽该默认项。
+        patched: dict[str, int] = {}
+        for patch in overlay.content.label_variants:
+            patched[patch.action] = patched.get(patch.action, 0) + len(patch.variants)
+        self.overlay_variants = {
+            (f"{action.id}/label", str(i))
+            for part in parts
+            for action in part.content.actions
+            if action.id in patched
+            for i in range(len(action.label) - 1, len(action.label) + patched[action.id])
+        }
         parents = [
             card.content_hash,
             truth.content_hash,
@@ -247,6 +263,12 @@ class _Run:
             sc, self.scale, self.metrics, get_plugin(sc.meta.archetype, self.scale), self.catalog
         )
         problems = list(report.issues)
+        if analysis is not None and not full:
+            problems.extend(
+                issue
+                for issue in text_checks(sc, build_index(sc), analysis)
+                if issue.code == codes.E_TEXT_DEAD_VARIANT
+            )
         if analysis is not None and full:
             idx = build_index(sc)
             problems.extend(
@@ -279,14 +301,29 @@ class _Run:
             target=directive.target_layer or "",
         )
         affected = set(directive.affected_scenes)
-        remove = ["G3", "G5", "G5.5", "G6", "G7"]
+        # 保留累计重试数；新结构和随后的新渲染各自重新计算局部次数。
+        for stage in ("L1", "T"):
+            if count := self.state.retries.pop(stage, 0):
+                self.state.retries["past_repairs"] = (
+                    self.state.retries.get("past_repairs", 0) + count
+                )
+        remove = ["G5", "G5.5", "G6", "G7"]
+        if directive.target_layer == "G4":
+            self.state.scene_feedback = {f"G4/{scene}": self.state.feedback for scene in affected}
+            self.state.feedback = self.state.feedback_target = ""
+        elif directive.target_layer != "G5":
+            remove.append("G3")
         if level in ("L3", "L4"):
             remove.append("G2")
         if level == "L4":
             remove.append("G1")
         for key in self.state.entries:
             group, _, scene = key.partition("/")
-            if group in ("G4", "G6") and (level != "L2" or not affected or scene in affected):
+            if (
+                directive.target_layer != "G5"
+                and group in ("G4", "G6")
+                and (level != "L2" or not affected or scene in affected)
+            ):
                 remove.append(key)
         self.store.invalidate(remove)
 
@@ -302,6 +339,7 @@ class _Run:
                     llm_client=self.meter,
                     run_id=self.run_id,
                     retries_in_stage=tries,
+                    overlay_variants=self.overlay_variants,
                     feedback=feedback,
                     content_prefs=self.content_prefs,
                 )
@@ -403,7 +441,16 @@ class _Run:
             llm_client=self.meter,
             run_id=self.run_id,
         )
+        if _errors(findings):
+            return Review(dropped_issues=0, trials=(), summaries=(), issues=findings)
         blind = run_blind_inference(sc, idx, analysis, llm_client=self.meter, run_id=self.run_id)
+        if _errors(list(blind.issues)):
+            return Review(
+                dropped_issues=0,
+                trials=blind.trials,
+                summaries=blind.summaries,
+                issues=[*findings, *blind.issues],
+            )
         critique, dropped = review_with_stats(sc, llm_client=self.meter, run_id=self.run_id)
         report = Review(
             critic=critique,

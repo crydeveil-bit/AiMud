@@ -719,3 +719,48 @@ def test_anthropic_rejects_stream_before_request():
     with pytest.raises(AdapterError, match="stream=True"):
         AnthropicAdapter(transport).send(_stream_endpoint("anthropic"), TickPlan, "s", "u", None)
     transport.assert_not_called()
+
+
+def test_stream_deadline_caps_continuous_heartbeats(credential, monkeypatch):
+    class Live(BytesIO):
+        status = 200
+
+    streams = [Live(b":ping\n" * 10) for _ in range(2)]
+    urlopen = Mock(side_effect=streams)
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("aimud.llm.adapters.time.monotonic", iter(range(20)).__next__)
+    endpoint = _stream_endpoint().model_copy(update={"stream_deadline_sec": 3})
+    delays = []
+    with pytest.raises(AdapterError, match=r"^模型流式请求超时$"):
+        OpenAICompatibleAdapter(sleep=delays.append).send(endpoint, TickPlan, "s", "u", None)
+    assert delays == [2] and urlopen.call_count == 2
+    assert all(stream.closed for stream in streams)
+
+
+@pytest.mark.parametrize(
+    "reason,refusal", [("length", False), ("content_filter", True), ("stop", True)]
+)
+def test_stream_terminal_metadata(credential, reason, refusal):
+    body = _sse(
+        _delta(refusal="blocked" if reason == "stop" else None),
+        {
+            "choices": [{"finish_reason": reason}],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 3},
+        },
+    )
+    transport = Mock(return_value=(200, body))
+    endpoint = _stream_endpoint().model_copy(update={"max_tokens": 5000})
+    reply = OpenAICompatibleAdapter(transport).send(endpoint, TickPlan, "s", "u", None)
+    assert reply.finish_reason == reason and reply.refusal is refusal
+    assert json.loads(transport.call_args.args[0].data)["max_tokens"] == 5000
+
+
+def test_anthropic_terminal_metadata(credential):
+    body = _encode(
+        {"stop_reason": "refusal", "content": [], "usage": {"input_tokens": 10, "output_tokens": 3}}
+    )
+    transport = Mock(return_value=(200, body))
+    endpoint = _endpoint("anthropic").model_copy(update={"max_tokens": 5000})
+    reply = AnthropicAdapter(transport).send(endpoint, TickPlan, "s", "u", None)
+    assert reply.finish_reason == "refusal" and reply.refusal
+    assert json.loads(transport.call_args.args[0].data)["max_tokens"] == 5000

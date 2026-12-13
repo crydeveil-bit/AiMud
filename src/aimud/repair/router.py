@@ -1,7 +1,7 @@
 """只提出补丁或回退请求，重验与重跑由 M10 统一负责。"""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Literal
 
@@ -10,7 +10,7 @@ from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.patch import PatchSet, RepairDirective
-from aimud.contracts.pipeline import StructuralScenario
+from aimud.contracts.pipeline import Layer, StructuralScenario
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.repair.deterministic import deterministic_fix
@@ -61,7 +61,6 @@ _CROSS = {
     codes.E_CP_UNINFERABLE,
     codes.E_NO_MENU_PLAN,
     codes.M_BLIND_INFERENCE_FAIL,
-    codes.E_TEXT_DEAD_VARIANT,
 }
 
 
@@ -133,6 +132,7 @@ def decide_repair(
     retries_in_stage: int,
     feedback: str = "",
     content_prefs: Sequence[str] = (),
+    overlay_variants: Collection[tuple[str, str]] = (),
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -140,13 +140,13 @@ def decide_repair(
     reason = ", ".join(sorted(kinds))
     scenes = _affected(target, issues)
 
-    def rollback(level: Literal["L2", "L3", "L4"]) -> RepairDirective:
+    def rollback(level: Literal["L2", "L3", "L4"], owner: Layer | None = None) -> RepairDirective:
         return RepairDirective(
             level=level,
             action="rollback",
             reason=reason,
             affected_scenes=scenes,
-            target_layer="G3" if level == "L2" else "G2" if level == "L3" else "G1",
+            target_layer=owner or ("G3" if level == "L2" else "G2" if level == "L3" else "G1"),
         )
 
     if retries_in_stage >= 3 or kinds & _TRUTH:
@@ -172,6 +172,21 @@ def decide_repair(
         )
     if kinds & _MACRO:
         return rollback("L3")
+    if kinds == {codes.E_TEXT_DEAD_VARIANT}:
+        overlays = {o.id for o in target.overlays}
+        local = [
+            i
+            for i in issues
+            if not i.refs or (i.refs[0] not in overlays and tuple(i.refs) not in overlay_variants)
+        ]
+        if not local:
+            return rollback("L2", "G5")
+        if any(not _affected(target, [issue]) for issue in local):
+            return rollback("L3")
+        scenes = _affected(target, local)
+        return rollback("L2", "G4")
+    if isinstance(target, Scenario):
+        return rollback("L2" if scenes else "L3")
     if kinds & _CROSS or len(scenes) > 1:
         return rollback("L2")
     if fixed := deterministic_fix(target, issues):

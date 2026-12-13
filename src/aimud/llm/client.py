@@ -1,6 +1,7 @@
 """结构化调用共用的校验、重试、预算与审计日志。"""
 
 import json
+import re
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -24,6 +25,7 @@ from aimud.contracts.llm import (
 )
 from aimud.contracts.pipeline import Layer
 from aimud.llm.adapters import (
+    AdapterError,
     AnthropicAdapter,
     Completion,
     OpenAICompatibleAdapter,
@@ -133,6 +135,10 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
         if isinstance(data, BaseModel):
             data = data.model_dump(mode="json", by_alias=True)
         elif isinstance(data, (str, bytes)):
+            if isinstance(data, str):
+                fence = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n```", data.strip(), re.S)
+                if fence:
+                    data = fence[1]
             data = json.loads(data)
         return schema.model_validate(data), ""
     except ValidationError as exc:
@@ -270,11 +276,20 @@ class DefaultLLMClient:
                     )
                     raise
                 elapsed = int((perf_counter() - start) * 1000)
-                parsed, error = _parse(schema, reply.data)
+                self.batch.runs[run_id] = _usd(spent, reply.cost_usd)
+                self.batch.total_usd = _usd(self.batch.total_usd, reply.cost_usd)
+                if reply.refusal:
+                    parsed, error, status = None, "content_filter", "error"
+                elif reply.finish_reason in ("length", "max_tokens"):
+                    status = "schema_retry"
+                    parsed, error = None, "$:output_truncated 模型输出达到长度上限被截断"
+                else:
+                    parsed, error = _parse(schema, reply.data)
+                    status = "ok" if parsed is not None else "schema_retry"
                 log = LLMCallLog.model_validate(
                     {
                         **log.model_dump(),
-                        "status": "ok" if parsed is not None else "schema_retry",
+                        "status": status,
                         "latency_ms": elapsed,
                         "input_tokens": reply.input_tokens,
                         "output_tokens": reply.output_tokens,
@@ -283,9 +298,9 @@ class DefaultLLMClient:
                         "error_summary": error,
                     }
                 )
-                self.batch.runs[run_id] = _usd(spent, log.cost_usd)
-                self.batch.total_usd = _usd(self.batch.total_usd, log.cost_usd)
                 self._write(log)
+                if reply.refusal:
+                    raise AdapterError("模型因安全审查拒绝输出")
                 logs.append(log)
             if parsed is not None:
                 return LLMResponse[T](

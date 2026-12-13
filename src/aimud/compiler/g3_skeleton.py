@@ -2,6 +2,7 @@
 
 import itertools
 from collections import Counter
+from collections.abc import Callable, Iterable
 from random import Random
 
 from pydantic import ValidationError
@@ -18,6 +19,7 @@ from aimud.contracts.llm import LLMClient
 from aimud.contracts.pipeline import (
     ActPlan,
     BoundMacroRefs,
+    DraftEnding,
     DraftEvent,
     ExitSpec,
     G3Artifact,
@@ -77,9 +79,9 @@ def _exits(space: str, normal: list[str], interrupt: str | None) -> dict[str, li
     return graph
 
 
-def _bind_events(
-    plan: MacroPlan, bindings: dict[str, str], owners: dict[str, str]
-) -> list[DraftEvent]:
+def _scene_binder(
+    bindings: dict[str, str], owners: Iterable[str]
+) -> Callable[[object], object]:
     aliases = {scene: scene for scene in owners}
     for slot, scene in bindings.items():
         ref = slot if slot.startswith("SC_") else f"SC_{slot}"
@@ -102,6 +104,25 @@ def _bind_events(
             return result
         return value
 
+    return bind
+
+
+def bind_endings(
+    plan: MacroPlan, bindings: dict[str, str], scenes: Iterable[str]
+) -> list[DraftEnding]:
+    bind = _scene_binder(bindings, scenes)
+    endings = []
+    for ending in plan.endings:
+        raw = ending.model_dump(mode="json", by_alias=True, exclude={"brief"})
+        raw["text"] = bind(raw.pop("text_variants"))
+        endings.append(DraftEnding.model_validate(raw))
+    return endings
+
+
+def _bind_events(
+    plan: MacroPlan, bindings: dict[str, str], owners: dict[str, str]
+) -> list[DraftEvent]:
+    bind = _scene_binder(bindings, owners)
     orders = {act.id: act.order for act in plan.acts}
     events = []
     for event in plan.global_events:
@@ -294,6 +315,7 @@ def build_topology_skeleton(
         )
     if problems := verify_contract_redundancy(contracts, required):
         raise GateError.from_issues(problems)
+    bind_endings(macro, bindings, owners)
     return G3Artifact(
         contracts=contracts,
         bound_macro=BoundMacroRefs(

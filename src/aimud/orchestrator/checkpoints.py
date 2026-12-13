@@ -57,6 +57,7 @@ class Manifest(BaseModel):
     inputs: Digest
     entries: dict[str, Ref] = Field(default_factory=dict)
     retries: dict[str, int] = Field(default_factory=dict)
+    scene_feedback: dict[str, str] = Field(default_factory=dict)
     feedback: str = ""
     feedback_target: str = ""
     elapsed: float = 0.0

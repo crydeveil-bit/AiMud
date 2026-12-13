@@ -148,3 +148,17 @@ def test_merge_uses_act_order_for_start_scene():
     assert [a.id for a in structure.acts] == ["AT_hall", "AT_later"]
     assert structure.start_scene == "SC_a0_n0"
     assert plan.acts[0].id == "AT_later"
+
+
+def test_merge_binds_nested_ending_scene():
+    card, truth, macro, graph, parts, overlay = layers()
+    data = macro.content.model_dump()
+    data["endings"][0]["text_variants"].insert(
+        0, dict(when=dict(op="all", args=[dict(op="at_scene", scene="SC_lobby")]), seed="门口")
+    )
+    macro = macro.model_copy(update={"content": type(macro.content).model_validate(data)})
+    sc = merge_structural(SPEC, card, truth, macro, graph, parts, overlay).content
+    assert (
+        sc.endings[0].text[0].when.args[0].scene
+        == graph.content.bound_macro.entry_slot_bindings["lobby"]
+    )

@@ -54,15 +54,23 @@ class Completion:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cost_usd: float = 0.0
+    finish_reason: str | None = None
+    refusal: bool = False
 
 
-def _http(request: Request, timeout: int) -> tuple[int, bytes]:
+class _StreamTimeout(TimeoutError):
+    pass
+
+
+def _http(request: Request, timeout: int, *, deadline: float | None = None) -> tuple[int, bytes]:
     with urllib.request.urlopen(request, timeout=timeout) as response:
         if request.get_header("Accept") != "text/event-stream":
             return response.status, response.read()
         # 在 transport 的重试范围内读取，收到结束标志后不等待连接关闭。
         body = bytearray()
         while line := response.readline(_MAX_STREAM_BYTES + 1 - len(body)):
+            if deadline is not None and time.monotonic() >= deadline:
+                raise _StreamTimeout
             body.extend(line)
             if len(body) > _MAX_STREAM_BYTES:
                 raise AdapterError("模型流式响应过大")
@@ -103,6 +111,7 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
     names: dict[int, str] = {}
     usage = None
     finish = None
+    refusal = False
     has_choice = False
     for chunk in _sse_chunks(body):
         if chunk.get("usage") is not None:
@@ -125,6 +134,7 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
         delta = choice.get("delta", {})
         if not isinstance(delta, dict):
             raise AdapterError("模型 SSE 增量结构无效")
+        refusal |= bool(delta.get("refusal"))
         text = delta.get("content")
         if text is not None:
             if not isinstance(text, str):
@@ -153,6 +163,7 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
     if not has_choice or (arguments and 0 not in arguments):
         raise AdapterError("模型 SSE 缺少首个选项或工具调用")
     message: dict[str, Any] = {"content": "".join(content) if content else None}
+    message["refusal"] = refusal
     if arguments:
         message["tool_calls"] = [
             {"index": i, "function": {"name": names.get(i), "arguments": "".join(arguments[i])}}
@@ -197,9 +208,20 @@ def _post(
     timeout_retries = 0
     for attempt in count():
         timed_out = False
+        deadline = None
         retry_after = None
         try:
-            status, body = transport(request, endpoint.timeout_sec)
+            timeout = endpoint.timeout_sec
+            if payload.get("stream"):
+                limit = endpoint.stream_deadline_sec or max(timeout * 4, 600)
+                deadline = time.monotonic() + limit
+                timeout = min(timeout, limit)
+            if transport is _http:
+                status, body = _http(request, timeout, deadline=deadline)
+            else:
+                status, body = transport(request, timeout)
+            if deadline is not None and time.monotonic() >= deadline:
+                raise _StreamTimeout
         except HTTPError as exc:
             if exc.code == 429 and exc.headers:
                 header = exc.headers.get("Retry-After", "").strip()
@@ -213,7 +235,11 @@ def _post(
             exc.close()
             status, body = exc.code, b""
         except (TimeoutError, URLError) as exc:
-            timed_out = isinstance(exc, TimeoutError) or isinstance(exc.reason, TimeoutError)
+            cause = exc if isinstance(exc, TimeoutError) else exc.reason
+            timed_out = isinstance(cause, TimeoutError)
+            stream_timeout = isinstance(cause, _StreamTimeout) or (
+                deadline is not None and time.monotonic() >= deadline
+            )
             status, body = None, b""
         except Exception:
             raise AdapterError("模型 HTTP 请求失败") from None
@@ -222,6 +248,8 @@ def _post(
             break
         if timed_out:
             if timeout_retries >= max_timeout_retries or attempt >= max_http_retries:
+                if stream_timeout:
+                    raise AdapterError("模型流式请求超时")
                 raise AdapterError("模型 HTTP 请求超时")
             timeout_retries += 1
         if attempt >= max_http_retries or (
@@ -261,6 +289,8 @@ def _completion(
     total_input: int,
     output: int,
     cached: int,
+    finish_reason: object = None,
+    refusal: bool = False,
 ) -> Completion:
     if cached > total_input or total_input > SEED_MAX:
         raise AdapterError("模型返回的输入与缓存 token 数矛盾")
@@ -271,7 +301,16 @@ def _completion(
     ) / 1_000_000
     if not math.isfinite(cost):
         raise AdapterError("模型调用费用超出范围")
-    return Completion(data, total_input, output, cached, cost)
+    reason = finish_reason if isinstance(finish_reason, str) else None
+    return Completion(
+        data,
+        total_input,
+        output,
+        cached,
+        cost,
+        reason,
+        refusal or reason in ("content_filter", "refusal"),
+    )
 
 
 def _schema_nodes(node: object) -> Iterator[dict[str, Any]]:
@@ -493,6 +532,8 @@ class OpenAICompatibleAdapter:
             payload["temperature"] = temperature
         if endpoint.reasoning_effort is not None:
             payload["reasoning_effort"] = endpoint.reasoning_effort
+        if endpoint.max_tokens is not None:
+            payload["max_tokens"] = endpoint.max_tokens
         if endpoint.thinking is not None:
             payload["thinking"] = {"type": endpoint.thinking}
         if endpoint.stream:
@@ -581,6 +622,8 @@ class OpenAICompatibleAdapter:
                 _tokens(usage["prompt_tokens"]),
                 _tokens(usage["completion_tokens"]),
                 _tokens(cached),
+                envelope["choices"][0].get("finish_reason"),
+                bool(message.get("refusal")),
             )
         except (AttributeError, KeyError, IndexError, TypeError):
             raise AdapterError("OpenAI 响应结构无效") from None
@@ -620,7 +663,7 @@ class AnthropicAdapter:
             raise AdapterError("Anthropic 适配器不支持 stream=True")
         payload: dict[str, Any] = {
             "model": endpoint.model_id,
-            "max_tokens": self._max_tokens,
+            "max_tokens": endpoint.max_tokens or self._max_tokens,
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
             "tools": [{"name": _TOOL, "input_schema": schema.model_json_schema()}],
@@ -655,6 +698,13 @@ class AnthropicAdapter:
                 ),
                 None,
             )
-            return _completion(endpoint, data, total_input, _tokens(usage["output_tokens"]), cached)
+            return _completion(
+                endpoint,
+                data,
+                total_input,
+                _tokens(usage["output_tokens"]),
+                cached,
+                envelope.get("stop_reason"),
+            )
         except (AttributeError, KeyError, TypeError):
             raise AdapterError("Anthropic 响应结构无效") from None

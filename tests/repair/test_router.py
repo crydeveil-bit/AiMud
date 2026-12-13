@@ -167,3 +167,11 @@ def test_structural_feedback_excludes_text_preferences(source):
     payload = json.loads(client.calls[0].user_prompt)
     assert payload["feedback"] == "检查字段路径"
     assert "content_prefs" not in payload
+
+
+@pytest.mark.parametrize("refs,level", [(["SC_a"], "L2"), ([], "L3")])
+def test_rendered_non_text_never_requests_structural_patch(source, refs, level):
+    client = FakeLLMClient([])
+    directive = decide(source, failure(codes.E_DEAD_ACTION, *refs), client)
+    assert directive.level == level and directive.action == "rollback"
+    assert not client.calls

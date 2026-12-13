@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from random import Random
 
 from aimud.compiler.common import GateError, envelope
+from aimud.compiler.g3_skeleton import bind_endings
 from aimud.contracts import issues
 from aimud.contracts.archetypes.investigation import ChoicePoint, InvestigationData
 from aimud.contracts.constants import SCHEMA_VERSION
@@ -11,7 +12,6 @@ from aimud.contracts.hashing import stable_hash
 from aimud.contracts.pipeline import (
     DraftAct,
     DraftCodexPlan,
-    DraftEnding,
     DraftQualities,
     DraftScene,
     DraftSceneText,
@@ -150,10 +150,7 @@ def merge_structural(
             *(events[e.id] for e in plan.global_events),
             *(ev for p in parts for ev in p.local_events),
         ],
-        endings=[
-            DraftEnding(id=e.id, type=e.type, meta=e.meta, text=e.text_variants)
-            for e in plan.endings
-        ],
+        endings=bind_endings(plan, bindings, ids),
         overlays=overlay.content.scene_overlays,
         codex_entries=[DraftCodexPlan.model_validate(c.model_dump()) for c in plan.codex_plans],
     )

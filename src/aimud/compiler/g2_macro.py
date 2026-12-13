@@ -4,6 +4,7 @@ import warnings
 from collections import Counter
 from collections.abc import Iterable
 
+from pydantic import ValidationError
 from pydantic_core import PydanticCustomError
 
 from aimud.archetypes.planning import required_redundancy, validate_macro_investigation
@@ -19,6 +20,7 @@ from aimud.contracts.ids import is_local_id
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.meta import Catalog
 from aimud.contracts.pipeline import (
+    DraftCodexPlan,
     EndingPlan,
     GenSpec,
     GlobalEventDraft,
@@ -295,6 +297,15 @@ def generate_macro(
         feedback=feedback,
     )
     plan = response.parsed
+    if len(set(plan.progress_spines)) != len(plan.progress_spines):
+        raise GateError(issues.E_ID_DUP, "progress_spines 不得重复")
+    for entry in plan.codex_plans:
+        if len(set(entry.fact_refs)) != len(entry.fact_refs):
+            raise GateError(issues.E_ID_DUP, "codex_plans.fact_refs 不得重复", entry.id)
+        try:
+            DraftCodexPlan.model_validate(entry.model_dump())
+        except ValidationError as exc:
+            raise GateError(issues.E_SCHEMA, "档案引用须非空且各列表不得重复", entry.id) from exc
     owners: list[EndingPlan | GlobalEventDraft] = [*plan.endings, *plan.global_events]
     for owner in owners:
         try:

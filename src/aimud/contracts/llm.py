@@ -27,6 +27,8 @@ class ProviderEndpoint(ContractModel):
     output_usd_per_mtok: _USD
     cache_read_usd_per_mtok: _USD = 0.0
     timeout_sec: PositiveInt = 120
+    stream_deadline_sec: PositiveInt | None = None
+    max_tokens: PositiveInt | None = None
     reasoning_effort: ReasoningEffort | None = None
     thinking: ThinkingMode | None = None
     stream: bool = False

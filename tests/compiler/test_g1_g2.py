@@ -260,3 +260,25 @@ def test_g2_preflights_seeded_skeleton(case):
     code = issues.E_EVENT_DEF if case.startswith("tick") else issues.E_DIM_LIMIT
     with pytest.raises(GateError, match=code):
         _generate(plan, scale=scale)
+
+
+@pytest.mark.parametrize("field", ["progress_spines", "fact_refs"])
+def test_g2_duplicate_collections(field):
+    plan = macro()
+    if field == "progress_spines":
+        plan[field] = ["PG_lamp"] * 2
+    else:
+        plan["codex_plans"][0][field] = ["FC_mark"] * 2
+    with pytest.raises(GateError, match=field) as exc:
+        _generate(plan)
+    assert exc.value.code == issues.E_ID_DUP
+
+
+def test_g2_unknown_ending_scene():
+    plan = macro()
+    plan["endings"][0]["text_variants"].insert(
+        0, dict(when=dict(op="at_scene", scene="SC_missing"), seed="门口")
+    )
+    with pytest.raises(GateError) as exc:
+        _generate(plan)
+    assert exc.value.code == issues.E_REF_MISSING
