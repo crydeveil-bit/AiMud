@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "Archetype": {
+      "enum": [
+        "investigation"
+      ],
+      "title": "Archetype",
+      "type": "string"
+    },
+    "ContentPrefs": {
+      "additionalProperties": false,
+      "properties": {
+        "banned_elements": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Banned Elements",
+          "type": "array"
+        },
+        "banned_motifs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Banned Motifs",
+          "type": "array"
+        }
+      },
+      "title": "ContentPrefs",
+      "type": "object"
+    },
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "RecentSeedTuple": {
+      "additionalProperties": false,
+      "properties": {
+        "anomaly_nature": {
+          "title": "Anomaly Nature",
+          "type": "string"
+        },
+        "emotional_motif": {
+          "title": "Emotional Motif",
+          "type": "string"
+        },
+        "genre_shell": {
+          "title": "Genre Shell",
+          "type": "string"
+        }
+      },
+      "required": [
+        "genre_shell",
+        "anomaly_nature",
+        "emotional_motif"
+      ],
+      "title": "RecentSeedTuple",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "archetype": {
+      "$ref": "#/$defs/Archetype",
+      "default": "investigation"
+    },
+    "banned_fingerprints": {
+      "items": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Banned Fingerprints",
+      "type": "array"
+    },
+    "catalog_version": {
+      "minLength": 1,
+      "title": "Catalog Version",
+      "type": "string"
+    },
+    "content_prefs": {
+      "$ref": "#/$defs/ContentPrefs"
+    },
+    "difficulty": {
+      "$ref": "#/$defs/Difficulty"
+    },
+    "recent_tuples": {
+      "items": {
+        "$ref": "#/$defs/RecentSeedTuple"
+      },
+      "title": "Recent Tuples",
+      "type": "array"
+    },
+    "scale": {
+      "enum": [
+        "small",
+        "medium"
+      ],
+      "title": "Scale",
+      "type": "string"
+    },
+    "seed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "world_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 2,
+      "title": "World Anchors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scale",
+    "difficulty",
+    "seed",
+    "catalog_version"
+  ],
+  "title": "GenSpec",
+  "type": "object"
+}

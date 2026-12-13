@@ -5,9 +5,10 @@ import hashlib
 import rfc8785
 
 from aimud.contracts.constants import ContractModel
-from aimud.contracts.issues import E_CATALOG_DEF, E_CATALOG_REQUIRED, E_HASH_MISMATCH
+from aimud.contracts.issues import E_CATALOG_DEF, E_CATALOG_REQUIRED, E_DRAFT_TEXT, E_HASH_MISMATCH
 from aimud.contracts.meta import Catalog
 from aimud.contracts.scenario import FrozenScenario, Provenance, RunnableScenario, Scenario
+from aimud.contracts.text import VariantList, text_slot_id
 
 
 class ScenarioLoadError(Exception):
@@ -29,6 +30,39 @@ def canonical_bytes(sc: ContractModel) -> bytes:
 def scenario_sha256(sc: Scenario) -> str:
     """规范化字节的 SHA-256（小写十六进制）。"""
     return hashlib.sha256(canonical_bytes(sc)).hexdigest()
+
+
+def verify_rendered(sc: RunnableScenario) -> None:
+    """检查所有发行文本位，包括条件变体；编译专用的叙事种子不属于正文。"""
+
+    def check(slot: str, text: str) -> None:
+        if "[DRAFT:" in text:
+            raise ScenarioLoadError(E_DRAFT_TEXT, f"{slot} 含未渲染的占位文本")
+
+    def variants(slot: str, values: VariantList) -> None:
+        for index, variant in enumerate(values):
+            check(f"{slot}#{index}", variant.text)
+
+    for scene in sc.scenes:
+        variants(text_slot_id("first_visit", scene.id), scene.text.first_visit)
+        variants(text_slot_id("revisit", scene.id), scene.text.revisit)
+        for action in scene.actions:
+            variants(text_slot_id("label", action.id), action.label)
+            for outcome, block in action.outcomes:
+                variants(text_slot_id("outcome", action.id, outcome), block.text)
+    for event in sc.events:
+        variants(text_slot_id("event", event.id), event.text)
+    for ending in sc.endings:
+        variants(text_slot_id("ending", ending.id), ending.text)
+    for overlay in sc.overlays:
+        check(text_slot_id("overlay", overlay.id), overlay.text)
+    for knowledge in sc.qualities.knowledge:
+        check(f"{knowledge.id}/journal", knowledge.journal)
+    for entry in sc.codex_entries:
+        check(f"{entry.id}/title", entry.title)
+        check(f"{entry.id}/text", entry.text)
+    for act in sc.structure.acts:
+        check(f"{act.id}/goal_text", act.goal_text)
 
 
 def verify_catalog(
@@ -61,6 +95,9 @@ def freeze(
     catalog_sha256: str | None = None,
 ) -> FrozenScenario:
     """封装为冻结剧本（不做 V3 校验）。"""
+    if not isinstance(sc, Scenario):
+        raise ScenarioLoadError(E_DRAFT_TEXT, "冻结需要完整剧本")
+    verify_rendered(sc)
     verify_catalog(sc, provenance.catalog_version, catalog, catalog_sha256)
     return FrozenScenario(scenario=sc, sha256=scenario_sha256(sc), provenance=provenance)
 
@@ -74,5 +111,6 @@ def load_frozen(
     actual = scenario_sha256(frozen.scenario)
     if actual != frozen.sha256:
         raise ScenarioLoadError(E_HASH_MISMATCH, f"哈希不一致：声明 {frozen.sha256}，实际 {actual}")
+    verify_rendered(frozen.scenario)
     verify_catalog(frozen.scenario, frozen.provenance.catalog_version, catalog, catalog_sha256)
     return frozen

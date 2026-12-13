@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "Difficulty": {
+      "enum": [
+        "D1",
+        "D2",
+        "D3",
+        "D4"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "anomaly_nature": {
+      "title": "Anomaly Nature",
+      "type": "string"
+    },
+    "banned_tropes": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "minItems": 2,
+      "title": "Banned Tropes",
+      "type": "array"
+    },
+    "difficulty": {
+      "$ref": "#/$defs/Difficulty"
+    },
+    "emotional_motif": {
+      "title": "Emotional Motif",
+      "type": "string"
+    },
+    "fingerprint": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "genre_shell": {
+      "title": "Genre Shell",
+      "type": "string"
+    },
+    "info_gap_structure": {
+      "title": "Info Gap Structure",
+      "type": "string"
+    },
+    "spatial_structure": {
+      "enum": [
+        "linear",
+        "hub_spoke",
+        "ring",
+        "layered",
+        "open"
+      ],
+      "title": "Spatial Structure",
+      "type": "string"
+    },
+    "world_anchors": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 2,
+      "title": "World Anchors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "genre_shell",
+    "anomaly_nature",
+    "info_gap_structure",
+    "spatial_structure",
+    "emotional_motif",
+    "banned_tropes",
+    "difficulty",
+    "fingerprint"
+  ],
+  "title": "SeedCard",
+  "type": "object"
+}

@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "ProviderEndpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "enum": [
+            "openai_compatible",
+            "anthropic"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "api_key_env": {
+          "minLength": 1,
+          "title": "Api Key Env",
+          "type": "string"
+        },
+        "base_url": {
+          "title": "Base Url",
+          "type": "string"
+        },
+        "cache_read_usd_per_mtok": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Cache Read Usd Per Mtok",
+          "type": "number"
+        },
+        "input_usd_per_mtok": {
+          "minimum": 0,
+          "title": "Input Usd Per Mtok",
+          "type": "number"
+        },
+        "model_id": {
+          "minLength": 1,
+          "title": "Model Id",
+          "type": "string"
+        },
+        "output_usd_per_mtok": {
+          "minimum": 0,
+          "title": "Output Usd Per Mtok",
+          "type": "number"
+        },
+        "timeout_sec": {
+          "default": 120,
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Timeout Sec",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "adapter",
+        "base_url",
+        "api_key_env",
+        "model_id",
+        "input_usd_per_mtok",
+        "output_usd_per_mtok"
+      ],
+      "title": "ProviderEndpoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "batch_budget_usd": {
+      "minimum": 0,
+      "title": "Batch Budget Usd",
+      "type": "number"
+    },
+    "log_dir": {
+      "default": "logs/llm",
+      "title": "Log Dir",
+      "type": "string"
+    },
+    "run_budget_usd": {
+      "minimum": 0,
+      "title": "Run Budget Usd",
+      "type": "number"
+    },
+    "tiers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProviderEndpoint"
+      },
+      "propertyNames": {
+        "enum": [
+          "strong",
+          "mid",
+          "light"
+        ]
+      },
+      "title": "Tiers",
+      "type": "object"
+    }
+  },
+  "required": [
+    "tiers",
+    "run_budget_usd",
+    "batch_budget_usd"
+  ],
+  "title": "LLMConfig",
+  "type": "object"
+}

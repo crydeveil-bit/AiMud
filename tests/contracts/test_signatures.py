@@ -197,14 +197,14 @@ def test_pipeline_patch_public_names() -> None:
         "LayerEnvelope",
         "GenSpec",
         "SeedCard",
-        "EndingDecl",
+        "EndingPlan",
         "TickPlan",
         "ChoicePointPlan",
         "SurvivalPlan",
-        "ActBudget",
+        "ActPlan",
         "MacroPlan",
-        "SceneBudget",
-        "SceneSkeleton",
+        "SceneBudgets",
+        "G3Artifact",
         "SceneContract",
         "SceneExpansion",
         "OverlayArtifact",
@@ -363,13 +363,14 @@ def test_layer_envelope_generic() -> None:
     e = pipeline.LayerEnvelope[list[int]](
         layer="G2",
         content=[1, 2],
-        content_hash="h",
-        parents=["p"],
-        prompt_version=None,
-        model_id=None,
+        content_hash=pipeline.content_digest([1, 2]),
+        parents=["a" * 64],
+        prompt_version="G2/plan.v1",
+        model_id="mock",
+        created_at="2026-12-13T00:00:00Z",
     )
     assert e.content == [1, 2]
-    assert set(get_args(pipeline.Layer)) == {f"G{i}" for i in range(8)}
+    assert set(get_args(pipeline.Layer)) == {f"G{i}" for i in range(8)} | {"G5.5"}
     with pytest.raises(Exception):  # noqa: B017
         e.layer = "G3"  # type: ignore[misc]
 
@@ -378,7 +379,7 @@ def test_critic_issue_requires_refs() -> None:
     from pydantic import ValidationError
 
     ok = {
-        "dimension": "d",
+        "dimension": "prose",
         "severity": "error",
         "refs": ["SC_a"],
         "message": "m",
@@ -395,6 +396,7 @@ def test_patch_discriminated_union() -> None:
     ps = patch.PatchSet.model_validate(
         {
             "scope": "SC_start",
+            "mode": "structural",
             "ops": [
                 {"op": "remove_action", "action": "AC_start__look"},
                 {"op": "set_field", "target": "AC_start__look", "field": "time_cost", "value": 1},
@@ -408,16 +410,26 @@ def test_patch_discriminated_union() -> None:
         }
     )
     assert [type(o).__name__ for o in ps.ops] == ["RemoveAction", "SetField", "ReplaceCondition"]
-    assert patch.PatchSet.model_validate({"scope": "global", "ops": []}).scope == "global"
     with pytest.raises(ValidationError):
-        patch.PatchSet.model_validate({"scope": "SC_start", "ops": [{"op": "nope"}]})
+        patch.PatchSet.model_validate({"mode": "structural", "scope": "global", "ops": []})
     with pytest.raises(ValidationError):
-        patch.PatchSet.model_validate({"scope": "bad", "ops": []})
+        patch.PatchSet.model_validate(
+            {"scope": "SC_start", "mode": "structural", "ops": [{"op": "nope"}]}
+        )
+    with pytest.raises(ValidationError):
+        patch.PatchSet.model_validate({"scope": "bad", "mode": "structural", "ops": ps.ops})
 
 
 def test_pipeline_models_roundtrip_json() -> None:
     spec = pipeline.GenSpec.model_validate(
-        {"scale": "small", "archetype": "investigation", "seed": 1, "banned_fingerprints": ["x"]}
+        {
+            "scale": "small",
+            "archetype": "investigation",
+            "seed": 1,
+            "difficulty": "D1",
+            "catalog_version": "v1",
+            "banned_fingerprints": ["a" * 64],
+        }
     )
     assert pipeline.GenSpec.model_validate_json(spec.model_dump_json()) == spec
 

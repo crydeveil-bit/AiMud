@@ -22,6 +22,15 @@ NAMES = [
     "PlayPackage",
     "MigrationSupplement",
     "MigrationResult",
+    "GenSpec",
+    "SeedCard",
+    "MacroPlan",
+    "G3Artifact",
+    "StructuralScenario",
+    "TextRenderBundle",
+    "CriticReport",
+    "PatchSet",
+    "LLMConfig",
 ]
 
 

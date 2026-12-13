@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "RenderedCodex": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "pattern": "^(?:CX_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "text"
+      ],
+      "title": "RenderedCodex",
+      "type": "object"
+    },
+    "RenderedVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "slot": {
+          "minLength": 1,
+          "title": "Slot",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "variant_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Variant Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slot",
+        "variant_index",
+        "text"
+      ],
+      "title": "RenderedVariant",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "act_goals": {
+      "patternProperties": {
+        "^(?:AT_[a-z0-9]+(?:_[a-z0-9]+)*)$": {
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Act Goals",
+      "type": "object"
+    },
+    "codex": {
+      "items": {
+        "$ref": "#/$defs/RenderedCodex"
+      },
+      "title": "Codex",
+      "type": "array"
+    },
+    "journals": {
+      "patternProperties": {
+        "^(?:KN_[a-z0-9]+(?:_[a-z0-9]+)*(?:__[a-z0-9]+(?:_[a-z0-9]+)*)?)$": {
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "maxLength": 64
+      },
+      "title": "Journals",
+      "type": "object"
+    },
+    "variants": {
+      "items": {
+        "$ref": "#/$defs/RenderedVariant"
+      },
+      "title": "Variants",
+      "type": "array"
+    }
+  },
+  "required": [
+    "variants",
+    "journals",
+    "act_goals"
+  ],
+  "title": "TextRenderBundle",
+  "type": "object"
+}

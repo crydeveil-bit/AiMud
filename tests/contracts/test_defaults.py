@@ -9,7 +9,7 @@ from aimud.contracts.config import MetricThreshold
 from aimud.contracts.enums import Severity
 from aimud.contracts.freeze import canonical_bytes, scenario_sha256
 from aimud.contracts.issues import Issue
-from aimud.contracts.pipeline import LayerEnvelope, TickPlan
+from aimud.contracts.pipeline import LayerEnvelope, TickPlan, content_digest
 from aimud.contracts.qualities import TieredDef
 from aimud.contracts.scenario import Action, Event, OutcomeBlock, Scenario
 from aimud.contracts.text import TextVariant
@@ -76,8 +76,14 @@ def test_other_models_defaults() -> None:
     assert m.min is None and m.max is None
     i = Issue(code="c", severity=Severity.error, message="m", refs=[], layer="V1")
     assert i.trace is None
-    assert TickPlan(tick=1, omen="o").event is None
-    env = LayerEnvelope[str](layer="G1", content="c", content_hash="h", parents=[])  # type: ignore[arg-type]
+    assert TickPlan(tick=1, events=["EV_a"]).events == ["EV_a"]
+    env = LayerEnvelope[str](
+        layer="G0",
+        content="c",
+        content_hash=content_digest("c"),
+        parents=[],
+        created_at="2026-12-13T00:00:00Z",
+    )
     assert env.prompt_version is None and env.model_id is None
 
 

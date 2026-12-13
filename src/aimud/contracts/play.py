@@ -7,9 +7,14 @@ from pydantic import StrictBool
 
 from aimud.contracts.archetypes.investigation import key_knowledge
 from aimud.contracts.constants import ContractModel
-from aimud.contracts.freeze import ScenarioLoadError, scenario_sha256, verify_catalog
+from aimud.contracts.freeze import (
+    ScenarioLoadError,
+    scenario_sha256,
+    verify_catalog,
+    verify_rendered,
+)
 from aimud.contracts.ids import KnowledgeId
-from aimud.contracts.issues import E_HASH_MISMATCH, E_SCHEMA
+from aimud.contracts.issues import E_DRAFT_TEXT, E_HASH_MISMATCH, E_SCHEMA
 from aimud.contracts.meta import Catalog, Digest
 from aimud.contracts.qualities import PlayFlag, PlayItem, PlayKnowledge, PlayProgress, PlayTiered
 from aimud.contracts.scenario import (
@@ -20,6 +25,7 @@ from aimud.contracts.scenario import (
     PlayEvent,
     PlayScene,
     PlayStructure,
+    Scenario,
 )
 from aimud.contracts.text import SceneOverlay
 
@@ -78,7 +84,10 @@ def _check(
 
 
 def project_for_play(frozen: FrozenScenario) -> PlayPackage:
+    if not isinstance(frozen, FrozenScenario) or not isinstance(frozen.scenario, Scenario):
+        raise ScenarioLoadError(E_DRAFT_TEXT, "发行需要完整的冻结剧本")
     sc = frozen.scenario
+    verify_rendered(sc)
     if scenario_sha256(sc) != frozen.sha256:
         raise ScenarioLoadError(E_HASH_MISMATCH, "来源摘要不匹配")
     # 使用独立发行类型作白名单。从字典重新构造，保证内存中也没有编译子类实例。
@@ -105,5 +114,6 @@ def load_play_package(
     package = PlayPackage.model_validate_json(json_text)
     if _digest(package) != package.sha256:
         raise ScenarioLoadError(E_HASH_MISMATCH, "发行包摘要不匹配")
+    verify_rendered(package.play)
     _check(package, catalog, catalog_sha256)
     return package
