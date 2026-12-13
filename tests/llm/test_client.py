@@ -288,3 +288,38 @@ def test_json_parser_failure_is_charged_and_retried(tmp_path, monkeypatch, failu
     assert (first.input_tokens, first.output_tokens, first.cost_usd) == (12, 35, 0.25)
     assert first.error_summary == "$:json_invalid"
     assert client.calls[1].user_prompt == client.calls[0].user_prompt + "\n$:json_invalid"
+
+
+def test_check_order_and_secret_tag_share_safe_retry_hint(tmp_path):
+    from aimud.contracts.scenario import Check
+
+    secret = f"Authorization: Bearer {uuid4().hex}"
+    valid = dict(tag="RQ_lore", risk="mid", outcomes_allowed=["success", "failure", "partial"])
+    client = FakeLLMClient(
+        [
+            valid | {"outcomes_allowed": ["success", "partial", "failure"]},
+            valid | {"tag": secret},
+            valid,
+        ],
+        log_dir=tmp_path / "logs" / "llm",
+    )
+    result = client.generate_structured(
+        Check,
+        run_id="run-a",
+        layer="G4",
+        tier="mid",
+        system_prompt="system",
+        user_prompt="user",
+        prompt_version="G4/scene.v1",
+    )
+    assert result.attempts == 3
+    hint = (
+        "check.tag 须在全局标签表内，outcomes_allowed 须含 success、无重复"
+        "且按 [success, failure, partial] 顺序排列"
+    )
+    logs = _persisted(tmp_path)
+    for i, field in enumerate(("outcomes_allowed", "tag")):
+        expected = f"$.{field}:E_CHECK_DEF {hint}"
+        assert logs[i].error_summary == expected
+        assert client.calls[i + 1].user_prompt == f"user\n{expected}"
+    assert secret.split()[-1] not in result.model_dump_json()

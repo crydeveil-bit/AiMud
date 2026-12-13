@@ -15,4 +15,5 @@ TieredDef 的 act 为空，tiers 依次编号 0..n-1（2≤n≤5），initial �
 kind=cost 用 CS_，必填 cost_class，disp_class 和 polarity 为空；kind=disposition 用 DP_，必填 disp_class 和 polarity，cost_class 为空。仅 cost 可设 meta_binding/entry_binding 为 erosion，后者至少三档。
 DraftEvent 仅全局 conditional 填 act；局部 conditional、tick 和 tier_cross 的 act 为空。仅 conditional 必填 when 与 trigger_mode（once/on_edge），其余两字段均为空。
 DraftVariant 用非空白 seed 与可选 when；完整变体列表恰有一个默认项（when 省略或为 null），且放最后。
-outcomes 是 [结果名,结果块] 的数组，无检定仅 success，有检定按 check.outcomes_allowed 的顺序逐项对应。time_cost 为 0 时须 repeatable、无检定、无效果及代价或态度标签。
+Check 的 tag 须在全局检定标签表内，risk 选 low/mid/high/extreme；outcomes_allowed 必含 success、不重复，严格按 ["success","failure","partial"] 的相对顺序排列。
+Action 的 outcomes 为 [["success", OutcomeBlock], ...]，结果键及顺序须与 check.outcomes_allowed 完全一致，无 check 时仅 [["success", OutcomeBlock]]。time_cost==0 当且仅当纯展示（repeat 为 repeatable、无检定、无效果、无代价或态度标签）。

@@ -105,6 +105,20 @@ _STATIC_MESSAGES = {
 def _safe_message(code: str, message: str) -> str:
     if code in _STATIC_MESSAGES:
         return message
+    if code == issues.E_CHECK_DEF:
+        # 标签校验与结果顺序共用错误码；标签错误原文包含输入值。
+        return (
+            "check.tag 须在全局标签表内，outcomes_allowed 须含 success、无重复"
+            "且按 [success, failure, partial] 顺序排列"
+        )
+    if code == issues.E_TEXT_CHARS:
+        return "文本不得含换行符以外的控制字符"
+    if code == issues.E_SCHEMA:
+        if message.startswith("attr 必须匹配"):
+            return "attr 必须匹配 [a-z][a-z0-9_]*"
+        if message == "笔记不得超过 60 字":
+            return "笔记不得超过 60 字"
+        return "请检查该字段的格式和长度限制"
     if code == issues.E_OUTCOME_KEYS:
         return "outcomes 的结果集合/顺序与检定声明不符"
     if code == issues.E_ID_FORMAT:
