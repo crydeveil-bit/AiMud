@@ -74,6 +74,7 @@ def test_envelopes_and_payloads(inputs, expansions):
         ("once", issues.E_DIM_LIMIT),
         ("time", issues.E_TIME_COST),
         ("flags", issues.E_DIM_LIMIT),
+        ("progress", issues.E_DIM_LIMIT),
         ("always", issues.E_NO_ALWAYS_ACTION),
         ("event", issues.E_LOCAL_EVENT_SCOPE),
         ("missing_exit", issues.E_STRUCTURE),
@@ -103,6 +104,11 @@ def test_scene_rejects_invalid_contract(inputs, case, code):
     elif case == "flags":
         raw["local_qualities"]["flags"] = [
             dict(id=f"FL_a0_n0__f{i}", reversible=False, note="旧戳") for i in range(2)
+        ]
+    elif case == "progress":
+        raw["local_qualities"]["progress"] = [
+            dict(id=f"PG_a0_n0__counter{i}", act=None, max=2, initial=0, note="计数")
+            for i in range(2)
         ]
     elif case == "always":
         for a in actions:
@@ -142,6 +148,8 @@ def test_scene_rejects_invalid_contract(inputs, case, code):
         assert expected in str(exc.value)
     elif case == "flags":
         assert f"local_flags=2 > max_local_flags={budgets.max_local_flags}" in str(exc.value)
+    elif case == "progress":
+        assert "local_progress=2 > 1" in str(exc.value)
 
 
 @pytest.mark.parametrize(

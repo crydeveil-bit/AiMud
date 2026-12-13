@@ -362,6 +362,8 @@ def validate_expansion(
     ):
         if actual > limit:
             violations.append(f"{name}={actual} > max_{name}={limit}")
+    if len(local.progress) > 1:
+        violations.append(f"local_progress={len(local.progress)} > 1")
     if violations:
         raise GateError(issues.E_DIM_LIMIT, "场景预算不符：" + "；".join(violations), scene)
     try:
