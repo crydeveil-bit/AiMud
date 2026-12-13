@@ -333,7 +333,13 @@ def validate_expansion(
     )
     for identifier in ids:
         if local_scene_slug(identifier) != scene_slug(scene):
-            raise GateError(issues.E_LOCAL_SCOPE, "局部定义必须使用本场景前缀", scene, identifier)
+            expected = scene_slug(scene)
+            raise GateError(
+                issues.E_LOCAL_SCOPE,
+                f"局部编号必须使用本场景前缀 {expected}__"
+                f"（原样保留 SC_ 后的下划线，例如 AC_{expected}__xxx）",
+                scene, identifier,
+            )
         if identifier in seen:
             raise GateError(issues.E_ID_DUP, "场景内定义重复", scene, identifier)
         seen.add(identifier)
@@ -345,13 +351,19 @@ def validate_expansion(
         and any(b.effects or b.cost_tags or b.disposition_tags for _, b in a.outcomes)
         for a in expansion.actions
     )
-    if (
-        not budgets.min_actions <= len(expansion.actions) <= budgets.max_actions
-        or once > budgets.max_effectful_once
-        or len(local.knowledge) > budgets.max_local_knowledge
-        or len(local.flags) > budgets.max_local_flags
+    violations = []
+    count = len(expansion.actions)
+    if not budgets.min_actions <= count <= budgets.max_actions:
+        violations.append(f"actions={count}，允许 {budgets.min_actions}..{budgets.max_actions}")
+    for name, actual, limit in (
+        ("effectful_once", once, budgets.max_effectful_once),
+        ("local_knowledge", len(local.knowledge), budgets.max_local_knowledge),
+        ("local_flags", len(local.flags), budgets.max_local_flags),
     ):
-        raise GateError(issues.E_DIM_LIMIT, "场景行为数、一次性行为或局部变量超出预算", scene)
+        if actual > limit:
+            violations.append(f"{name}={actual} > max_{name}={limit}")
+    if violations:
+        raise GateError(issues.E_DIM_LIMIT, "场景预算不符：" + "；".join(violations), scene)
     try:
         DraftSceneText(
             first_visit=expansion.first_visit_variants, revisit=expansion.revisit_variants

@@ -132,6 +132,16 @@ def test_scene_rejects_invalid_contract(inputs, case, code):
     with pytest.raises(GateError) as exc:
         generate_scene(raw["scene"], *inputs, llm_client=FakeLLMClient([raw]), run_id="r")
     assert exc.value.code == code
+    budgets = inputs[2].content.contracts[0].budgets
+    if case == "scope":
+        assert "AC_a0_n0__xxx" in str(exc.value)
+    elif case == "extra":
+        assert f"actions=7，允许 {budgets.min_actions}..{budgets.max_actions}" in str(exc.value)
+    elif case == "once":
+        expected = f"effectful_once=3 > max_effectful_once={budgets.max_effectful_once}"
+        assert expected in str(exc.value)
+    elif case == "flags":
+        assert f"local_flags=2 > max_local_flags={budgets.max_local_flags}" in str(exc.value)
 
 
 @pytest.mark.parametrize(
@@ -242,5 +252,7 @@ def test_overlay_references(inputs, expansions, case, code):
         plan = plan.model_copy(deep=True)
         q = plan.content.global_qualities
         q.knowledge[0] = q.knowledge[0].model_copy(update={"act": "AT_other"})
-    with pytest.raises(GateError, match=code):
+    with pytest.raises(GateError, match=code) as exc:
         generate_overlay(plan, g3, expansions, llm_client=FakeLLMClient([raw]), run_id="r")
+    if case == "local":
+        assert "OV_a0_n0__xxx" in str(exc.value)

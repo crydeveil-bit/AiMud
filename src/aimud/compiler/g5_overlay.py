@@ -85,6 +85,12 @@ def generate_overlay(
             raise GateError(issues.E_REF_MISSING, "叠加场景不存在", overlay.id, overlay.scene)
         slug = local_scene_slug(overlay.id)
         if slug is not None and slug != scene_slug(overlay.scene):
-            raise GateError(issues.E_LOCAL_SCOPE, "叠加段的局部前缀不符", overlay.id, overlay.scene)
+            expected = scene_slug(overlay.scene)
+            raise GateError(
+                issues.E_LOCAL_SCOPE,
+                f"局部编号必须使用本场景前缀 {expected}__"
+                f"（原样保留 SC_ 后的下划线，例如 OV_{expected}__xxx）",
+                overlay.id, overlay.scene,
+            )
         scopes[overlay.scene].condition(overlay.when)
     return envelope("G5", reply.parsed, parents, reply)
