@@ -1,27 +1,33 @@
-"""四种策略的逐条行为测试（C0 13.5）。在 F1 上手工构造状态，直接调用 ``choose``。"""
+"""五种策略的逐条行为测试（C0 13.5、C0-v2 12.2）。在 F1 上手工构造状态，直接调用 ``choose``。"""
 
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 from random import Random
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from sim_helpers import F1_SCALE, build, scene_dict, state_at
 
 import aimud.interpreter as interp
+from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis, Edge
 from aimud.contracts.enums import Outcome
+from aimud.contracts.hashing import stable_hash
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.simulation import RunContext
-from aimud.contracts.state import ScenarioIndex, State, logical_key
+from aimud.contracts.state import LogicalKey, ScenarioIndex, State, logical_key
 from aimud.sim.policies import (
+    EvacuatePolicy,
     GreedyExplorerPolicy,
     InformedPolicy,
     RandomPolicy,
     SpeedrunnerPolicy,
     build_static,
     derive_seed,
+    evacuation,
 )
 from aimud.validator.plugins.investigation import InvestigationPlugin
 
@@ -57,11 +63,15 @@ def at(
 
 
 def test_derive_seed_is_stable_hash_and_distinct() -> None:
-    assert derive_seed(1, "greedy", 0, "p") == derive_seed(1, "greedy", 0, "p")
-    seeds = {
-        derive_seed(1, p, i, st) for p in ("greedy", "informed") for i in (0, 1) for st in "po"
-    }
-    assert len(seeds) == 8
+    seeds = set()
+    for name in ("greedy", "informed", "random", "speedrunner", "evacuate"):
+        for i in (0, 1):
+            for stream in ("p", "o"):
+                seed = derive_seed(1, name, i, stream)
+                key = "informed" if name == "greedy" else name
+                assert seed == stable_hash(1, key, i, stream)
+                seeds.add(seed)
+    assert len(seeds) == 16
 
 
 def test_random_policy_uniform_over_menu_order() -> None:
@@ -232,23 +242,16 @@ def _analysis(
     s: State, edges: list[Edge], dist_true: dict[Any, int], dist_safe: dict[Any, int]
 ) -> Analysis:
     key = logical_key(s)
-    return Analysis(
-        state_count=1,
-        s0=key,
-        states={key: s},
-        edges={key: edges},
-        menus={},
-        dist_true=dist_true,
-        dist_safe=dist_safe,
-        reach_scenes={},
-        reach_events={},
-        text_usage=[],
-        path_usage=[],
-    )
+    an = Mock(spec=Analysis)
+    an.edges.side_effect = {key: tuple(edges)}.__getitem__
+    an.dist_true.side_effect = dist_true.get
+    an.dist_safe.side_effect = dist_safe.get
+    an.dist_act_true.side_effect = dist_true.get
+    return an
 
 
 def _edge(action: str, target: Any) -> Edge:
-    return Edge(action, Outcome.success, (), target, (), None)
+    return Edge(action, Outcome.success, (), target, (), None, False, None)
 
 
 def _speed(edges: list[Edge], dist_true: dict[Any, int], dist_safe: dict[Any, int]) -> str:
@@ -293,7 +296,9 @@ def test_speedrunner_needs_analysis() -> None:
 
 
 def _analysis_with_dist(s: State, dist_true: dict[Any, int]) -> Analysis:
-    return _analysis(s, [], dist_true, {})
+    an = _analysis(s, [], {k: 100 for k in dist_true}, {})
+    an.dist_act_true.side_effect = dist_true.get
+    return an
 
 
 def _due(analysis: Analysis | None, s: State, idx: ScenarioIndex) -> int | None:
@@ -302,8 +307,8 @@ def _due(analysis: Analysis | None, s: State, idx: ScenarioIndex) -> int | None:
     return p.due(SC, idx, s, build_static(SC))
 
 
-def test_due_b_uses_dist_true_plus_one_tick() -> None:
-    # F1：ticks=4, steps_per_tick=2 → total_steps=8；dist_true=3 时阈值 8-step <= 3+2
+def test_due_b_uses_dist_act_true_plus_one_tick() -> None:
+    # F1：ticks=4, steps_per_tick=2 → total_steps=8；dist_act_true=3 时阈值 8-step <= 3+2
     idx, s3 = state_at(SC, "SC_platform", step=3)
     _, s2 = state_at(SC, "SC_platform", step=2)
     an = _analysis_with_dist(s3, {logical_key(s3): 3, logical_key(s2): 3})
@@ -311,10 +316,10 @@ def test_due_b_uses_dist_true_plus_one_tick() -> None:
     assert _due(an, s2, idx) is None  # 6 > 5：早一步不 due
 
 
-def test_due_b_falls_back_when_state_not_in_dist_true_or_no_analysis() -> None:
+def test_due_b_falls_back_when_no_local_distance_or_no_analysis() -> None:
     idx, s6 = state_at(SC, "SC_platform", step=6)
     _, s5 = state_at(SC, "SC_platform", step=5)
-    an = _analysis_with_dist(s6, {})  # 两个状态都不在 dist_true
+    an = _analysis_with_dist(s6, {})  # 两个状态都没有本幕距离
     for analysis in (an, None):
         assert _due(analysis, s6, idx) == 0  # completed_ticks = 3 >= 3
         assert _due(analysis, s5, idx) is None  # completed_ticks = 2
@@ -328,7 +333,13 @@ def _boat_scenario() -> Scenario:
     """
     d = build().model_dump(mode="json")
     d["qualities"]["flags"].append(
-        {"id": "FL_boat", "reversible": True, "initial": False, "note": "已雇到船"}
+        {
+            "id": "FL_boat",
+            "act": "AT_main",
+            "reversible": True,
+            "initial": False,
+            "note": "已雇到船",
+        }
     )
     platform, archive = scene_dict(d, "SC_platform"), scene_dict(d, "SC_archive")
     by_id = {a["id"]: a for a in archive["actions"]}
@@ -375,7 +386,7 @@ def test_stay_in_place_priority_tiers() -> None:
 def test_stay_excludes_move_and_interrupt_and_returns_none_when_empty() -> None:
     idx, s = state_at(BOAT, "SC_archive", ("KN_ledger_names",))
     st = build_static(BOAT)
-    assert st.enters_interrupt["AC_archive__answer_voice"]
+    assert "AC_archive__answer_voice" in st.leaves
     assert st.move_targets["AC_archive__back"] == {"SC_platform"}
     p = GreedyExplorerPolicy()
     only_leaving = ["AC_archive__answer_voice", "AC_archive__back"]
@@ -400,6 +411,12 @@ class _ScriptedOracle:
 
     def __init__(self, outcomes: list[Outcome]) -> None:
         self._outcomes = list(outcomes)
+
+    def applied(self) -> tuple[()]:
+        return ()
+
+    def numeric_state(self) -> tuple[()]:
+        return ()
 
     def check(self, q: Any) -> Outcome:
         return self._outcomes.pop(0)
@@ -442,3 +459,168 @@ def test_seek_interrupt_choice(cls: type[GreedyExplorerPolicy]) -> None:
     assert choose(cls(), sc, idx, s) == "AC_platform__count_shoes"
     idx, s = state_at(sc, "SC_archive", ("KN_ledger_names",))
     assert choose(cls(), sc, idx, s) in LEDGER_CANDS
+
+
+def test_informed_override_always_consumes_same_blind_draw_as_greedy() -> None:
+    sc, idx, s = at("SC_archive", ("KN_ledger_names",))
+    informed = InformedPolicy()
+    informed.bind(sc, idx, None, PLUGIN)
+    greedy_policy = GreedyExplorerPolicy()
+    seed = derive_seed(99, "informed", 0, "p")
+    first, second = Random(seed), Random(seed)
+    different = False
+    for _ in range(8):
+        blind = greedy_policy.pick_candidate(sc, idx, s, LEDGER_CANDS, first)
+        actual = informed.pick_candidate(sc, idx, s, LEDGER_CANDS, second)
+        assert actual == "AC_archive__shrine_ledger"
+        assert first.getstate() == second.getstate()
+        different |= blind != actual
+    assert different
+
+
+def test_due_and_seek_are_local_to_current_act() -> None:
+    d = SC.model_dump(mode="json")
+    act = copy.deepcopy(d["structure"]["acts"][0])
+    act.update(
+        id="AT_next", order=1, entry_scenes=["SC_archive"], time={"ticks": 2, "steps_per_tick": 3}
+    )
+    d["structure"]["acts"].append(act)
+    scene_dict(d, "SC_archive")["act"] = "AT_next"
+    sc = Scenario.model_validate(d)
+    st = build_static(sc)
+    # 即使绕过静态校验保留了跨幕 move_to，导航图也不能跨幕。
+    assert "SC_archive" not in st.graph["SC_platform"]
+    assert "SC_platform" not in st.dist_to["SC_archive"]
+    p = GreedyExplorerPolicy()
+    idx, s = state_at(sc, "SC_platform", ("KN_ledger_names",))
+    assert p.due(sc, idx, s, st) is None
+    assert p.seek(sc, idx, s, ["AC_platform__to_archive"], Random(0), st, set()) is None
+    _, s = state_at(sc, "SC_platform", step=6)
+    assert p.due(sc, idx, s, st) == 1
+    _, s = state_at(sc, "SC_archive", step=2)
+    assert p.due(sc, idx, s, st) is None
+    _, s = state_at(sc, "SC_archive", step=3)
+    assert p.due(sc, idx, s, st) == 0
+
+
+@pytest.mark.parametrize(
+    "effect",
+    [
+        {"type": "move_to", "scene": "SC_archive"},
+        {"type": "enter_interrupt", "scene": "SC_whisper"},
+        {"type": "exit_interrupt"},
+        {"type": "advance_act", "act": "AT_next", "entry": "SC_well"},
+        {"type": "end_scenario", "ending": "ED_survive_dawn"},
+    ],
+)
+def test_stay_excludes_even_one_leaving_outcome(effect: dict[str, str]) -> None:
+    d = BOAT.model_dump(mode="json")
+    hire = next(
+        a for a in scene_dict(d, "SC_archive")["actions"] if a["id"] == "AC_archive__hire_boat"
+    )
+    hire["outcomes"][-1][1]["effects"] = [effect]
+    sc = Scenario.model_validate(d)
+    idx, s = state_at(sc, "SC_archive", ("KN_ledger_names",))
+    st = build_static(sc)
+    assert GreedyExplorerPolicy().seek(sc, idx, s, [hire["id"]], Random(0), st, set()) is None
+
+
+def test_speedrunner_ignores_faults_and_uses_menu_order_independent_of_edge_order() -> None:
+    a, b = "AC_platform__read_board", "AC_platform__count_shoes"
+    fault = Edge(a, None, (), None, (), None, False, None, codes.F_ACT_SCOPE)
+    assert _speed([_edge(b, T1), _edge(a, T2), fault], {T1: 1, T2: 1}, {}) == a
+    assert _speed([fault, _edge(b, T1)], {T1: 2}, {}) == b
+    assert _speed([fault, _edge(b, T1)], {}, {}) == a
+
+
+def _evac_graph() -> tuple[Scenario, ScenarioIndex, State, Analysis, dict[LogicalKey, int]]:
+    """第一步有故障分支、非撤离分支、最坏耗时差异和两条同成本路线。"""
+    d = SC.model_dump(mode="json")
+    platform = scene_dict(d, "SC_platform")
+    platform["actions"][-1]["time_cost"] = 3
+    d["endings"].append(d["endings"][1] | {"id": "ED_secret", "type": "hidden"})
+    sc = Scenario.model_validate(d)
+    idx, s = state_at(sc, "SC_platform")
+    key = logical_key(s)
+    menu = interp.menu(sc, idx, s)
+    a, b, c, disabled, first, second, long = [m.action for m in menu]
+    assert not menu[3].enabled
+    slow = logical_key(replace(s, step=1))
+    fast = logical_key(replace(s, step=2))
+    safe = logical_key(replace(s, step=4, ended="ED_survive_dawn"))
+    true = logical_key(replace(s, step=1, ended="ED_true_name"))
+    hidden = logical_key(replace(s, step=1, ended="ED_secret"))
+    edges = {
+        key: [
+            _edge(a, true),
+            _edge(a, safe),
+            Edge(b, None, (), None, (), None, False, None, codes.F_ACT_SCOPE),
+            _edge(b, safe),
+            _edge(c, safe),
+            _edge(c, slow),
+            _edge(disabled, safe),
+            _edge(second, fast),
+            _edge(first, fast),
+            _edge(long, hidden),
+        ],
+        slow: [_edge(long, safe)],
+        fast: [_edge(a, safe)],
+        true: [],
+        hidden: [],
+        safe: [],
+    }
+    an = Mock(spec=Analysis)
+    an.keys.side_effect = lambda: iter(edges)
+    an.state.side_effect = lambda k: replace(s, step=k[2], ended=k[11])
+    an.edges.side_effect = edges.__getitem__
+    an.menu.side_effect = lambda k: menu if edges[k] else []
+    an.dist_true.side_effect = {true: 0}.get
+    an.dist_safe.side_effect = {true: 0, safe: 0, hidden: 0}.get
+    return sc, idx, s, an, {key: 2, slow: 3, fast: 1, safe: 0}
+
+
+def test_evacuate_minimizes_worst_case_and_reuses_bound_graph() -> None:
+    sc, idx, s, an, expected = _evac_graph()
+    assert evacuation(sc, an) == expected
+    pol = EvacuatePolicy()
+    pol.bind(sc, idx, an, PLUGIN)
+    assert pol.w == expected
+    before = pol.w
+    pol.bind(sc, idx, an, PLUGIN)
+    assert pol.w is before
+    assert (
+        pol.choose(sc, idx, s, interp.menu(sc, idx, s), Random(0), RunContext())
+        == "AC_platform__to_archive"
+    )
+    assert pol.fallback_count == 0
+    _, _, _, other, _ = _evac_graph()
+    pol.bind(sc, idx, other, PLUGIN)
+    assert pol.w is not before and pol.w == expected
+
+
+def test_evacuate_falls_back_for_each_choice_outside_ev() -> None:
+    sc, idx, s, an, _ = _evac_graph()
+    # 只保留可通往真结局的混合分支，另一个候选的唯一分支为故障。
+    key = logical_key(s)
+    root_edges = an.edges(key)[:3]
+    an.edges.side_effect = lambda k: root_edges if k == key else ()
+    pol = EvacuatePolicy()
+    pol.bind(sc, idx, an, PLUGIN)
+    assert key not in pol.w
+    for count in (1, 2):
+        assert (
+            pol.choose(sc, idx, s, interp.menu(sc, idx, s), Random(0), RunContext())
+            == "AC_platform__read_board"
+        )
+        assert pol.fallback_count == count
+    pol.bind(sc, idx, an, PLUGIN)
+    assert pol.fallback_count == 0
+
+
+def test_evacuate_requires_analysis() -> None:
+    sc, idx, s = at("SC_platform")
+    pol = EvacuatePolicy()
+    with pytest.raises(RuntimeError):
+        pol.choose(sc, idx, s, interp.menu(sc, idx, s), Random(0), RunContext())
+    with pytest.raises(RuntimeError):
+        pol.bind(sc, idx, None, PLUGIN)

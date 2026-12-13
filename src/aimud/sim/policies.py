@@ -1,4 +1,4 @@
-"""模拟策略（C0 第 13.5 节）：随机型、贪心探索型、知情型、速通型。
+"""模拟策略（C0 第 13.5 节、C0-v2 第 12.2 节）：随机、贪心、知情、速通与撤离。
 
 贪心型与知情型共用同一个 ``seek``，差异只在 :meth:`GreedyExplorerPolicy.pick_candidate`。
 推进状态不在此处（由 runner 经 ``step`` 完成）；这里只做"选哪个行为"。
@@ -7,14 +7,22 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from random import Random
 
-from aimud.contracts.analysis import Analysis
+from aimud.contracts.analysis import Analysis, Edge
 from aimud.contracts.archetypes import ArchetypePlugin
 from aimud.contracts.archetypes.investigation import ChoicePoint, derivable
-from aimud.contracts.effects import EnterInterrupt, GrantKnowledge, MoveTo
-from aimud.contracts.enums import SceneKind
+from aimud.contracts.effects import (
+    AdvanceAct,
+    EndScenario,
+    EnterInterrupt,
+    ExitInterrupt,
+    GrantKnowledge,
+    MoveTo,
+)
+from aimud.contracts.enums import EndingType, SceneKind, is_safe_outcome
 from aimud.contracts.hashing import stable_hash
 from aimud.contracts.ids import ActionId, KnowledgeId, SceneId
 from aimud.contracts.interpreter_api import MenuItem
@@ -25,6 +33,7 @@ from aimud.contracts.state import (
     ScenarioIndex,
     State,
     completed_ticks,
+    cur_act,
     get_flag,
     has_knowledge,
     knowledge_set,
@@ -37,7 +46,8 @@ def derive_seed(sim_seed: int, policy_name: str, i: int, stream: str) -> int:
 
     stream 取 "p"（策略流）或 "o"（oracle 流）。
     """
-    return stable_hash(sim_seed, policy_name, i, stream)
+    domain = "informed" if policy_name == "greedy" else policy_name
+    return stable_hash(sim_seed, domain, i, stream)
 
 
 # ---------------------------------------------------------------- 静态预计算
@@ -53,7 +63,7 @@ class SimStatic:
     actions: dict[ActionId, Action]
     grants: dict[ActionId, tuple[KnowledgeId, ...]]  # 行为任一结果授予的知识
     move_targets: dict[ActionId, frozenset[SceneId]]  # 行为任一结果的 move_to 目标
-    enters_interrupt: dict[ActionId, bool]  # 行为任一结果含 enter_interrupt
+    leaves: frozenset[ActionId]  # 任一结果含空间转移或终止效果，不可用于就地等待
     scene_order: dict[SceneId, int]
     scene_kind: dict[SceneId, SceneKind]
     graph: dict[SceneId, tuple[SceneId, ...]]  # 静态场景图（邻居按场景声明顺序）
@@ -67,41 +77,43 @@ def build_static(sc: Scenario) -> SimStatic:
     actions: dict[ActionId, Action] = {}
     grants: dict[ActionId, tuple[KnowledgeId, ...]] = {}
     move_targets: dict[ActionId, frozenset[SceneId]] = {}
-    enters_interrupt: dict[ActionId, bool] = {}
+    leaves: set[ActionId] = set()
     for scene in sc.scenes:
         for a in scene.actions:
             actions[a.id] = a
             gs: list[KnowledgeId] = []
             ms: set[SceneId] = set()
-            ei = False
             for _, block in a.outcomes:
                 for e in block.effects:
                     if isinstance(e, GrantKnowledge):
                         gs.append(e.k)
                     elif isinstance(e, MoveTo):
                         ms.add(e.scene)
-                    elif isinstance(e, EnterInterrupt):
-                        ei = True
+                    if isinstance(
+                        e, MoveTo | EnterInterrupt | ExitInterrupt | AdvanceAct | EndScenario
+                    ):
+                        leaves.add(a.id)
             grants[a.id] = tuple(gs)
             move_targets[a.id] = frozenset(ms)
-            enters_interrupt[a.id] = ei
 
     order = {s.id: i for i, s in enumerate(sc.scenes)}
     kind = {s.id: s.kind for s in sc.scenes}
-    normal = [s.id for s in sc.scenes if s.kind == SceneKind.normal]
     graph: dict[SceneId, tuple[SceneId, ...]] = {}
-    for x in normal:
-        nbrs: set[SceneId] = set()
-        for a in next(s for s in sc.scenes if s.id == x).actions:
-            nbrs |= {y for y in move_targets[a.id] if kind.get(y) == SceneKind.normal}
-        graph[x] = tuple(sorted(nbrs, key=order.__getitem__))
+    normal_acts = {s.id: s.act for s in sc.scenes if s.kind == SceneKind.normal}
+    for scene in sc.scenes:
+        if scene.id not in normal_acts:
+            continue
+        nbrs = {
+            y for a in scene.actions for y in move_targets[a.id] if normal_acts.get(y) == scene.act
+        }
+        graph[scene.id] = tuple(sorted(nbrs, key=order.__getitem__))
 
-    reverse: dict[SceneId, list[SceneId]] = {x: [] for x in normal}
+    reverse: dict[SceneId, list[SceneId]] = {x: [] for x in normal_acts}
     for x, ys in graph.items():
         for y in ys:
             reverse[y].append(x)
     dist_to: dict[SceneId, dict[SceneId, int]] = {}
-    for t in normal:
+    for t in normal_acts:
         dist = {t: 0}
         queue = deque([t])
         while queue:
@@ -119,7 +131,7 @@ def build_static(sc: Scenario) -> SimStatic:
         actions=actions,
         grants=grants,
         move_targets=move_targets,
-        enters_interrupt=enters_interrupt,
+        leaves=frozenset(leaves),
         scene_order=order,
         scene_kind=kind,
         graph=graph,
@@ -153,8 +165,7 @@ class _Base:
         plugin: ArchetypePlugin | None,
     ) -> None:
         """开局前由 ``simulate`` 调用：注入静态数据与 analysis / plugin。"""
-        self._static = build_static(sc)
-        self._sc_id = id(sc)
+        self._st(sc)
         self._analysis = analysis
 
     def _st(self, sc: Scenario) -> SimStatic:
@@ -203,20 +214,22 @@ class GreedyExplorerPolicy(_Base):
     def _time_pressed(self, idx: ScenarioIndex, s: State) -> bool:
         """due 的条件 (b)：剩余步数只够走最快路线再加一格余量。
 
-        状态不在 ``dist_true`` 中（或没有 Analysis）时回退到 ``completed_ticks ≥ ticks − 1``。
+        本幕距离无值（或没有 Analysis）时回退到 ``completed_ticks ≥ ticks − 1``。
         """
-        dist = self._analysis.dist_true.get(logical_key(s)) if self._analysis else None
+        time = idx.act_time[cur_act(idx, s)]
+        dist = self._analysis.dist_act_true(logical_key(s)) if self._analysis else None
         if dist is None:
-            return completed_ticks(idx, s) >= idx.ticks - 1
-        return idx.ticks * idx.steps_per_tick - s.step <= dist + idx.steps_per_tick
+            return completed_ticks(idx, s) >= time.ticks - 1
+        return time.ticks * time.steps_per_tick - s.step <= dist + time.steps_per_tick
 
     def due(self, sc: Scenario, idx: ScenarioIndex, s: State, st: SimStatic) -> int | None:
         """声明顺序最前的 due 抉择点下标；没有则 None。"""
         data = sc.structure.archetype_data
         derived = derivable(data, knowledge_set(idx, s))
         late = self._time_pressed(idx, s)
+        act = cur_act(idx, s)
         for i, cp in enumerate(st.choice_points):
-            if get_flag(idx, s, cp.consume_flag):
+            if idx.scene_act[cp.scene] != act or get_flag(idx, s, cp.consume_flag):
                 continue
             if set(cp.infer_from) <= derived or late:
                 return i
@@ -268,11 +281,7 @@ class GreedyExplorerPolicy(_Base):
         tried: set[ActionId],
     ) -> ActionId | None:
         """seek 第 3 步：人在抉择点场景但候选不可选时，留在原场景（重试 / 等待）。"""
-        pool = [
-            a
-            for a in a_list
-            if a not in st.cp_actions and not st.move_targets[a] and not st.enters_interrupt[a]
-        ]
+        pool = [a for a in a_list if a not in st.cp_actions and a not in st.leaves]
         if not pool:
             return None
         fresh = [a for a in pool if a not in tried]
@@ -332,17 +341,18 @@ class InformedPolicy(GreedyExplorerPolicy):
     def pick_candidate(
         self, sc: Scenario, idx: ScenarioIndex, s: State, cands: list[ActionId], rng: Random
     ) -> ActionId:
+        blind = super().pick_candidate(sc, idx, s, cands, rng)
         if self._plugin is not None:
             choice = self._plugin.informed_choice(sc, idx, s, cands)
             if choice is not None:
                 return choice
-        return rng.choice(cands)
+        return blind
 
 
 class SpeedrunnerPolicy(_Base):
     """速通型：按 ``Analysis.edges`` 选使 ``time_cost + dist`` 最小的行为。
 
-    先看 dist_true（到真结局），全不可达再看 dist_safe（到非失败结局）。
+    先看 dist_true（到真结局），全不可达再看 dist_safe（到安全结局）。
     """
 
     name = "speedrunner"
@@ -363,20 +373,108 @@ class SpeedrunnerPolicy(_Base):
         a_list = available_actions(st, menu)
         if not a_list:
             raise _no_options()
-        allowed = set(a_list)
         groups: dict[ActionId, list[LogicalKey]] = {}
-        for e in an.edges[logical_key(s)]:
-            if e.action in allowed:
+        for e in an.edges(logical_key(s)):
+            if e.fault is None and e.target is not None:
                 groups.setdefault(e.action, []).append(e.target)
-        if not groups:
-            return a_list[0]
         for dist in (an.dist_true, an.dist_safe):
             best: ActionId | None = None
             best_score = 0
-            for a, targets in groups.items():
-                scores = [st.actions[a].time_cost + dist[t] for t in targets if t in dist]
-                if scores and (best is None or min(scores) < best_score):
-                    best, best_score = a, min(scores)
+            for a in a_list:
+                for target in groups.get(a, ()):
+                    d = dist(target)
+                    if d is None:
+                        continue
+                    score = st.actions[a].time_cost + d
+                    if best is None or score < best_score:
+                        best, best_score = a, score
             if best is not None:
                 return best
-        return next(iter(groups))
+        return a_list[0]
+
+
+def _worst_times(edges: Iterable[Edge], w: dict[LogicalKey, int]) -> dict[ActionId, int | None]:
+    """每个行为的最坏后续耗时。遇到故障或无保证分支时，该行为永久记为无穷。"""
+    worst: dict[ActionId, int | None] = {}
+    for edge in edges:
+        value = w.get(edge.target) if edge.target is not None and edge.fault is None else None
+        current = worst.get(edge.action, 0)
+        worst[edge.action] = None if value is None or current is None else max(current, value)
+    return worst
+
+
+def evacuation(sc: Scenario, analysis: Analysis) -> dict[LogicalKey, int]:
+    """逆拓扑计算保证到达安全 survive 结局的最小最坏耗时，仅保留有限项。"""
+    exits = {
+        e.id for e in sc.endings if e.type == EndingType.survive and is_safe_outcome(e.meta.outcome)
+    }
+    costs = {a.id: a.time_cost for scene in sc.scenes for a in scene.actions if not is_display(a)}
+    w: dict[LogicalKey, int] = {}
+    for k in reversed(list(analysis.keys())):
+        ending = analysis.state(k).ended
+        if ending is not None:
+            if ending in exits:
+                w[k] = 0
+            continue
+        worst = _worst_times(analysis.edges(k), w)
+        best = min(
+            (
+                costs[m.action] + d
+                for m in analysis.menu(k)
+                if m.enabled and m.action in costs and (d := worst.get(m.action)) is not None
+            ),
+            default=None,
+        )
+        if best is not None:
+            w[k] = best
+    return w
+
+
+class EvacuatePolicy(SpeedrunnerPolicy):
+    """在有保证的状态选最小最坏耗时的行为，其余状态逐次回退速通策略。"""
+
+    name = "evacuate"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.w: dict[LogicalKey, int] = {}
+        self.fallback_count = 0
+
+    def bind(
+        self,
+        sc: Scenario,
+        idx: ScenarioIndex,
+        analysis: Analysis | None,
+        plugin: ArchetypePlugin | None,
+    ) -> None:
+        if analysis is None:
+            raise RuntimeError("撤离型需要 Analysis")
+        # 各角色共用一张并集图；只在更换剧本或 Analysis 时重算。
+        reuse = self._sc_id == id(sc) and self._analysis is analysis
+        super().bind(sc, idx, analysis, plugin)
+        if not reuse:
+            self.w = evacuation(sc, analysis)
+        self.fallback_count = 0
+
+    def choose(
+        self,
+        sc: Scenario,
+        idx: ScenarioIndex,
+        s: State,
+        menu: list[MenuItem],
+        rng: Random,
+        ctx: RunContext,
+    ) -> ActionId:
+        if self._analysis is None:
+            raise RuntimeError("撤离型需要 Analysis：请先调用 bind")
+        k = logical_key(s)
+        if k not in self.w:
+            self.fallback_count += 1
+            return super().choose(sc, idx, s, menu, rng, ctx)
+        st = self._st(sc)
+        worst = _worst_times(self._analysis.edges(k), self.w)
+        for a in available_actions(st, menu):
+            d = worst.get(a)
+            if d is not None and st.actions[a].time_cost + d == self.w[k]:
+                return a
+        raise _no_options()

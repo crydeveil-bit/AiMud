@@ -1,141 +1,123 @@
-"""命令行：``python -m aimud.sim check <scenario.json> [--scale] [--metrics] [--runs N] [--json]``。
-
-先跑 validate（V1–V4）；通过后用四种策略各模拟 N 局，合并模拟指标与统计到同一份 Report。
-耗时只在文本模式的最后一行输出，不进 Report，保证 ``--json`` 输出可逐字节复现。
-"""
+"""python -m aimud.sim check。默认核对正式注册表，技术配置与调整局数只产生调试报告。"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
-import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from aimud.contracts.config import SMALL_METRICS, SMALL_SCALE, MetricsConfig, ScaleConfig
-from aimud.contracts.enums import Archetype, EndingType
-from aimud.contracts.freeze import load_frozen
-from aimud.contracts.issues import Report
-from aimud.contracts.scenario import Scenario
-from aimud.contracts.simulation import Policy, RunRecord
-from aimud.contracts.state import build_index
-from aimud.oracle import make_reference_oracle
-from aimud.sim.metrics import coverage_issues, sim_metrics
-from aimud.sim.policies import (
-    GreedyExplorerPolicy,
-    InformedPolicy,
-    RandomPolicy,
-    SpeedrunnerPolicy,
+import pydantic
+
+from aimud.contracts import issues as codes
+from aimud.contracts.config import (
+    ACTS_TEST_SCALE,
+    MEDIUM_SCALE,
+    SMALL_SCALE,
+    MetricsConfig,
+    ScaleConfig,
+    release_metrics_config,
 )
-from aimud.sim.runner import simulate
+from aimud.contracts.enums import ScaleTier, Severity
+from aimud.contracts.freeze import ScenarioLoadError, load_frozen
+from aimud.contracts.issues import Issue, Report
+from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, MetaConfig
+from aimud.contracts.scenario import Scenario
+from aimud.sim.release import check
+from aimud.validator import issues_from_validation_error
 from aimud.validator.__main__ import format_report
-from aimud.validator.core import load_and_validate
-from aimud.validator.plugins.investigation import InvestigationPlugin
 
 
-def _load_scenario(path: Path) -> Scenario:
-    text = path.read_text(encoding="utf-8")
-    data = json.loads(text)
-    if isinstance(data, dict) and "scenario" in data and "sha256" in data:
-        return load_frozen(text).scenario
-    return Scenario.model_validate_json(text)
+def _input(args: argparse.Namespace, timings: dict[str, float]) -> Report:
+    path: Path = args.scenario
 
-
-def _policy_stats(sc: Scenario, records: dict[str, list[RunRecord]]) -> list[tuple[str, float]]:
-    """每种策略的真结局率与平均回合数（确定性）。"""
-    true_ids = {e.id for e in sc.endings if e.type == EndingType.true_end}
-    out: list[tuple[str, float]] = []
-    for name, rs in records.items():
-        if not rs:
-            continue
-        out.append((f"sim.{name}.true_rate", sum(1 for r in rs if r.ending in true_ids) / len(rs)))
-        out.append((f"sim.{name}.mean_turns", sum(len(r.logs) for r in rs) / len(rs)))
-    return out
-
-
-def _check(args: argparse.Namespace) -> int:
-    if args.runs is not None and args.runs < 1:
-        print("--runs 必须至少为 1", file=sys.stderr)
-        return 2
-    scale = (
-        ScaleConfig.model_validate_json(args.scale.read_text(encoding="utf-8"))
-        if args.scale
-        else SMALL_SCALE
-    )
-    metrics = (
-        MetricsConfig.model_validate_json(args.metrics.read_text(encoding="utf-8"))
-        if args.metrics
-        else SMALL_METRICS
-    )
-    runs: int = args.runs if args.runs is not None else metrics.sim_runs
-
-    t0 = time.perf_counter()
-    report, analysis = load_and_validate(args.scenario, scale, metrics)
-    t_validate = time.perf_counter() - t0
-    timings: list[str] = [f"validate {t_validate:.2f}s"]
-
-    if analysis is None or not report.passed:
-        _emit(report, args.json, timings)
-        return 0 if report.passed else 1
-
-    sc = _load_scenario(args.scenario)
-    if sc.meta.archetype != Archetype.investigation:
-        print(f"不支持的原型：{sc.meta.archetype}", file=sys.stderr)
-        return 2
-    idx = build_index(sc)
-    plugin = InvestigationPlugin(scale)
-
-    policies: list[Policy] = [
-        RandomPolicy(),
-        GreedyExplorerPolicy(),
-        InformedPolicy(),
-        SpeedrunnerPolicy(),
-    ]
-    records: dict[str, list[RunRecord]] = {}
-    for policy in policies:
-        t1 = time.perf_counter()
-        records[policy.name] = simulate(
-            sc, idx, policy, make_reference_oracle, runs, metrics.sim_seed, analysis, plugin
+    def fail(code: str, message: str, *refs: str) -> Report:
+        issue = Issue(
+            code=code, severity=Severity.error, message=message, refs=list(refs), layer="LOAD"
         )
-        timings.append(f"{policy.name} {time.perf_counter() - t1:.2f}s")
+        return Report(scenario_id=path.name, issues=[issue], stats=[])
 
-    issues, stats = sim_metrics(sc, idx, records, metrics)
-    merged = Report(
-        scenario_id=report.scenario_id,
-        issues=report.issues + issues,
-        stats=report.stats + stats + _policy_stats(sc, records),
+    try:
+        catalog = Catalog.model_validate_json(args.catalog.read_bytes()) if args.catalog else None
+        config = (
+            MetaConfig.model_validate_json(args.config.read_bytes())
+            if args.config
+            else DEFAULT_META_CONFIG
+        )
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+        if isinstance(data, dict) and "scenario" in data and "sha256" in data:
+            sc = load_frozen(raw, catalog=catalog).scenario
+        else:
+            sc = Scenario.model_validate_json(raw)
+        scale = (
+            ScaleConfig.model_validate_json(args.scale.read_bytes())
+            if args.scale
+            else {
+                ScaleTier.small: SMALL_SCALE,
+                ScaleTier.medium: MEDIUM_SCALE,
+                ScaleTier.acts_test: ACTS_TEST_SCALE,
+            }[sc.meta.scale]
+        )
+        if args.metrics:
+            metrics = MetricsConfig.model_validate_json(args.metrics.read_bytes())
+        elif sc.meta.scale == ScaleTier.acts_test:
+            metrics = MetricsConfig(tier=ScaleTier.acts_test, thresholds=(), technical=True)
+        else:
+            metrics = release_metrics_config(sc.meta.scale, sc.meta.difficulty, config.version)
+        if args.runs is not None:
+            metrics = MetricsConfig.model_validate(
+                {**metrics.model_dump(), "sim_runs": args.runs, "technical": True}
+            )
+    except ScenarioLoadError as exc:
+        return fail(exc.code, exc.message)
+    except pydantic.ValidationError as exc:
+        if any(e["type"] == codes.E_METRIC_UNKNOWN for e in exc.errors()):
+            return fail(codes.E_METRIC_UNKNOWN, "配置包含未注册的指标", str(args.metrics))
+        return Report(scenario_id=path.name, issues=issues_from_validation_error(exc), stats=[])
+    except (ValueError, OSError) as exc:
+        return fail(codes.E_SCHEMA, str(exc))
+    return check(
+        sc,
+        catalog=catalog,
+        config=config,
+        scale=scale,
+        metrics=metrics,
+        full_text=not args.structure_only,
+        timings=timings,
     )
-    merged.issues.extend(coverage_issues(merged, metrics))
-    _emit(merged, args.json, timings)
-    return 0 if merged.passed else 1
-
-
-def _emit(report: Report, as_json: bool, timings: list[str]) -> None:
-    if as_json:
-        sys.stdout.write(report.model_dump_json(indent=2) + "\n")
-    else:
-        sys.stdout.write(format_report(report) + "\n")
-        sys.stdout.write("耗时：" + "，".join(timings) + "\n")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="aimud.sim", description="模拟玩家")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    ck = sub.add_parser("check", help="校验剧本并跑四种策略的模拟，输出合并报告")
+    ck = ap.add_subparsers(dest="cmd", required=True).add_parser("check", help="校验剧本与模拟矩阵")
     ck.add_argument("scenario", type=Path)
-    ck.add_argument("--scale", type=Path, default=None, help="ScaleConfig JSON，默认 SMALL_SCALE")
-    ck.add_argument(
-        "--metrics", type=Path, default=None, help="MetricsConfig JSON，默认 SMALL_METRICS"
-    )
-    ck.add_argument("--runs", type=int, default=None, help="每种策略的局数，默认 metrics.sim_runs")
-    ck.add_argument("--json", action="store_true", help="打印 Report 的 JSON")
+    ck.add_argument("--scale", type=Path, help="规模配置，正式档须等于契约值")
+    ck.add_argument("--metrics", type=Path, help="指标配置，technical 仅供调试")
+    ck.add_argument("--config", type=Path, help="元层规则配置")
+    ck.add_argument("--catalog", type=Path, help="冻结目录快照")
+    ck.add_argument("--runs", type=int, help="覆盖每组局数，标记为调试")
+    ck.add_argument("--structure-only", action="store_true", help="只验结构阶段")
+    ck.add_argument("--json", action="store_true", help="输出 Report JSON")
     args = ap.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    if args.cmd == "check":
-        return _check(args)
-    return 2  # pragma: no cover
+    if args.runs is not None and args.runs < 1:
+        print("--runs 必须至少为 1", file=sys.stderr)
+        return 2
+    timings = {"validate": 0.0}
+    report = _input(args, timings)
+    if args.json:
+        print(report.model_dump_json(indent=2))
+    else:
+        print(format_report(report))
+        for name, reason in report.stats_missing:
+            print(f"{name} 缺值（{reason}）")
+        if dict(report.stats).get("debug"):
+            print("调试批次，不可发行")
+        if args.structure_only:
+            print("仅检查结构阶段")
+        print("耗时：" + "，".join(f"{phase} {seconds:.2f}s" for phase, seconds in timings.items()))
+    return 0 if report.passed else 1
 
 
 if __name__ == "__main__":
