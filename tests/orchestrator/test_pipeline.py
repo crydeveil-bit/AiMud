@@ -10,6 +10,7 @@ from aimud.contracts import issues
 from aimud.contracts.freeze import load_frozen
 from aimud.contracts.meta import DEFAULT_META_CONFIG as CONFIG
 from aimud.contracts.meta import HeirSpec, World
+from aimud.contracts.pipeline import LayerEnvelope, TextRenderBundle
 from aimud.llm import Completion, FakeLLMClient
 from aimud.meta import create_profile
 from aimud.orchestrator import pipeline
@@ -41,6 +42,16 @@ def assert_frozen(result):
 def assert_unpublished(path):
     assert not (path / "play.json").exists()
     assert not (path / "frozen.json").exists()
+
+
+def checkpoint(root, key, schema):
+    store = pipeline.Checkpoints(
+        root, json.loads((root / "checkpoints.json").read_bytes())["inputs"]
+    )
+    ref = store.state.entries[key]
+    saved = store.load(key, schema, ref.parents, context=ref.context)
+    assert saved is not None
+    return saved.content
 
 
 def test_freeze_reload_play_and_reject_structural_duplicate(tmp_path):
@@ -136,7 +147,10 @@ def test_render_interruption_reuses_successful_parts(tmp_path):
         for req in client.calls[:-1] + resumed.calls
         if req.layer == "G6"
     ]
-    assert Counter(scopes) == Counter(["global", *(s.id for s in sc.scenes)])
+    # 两道题共享 KN_mark，因此只有一份联合分片，恢复时也不能重写。
+    assert Counter(scopes) == Counter(["questions-CP_mid", "global", *(s.id for s in sc.scenes)])
+    assert next(req.prompt_version for req in client.calls if req.layer == "G6") == "G6/joint.v1"
+    assert not any(req.prompt_version == "G6/joint.v1" for req in resumed.calls)
 
 
 @pytest.fixture
@@ -179,7 +193,7 @@ def test_l1_deterministic_patch_restores_both_omens(tmp_path, monkeypatch, repai
     assert result.retries > 0 and all(e.is_doom_omen for e in sc.events[-2:])
     assert [(d.level, d.action) for d in repairs] == [("L1", "deterministic_patch")]
     assert issues.E_TIMEOUT_OMEN_MISSING in repairs[0].reason
-    assert not any(req.prompt_version == "M8/patch.v1" for req in client.calls)
+    assert not any(req.prompt_version == "M8/patch.v2" for req in client.calls)
 
 
 def test_terminal_only_event_rejected_before_graph_and_repaired(tmp_path, repairs, monkeypatch):
@@ -285,14 +299,53 @@ def test_l4_rebuilds_truth_and_stops_on_repeated_conflict(
         assert sum(req.layer == "G1" for req in client.calls) == 2
 
 
+def corrupt_rendered_slot(monkeypatch, slot, text):
+    """在分片真实代码门通过后仅注入一次错误，检验装配后的第二道门和 T 回路。"""
+    render = pipeline.render_part
+
+    def inject(job, **kwargs):
+        response = render(job, **kwargs)
+        if (slot, 0) not in job.slots:
+            return response
+        part = response.parsed.model_copy(deep=True)
+        i = next(i for i, v in enumerate(part.variants) if (v.slot, v.variant_index) == (slot, 0))
+        part.variants[i] = part.variants[i].model_copy(update={"text": text})
+        monkeypatch.setattr(pipeline, "render_part", render)
+        return response.model_copy(update={"parsed": part})
+
+    monkeypatch.setattr(pipeline, "render_part", inject)
+
+
+_GATES = {"validate", "check", "run_text_code_gates", "check_menu_plan"}
+
+
+def watch_rechecks(monkeypatch, changed):
+    verified = set()
+
+    def watch(name):
+        gate = getattr(pipeline, name)
+
+        def record(sc, *args, **kwargs):
+            if changed(sc) and kwargs.get("full_text", True):
+                verified.add(name)
+            return gate(sc, *args, **kwargs)
+
+        monkeypatch.setattr(pipeline, name, record)
+
+    for name in sorted(_GATES):
+        watch(name)
+    return verified
+
+
 @pytest.mark.parametrize("code", [issues.E_STYLE_FORBIDDEN, issues.M_SEMANTIC_SPOILER])
 def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, code):
     slot = "SC_a0_n0/first_visit"
-    initial = "旧柜响了！" if code == issues.E_STYLE_FORBIDDEN else "柜内传出一声轻响。"
+    initial = "旧柜响了！" if code == issues.E_STYLE_FORBIDDEN else "东边邮柜的回信，戳印一丝不歪。"
     corrected = "旧柜里传来一阵纸响。"
+    corrupt_rendered_slot(monkeypatch, slot, initial)
 
     def text_fault(req):
-        if req.prompt_version == "M8/patch.v1":
+        if req.prompt_version == "M8/patch.v2":
             payload = json.loads(req.user_prompt)
             assert payload["mode"] == "text_only" and payload["scope"] == "SC_a0_n0"
             assert code in {i["code"] for i in payload["issues"]}
@@ -304,32 +357,15 @@ def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, c
         if req.prompt_version == "M12a/spoiler.v1":
             items = json.loads(req.user_prompt)["items"]
             return {"flagged": [i["id"] for i in items if i["text"] == initial]}
-        data = respond(req)
-        if req.layer == "G6":
-            for row in data["variants"]:
-                if row["slot"] == slot:
-                    row["text"] = initial
-        return data
+        return respond(req)
 
-    verified = set()
-
-    def watch(name):
-        gate = getattr(pipeline, name)
-
-        def record(sc, *args, **kwargs):
-            if sc.scenes[0].text.first_visit[0].text == corrected and kwargs.get("full_text", True):
-                verified.add(name)
-            return gate(sc, *args, **kwargs)
-
-        monkeypatch.setattr(pipeline, name, record)
-
-    gates = {"validate", "check", "run_text_code_gates", "check_menu_plan"}
-    for gate in sorted(gates):
-        watch(gate)
+    verified = watch_rechecks(
+        monkeypatch, lambda sc: sc.scenes[0].text.first_visit[0].text == corrected
+    )
     client = FakeLLMClient(text_fault)
     sc = assert_frozen(compile_run(tmp_path, client))
     assert sc.scenes[0].text.first_visit[0].text == corrected
-    assert verified == gates
+    assert verified == _GATES
     assert [(d.level, d.action) for d in repairs] == [("T", "llm_patch")]
     assert sum(req.layer == "G4" for req in client.calls) == len(sc.scenes)
     assert any(
@@ -339,66 +375,96 @@ def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, c
     )
 
 
-def test_g7_blind_failure_rolls_back_one_scene_and_revalidates_structure(
+def test_g7_joint_failures_rewrite_one_question_and_recheck_without_redrawing_others(
     tmp_path, monkeypatch, repairs
 ):
-    wrong = 0
+    wrong = leaks = 0
 
     def fail_mid(req):
-        nonlocal wrong
+        nonlocal wrong, leaks
+        data = json.loads(req.user_prompt)
+        if req.prompt_version == "M8/patch.v2":
+            (question,) = data["diagnostics"]["questions"]
+            assert question["id"] == "CP_mid" and set(question["journals"]) == {"KN_mark"}
+            assert data["scope"] == "global" and data["mode"] == "text_only"
+            # 两道题读同一笔记。只改中段候选，终题全部输入应不变。
+            return dict(
+                mode="text_only",
+                scope=data["scope"],
+                ops=[
+                    dict(
+                        op="set_text_slot",
+                        slot=r["action"] + "/label",
+                        variant_index=r["variant_index"],
+                        text=r["text"].replace("投进", "投入"),
+                    )
+                    for r in question["labels"]
+                ],
+            )
         reply = respond(req)
-        if req.prompt_version == "M12a/blind.v1":
-            data = json.loads(req.user_prompt)
-            if "notes" in data and data["options"][0].startswith("投进") and wrong < 9:
+        if req.prompt_version == "M12a/blind.v1" and data["options"][0].startswith("投进"):
+            if "notes" in data:
                 wrong += 1
-                return {"pick": (reply["pick"] + 1) % 3}
+            else:
+                leaks += 1
+            # 有笔记时答错，仅选项时命中，固定制造两种同时出现的错误。
+            offset = 1 if "notes" in data else -1
+            return {"pick": (reply["pick"] + offset) % 3}
         return reply
 
     client = FakeLLMClient(fail_mid)
-    check = pipeline.check
-    validations = []
-
-    def record(*args, **kwargs):
-        validations.append((len(client.calls), kwargs.get("full_text", True)))
-        return check(*args, **kwargs)
-
-    monkeypatch.setattr(pipeline, "check", record)
+    validated = watch_rechecks(
+        monkeypatch,
+        lambda sc: any(a.label[0].text.startswith("投入") for s in sc.scenes for a in s.actions),
+    )
     sc = assert_frozen(compile_run(tmp_path, client))
-    assert wrong == 9 and [(d.level, d.target_layer) for d in repairs] == [("L2", "G3")]
+    assert wrong == leaks == 9 and validated == _GATES
+    assert [(d.level, d.action) for d in repairs] == [("T", "llm_patch")]
     assert issues.M_BLIND_INFERENCE_FAIL in repairs[0].reason
+    assert issues.M_OPTION_LEAK in repairs[0].reason
     mid = next(cp.scene for cp in sc.structure.archetype_data.choice_points if cp.id == "CP_mid")
     assert repairs[0].affected_scenes == [mid]
-    first, second = [i for i, req in enumerate(client.calls) if req.layer == "G3"]
-    assert first < second
-    assert not any(r.prompt_version == "M9/critic.v1" for r in client.calls[:second])
-    retried = client.calls[second:]
-    assert [
-        json.loads(req.user_prompt)["contract"]["scene"] for req in retried if req.layer == "G4"
-    ] == [mid]
-    renders = [
-        (i, json.loads(req.user_prompt)["scope"])
-        for i, req in enumerate(retried, second)
-        if req.layer == "G6"
+    (patch,) = [i for i, req in enumerate(client.calls) if req.prompt_version == "M8/patch.v2"]
+    assert not any(req.prompt_version == "M9/critic.v1" for req in client.calls[:patch])
+    assert sum(req.prompt_version == "M12a/blind.v1" for req in client.calls[:patch]) == 36
+    retried = client.calls[patch + 1 :]
+    assert all(req.layer == "G7" for req in retried)
+    redraws = [json.loads(r.user_prompt) for r in retried if r.prompt_version == "M12a/blind.v1"]
+    assert len(redraws) == 18 and sum("notes" in r for r in redraws) == 9
+    assert all(all(opt.startswith("投入") for opt in r["options"]) for r in redraws)
+    assert sum(req.prompt_version == "M9/critic.v1" for req in retried) == 1
+    root = tmp_path / "r"
+    joint = checkpoint(root, "G6/questions-CP_mid", TextRenderBundle)
+    assert sum(v.text.startswith("投入") for v in joint.variants) == 3
+    assert not any(v.text.startswith("投进") for v in joint.variants)
+    reviews = [
+        LayerEnvelope[pipeline.Review].model_validate_json(path.read_bytes()).content
+        for path in root.glob("G7-*.json")
     ]
-    assert {scope for _, scope in renders} == {mid, "global"}
-    for i, _ in renders:
-        assert issues.M_BLIND_INFERENCE_FAIL in json.loads(client.calls[i].user_prompt)["feedback"]
-    assert any(second < i <= renders[0][0] and not full for i, full in validations)
-    assert any(i > renders[-1][0] and full for i, full in validations)
-    assert sum(req.prompt_version == "M12a/blind.v1" for req in retried) >= 18
+    (failed,) = [r for r in reviews if r.issues]
+    assert failed.critic is None and len(failed.trials) == 18
+    final = checkpoint(root, "G7", pipeline.Review)
+    assert final.critic is not None and not final.issues
+    assert [t for t in failed.trials if t.choice_point_id == "CP_final"] == [
+        t for t in final.trials if t.choice_point_id == "CP_final"
+    ]
+    resumed = FakeLLMClient([], config=client.config)
+    assert assert_frozen(compile_run(tmp_path, resumed)) == sc
+    assert not resumed.calls
 
 
-def test_preferences_and_local_repair_feedback(tmp_path):
+def test_preferences_and_local_repair_feedback(tmp_path, monkeypatch):
     from aimud.contracts.pipeline import ContentPrefs
 
     prefs = ContentPrefs(banned_motifs=["旧梦"], banned_elements=["红伞"])
     spec = SPEC.model_copy(update={"content_prefs": prefs})
     slot = "SC_a0_n0/first_visit"
     attempts = []
+    corrupt_rendered_slot(monkeypatch, slot, "柜角挂着红伞。")
 
     def respond_with_rejection(req):
         payload = json.loads(req.user_prompt)
-        if req.prompt_version == "M8/patch.v1":
+        if req.prompt_version == "M8/patch.v2":
             attempts.append(payload)
             assert payload["content_prefs"] == ["旧梦", "红伞"]
             return dict(
@@ -415,9 +481,6 @@ def test_preferences_and_local_repair_feedback(tmp_path):
         data = respond(req)
         if req.layer == "G6":
             assert payload["content_prefs"] == ["旧梦", "红伞"]
-            for row in data["variants"]:
-                if row["slot"] == slot:
-                    row["text"] = "柜角挂着红伞。"
         return data
 
     client = FakeLLMClient(respond_with_rejection)
@@ -465,7 +528,7 @@ def test_light_failure_skips_blind_and_critic(tmp_path):
     def generate(req):
         if req.prompt_version == "M12a/spoiler.v1":
             return {"flagged": [0]}
-        if req.prompt_version == "M8/patch.v1":
+        if req.prompt_version == "M8/patch.v2":
             raise RuntimeError("stop at repair")
         return respond(req)
 
@@ -473,7 +536,9 @@ def test_light_failure_skips_blind_and_critic(tmp_path):
     result = compile_run(tmp_path, client)
     assert result.message == "stop at repair"
     assert not any(r.prompt_version in {"M12a/blind.v1", "M9/critic.v1"} for r in client.calls)
-    assert "G7" not in json.loads((tmp_path / "r" / "checkpoints.json").read_bytes())["entries"]
+    failed = checkpoint(tmp_path / "r", "G7", pipeline.Review)
+    assert failed.critic is None and not failed.trials and not failed.summaries
+    assert issues.M_SEMANTIC_SPOILER in {i.code for i in failed.issues}
 
 
 def test_l3_restores_g2_retry_budget_across_resume(tmp_path):
@@ -612,14 +677,15 @@ def test_mid_local_gate_only_retries_own_scene(tmp_path, caplog):
     assert sum(issues.E_CP_MID_NO_EFFECT in r.user_prompt for r in client.calls) == 1
 
 
-def test_text_failures_rerender_only_affected_shard_after_resume(tmp_path):
+def test_text_failures_rerender_only_affected_shard_after_resume(tmp_path, monkeypatch):
     scene = "SC_a0_n0"
     slot = scene + "/first_visit"
     calls = []
+    corrupt_rendered_slot(monkeypatch, slot, "旧柜响了！")
 
     def reject(req):
         payload = json.loads(req.user_prompt)
-        if req.prompt_version == "M8/patch.v1":
+        if req.prompt_version == "M8/patch.v2":
             calls.append(payload)
             assert "！" in payload["forbidden_terms"]
             assert payload["target"]["scenes"].keys() == {scene}
@@ -631,14 +697,9 @@ def test_text_failures_rerender_only_affected_shard_after_resume(tmp_path):
                 scope=scene,
                 ops=[dict(op="set_text_slot", slot=slot, variant_index=0, text="旧柜响了！")],
             )
-        reply = respond(req)
-        if req.layer == "G6" and payload["scope"] == scene:
-            if calls:
-                raise TimeoutError("interrupt rerender")
-            for row in reply["variants"]:
-                if row["slot"] == slot:
-                    row["text"] = "旧柜响了！"
-        return reply
+        if req.layer == "G6" and payload["scope"] == scene and calls:
+            raise TimeoutError("interrupt rerender")
+        return respond(req)
 
     first = FakeLLMClient(reject)
     result = compile_run(tmp_path, first)

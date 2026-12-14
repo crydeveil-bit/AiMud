@@ -14,11 +14,12 @@ from aimud.contracts.constants import ContractModel, NonNegInt
 from aimud.contracts.enums import Severity
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
-from aimud.contracts.pipeline import SceneContract
-from aimud.contracts.scenario import Scenario, StableKey
+from aimud.contracts.pipeline import SceneContract, content_digest
+from aimud.contracts.scenario import Scenario, Scene, StableKey
 from aimud.contracts.state import ScenarioIndex
 from aimud.contracts.text import text_slot_id
 from aimud.llm import load_prompt
+from aimud.text_gates.dispatch import CallSite, at_call, ordered
 from aimud.validator.text_checks import _slots, _visible_knowledge
 
 
@@ -46,6 +47,7 @@ def run_model_gates(
     contracts: Sequence[SceneContract],
     llm_client: LLMClient,
     run_id: str,
+    workers: int = 1,
 ) -> list[Issue]:
     """按场景审交互承诺，再按 M2 取样的每个变体审语义剧透。"""
     result: list[Issue] = []
@@ -55,7 +57,9 @@ def run_model_gates(
     }
     whitelist = {c.scene: [entities[e] for e in c.interactables] for c in contracts}
     version, prompt = load_prompt("M12a", "interactables", 1)
-    for scene in sc.scenes:
+
+    def interact(scene: Scene) -> list[Issue]:
+        findings: list[Issue] = []
         # 只给当前场景的实际菜单文字。M2 的取样包括显示但不可选的灰色选项。
         menu = [
             label.text
@@ -77,16 +81,17 @@ def run_model_gates(
             "interactables": whitelist.get(scene.id, []),
             "menu": menu,
         }
-        review = llm_client.generate_structured(
-            _InteractableReview,
-            run_id=run_id,
-            layer="G7",
-            tier="light",
-            system_prompt=prompt,
-            user_prompt=json.dumps(payload, ensure_ascii=False),
-            prompt_version=version,
-            temperature=0.0,
-        ).parsed
+        with at_call(CallSite(scene.id)):
+            review = llm_client.generate_structured(
+                _InteractableReview,
+                run_id=run_id,
+                layer="G7",
+                tier="light",
+                system_prompt=prompt,
+                user_prompt=json.dumps(payload, ensure_ascii=False),
+                prompt_version=version,
+                temperature=0.0,
+            ).parsed
         if review.undeclared:
             # 同一场景的门禁按 code + refs 去重，合并所有定位，绝不回显模型自造的描述。
             names = [
@@ -94,7 +99,7 @@ def run_model_gates(
                 for name in dict.fromkeys(review.undeclared)
                 if len(name) <= 32 and any(name in text for text in prose)
             ]
-            result.append(
+            findings.append(
                 Issue(
                     code=issues.M_UNDECLARED_INTERACTABLE,
                     severity=Severity.error,
@@ -104,6 +109,10 @@ def run_model_gates(
                 )
             )
 
+        return findings
+
+    for findings in ordered(sc.scenes, interact, workers):
+        result.extend(findings)
     refs = {k.id: k.fact_refs for k in sc.qualities.knowledge}
 
     def facts(knowledge: Iterable[str]) -> frozenset[str]:
@@ -128,12 +137,15 @@ def run_model_gates(
             groups.setdefault(forbidden, []).append((len(locations), text))
             locations.append((slot.name, index))
 
-    flagged: set[int] = set()
-    for forbidden, group in groups.items():
-        for batch in batched(group, 12):
-            items = [{"id": i, "text": text} for i, (_, text) in enumerate(batch)]
+    type Batch = tuple[tuple[str, ...], tuple[tuple[int, str], ...]]
+
+    def audit(grouped: Batch) -> list[int]:
+        forbidden, chunk = grouped
+        items = [{"id": i, "text": text} for i, (_, text) in enumerate(chunk)]
+        keys = [locations[i] for i, _ in chunk]
+        with at_call(CallSite("spoiler/" + content_digest(keys))):
             check = llm_client.generate_structured(
-                _spoiler_schema(len(batch)),
+                _spoiler_schema(len(chunk)),
                 run_id=run_id,
                 layer="G7",
                 tier="light",
@@ -144,8 +156,10 @@ def run_model_gates(
                 prompt_version=version,
                 temperature=0.0,
             ).parsed
-            flagged.update(batch[i][0] for i in check.flagged)
+        return [chunk[i][0] for i in check.flagged]
 
+    jobs = [(fs, chunk) for fs, texts in groups.items() for chunk in batched(texts, 12)]
+    flagged = {p for found in ordered(jobs, audit, workers) for p in found}
     for position in sorted(flagged):
         name, index = locations[position]
         result.append(

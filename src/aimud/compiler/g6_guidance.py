@@ -1,0 +1,250 @@
+"""G6 私有题组、写作许可与同屏约束。所有引用都基于真实预览图。"""
+
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from aimud.compiler.g6_budget import Slot, turn_budget
+from aimud.contracts.analysis import Analysis
+from aimud.contracts.archetypes.investigation import ChoicePoint, proof_closure
+from aimud.contracts.ids import local_scene_slug
+from aimud.contracts.meta import Catalog
+from aimud.contracts.pipeline import (
+    G3Artifact,
+    LayerEnvelope,
+    StructuralScenario,
+    TextRenderBundle,
+    _slots,
+    materialize_structural_preview,
+)
+from aimud.contracts.scenario import Scenario
+from aimud.contracts.state import ScenarioIndex, build_index
+from aimud.interpreter import select_variant
+from aimud.text_gates.code_gates import FORBIDDEN_TERMS
+from aimud.text_gates.guidance import scene_rules, slot_rules
+from aimud.text_gates.witness import Witness, build_witnesses
+
+
+@dataclass(frozen=True)
+class RenderJob:
+    scope: str
+    slots: tuple[Slot, ...]
+    payload: dict[str, Any]
+    journal_ids: tuple[str, ...] = ()
+    joint: bool = False
+
+
+def _groups(
+    sc: Scenario, witnesses: dict[str, Witness]
+) -> Iterator[tuple[list[ChoicePoint], set[str]]]:
+    """按共享证明材料和见证实得笔记的传递闭包分组，每条笔记仅一个作者。"""
+    pending = list(sc.structure.archetype_data.choice_points)
+    reads = {cp.id: proof_closure(sc, cp).union(witnesses[cp.id].knowledge_ids) for cp in pending}
+    while pending:
+        group = [pending.pop(0)]
+        keys = set(reads[group[0].id])
+        while linked := [cp for cp in pending if not keys.isdisjoint(reads[cp.id])]:
+            group.extend(linked)
+            for cp in linked:
+                keys.update(reads[cp.id])
+                pending.remove(cp)
+        yield group, keys
+
+
+def _screens(
+    sc: Scenario, idx: ScenarioIndex, analysis: Analysis
+) -> dict[str, list[tuple[Slot, ...]]]:
+    """条件标签可能只在灰项或非基线开局出现。按实际同屏组合检查，避免比较互斥变体。"""
+    by_scene: dict[str, list[ChoicePoint]] = defaultdict(list)
+    labels = {a.id: a.label for s in sc.scenes for a in s.actions}
+    screens: dict[str, dict[tuple[Slot, ...], None]] = {}
+    for cp in sc.structure.archetype_data.choice_points:
+        by_scene[cp.scene].append(cp)
+        screens[cp.id] = {}
+    for key in analysis.keys():  # noqa: SIM118
+        state = analysis.state(key)
+        if state.scene not in by_scene:
+            continue
+        menu = analysis.menu(key)
+        for cp in by_scene[state.scene]:
+            ids = {c.action for c in cp.candidates}
+            refs = tuple(
+                (item.action + "/label", select_variant(sc, idx, state, labels[item.action]))
+                for item in menu
+                if item.action in ids
+            )
+            if refs:
+                screens[cp.id][refs] = None
+    return {cid: list(rows) for cid, rows in screens.items()}
+
+
+def _question(cp: ChoicePoint, witness: Witness, screens: list[tuple[Slot, ...]]) -> dict[str, Any]:
+    return {
+        "id": cp.id,
+        "scene": cp.scene,
+        "values": {c.action + "/label": c.value for c in cp.candidates},
+        "infer_from": cp.infer_from,
+        "screens": screens,
+        "prefix": {
+            "actions": witness.actions,
+            "journals": witness.knowledge_ids,
+            "labels": dict(zip(witness.action_ids, witness.label_indices, strict=True)),
+            "path_hash": witness.path_hash,
+        },
+    }
+
+
+def render_jobs(
+    structural: LayerEnvelope[StructuralScenario],
+    g3: LayerEnvelope[G3Artifact],
+    analysis: Analysis,
+    *,
+    content_prefs: Sequence[str] = (),
+    catalog: Catalog | None = None,
+) -> list[RenderJob]:
+    """先返回可并行的题组，后返回待绑定术语的普通场景和全局分片。"""
+    sc = structural.content
+    style = (Path(__file__).resolve().parents[3] / "docs/design/style-guide.md").read_text(
+        encoding="utf-8"
+    )
+    contracts = {c.scene: c for c in g3.content.contracts}
+    preview = materialize_structural_preview(sc)
+    idx = build_index(preview)
+    witnesses = build_witnesses(preview, idx, analysis)
+    screens = _screens(preview, idx, analysis)
+    budget = turn_budget(preview, analysis, catalog=catalog)
+    rules = slot_rules(preview, analysis)
+    owner = {s.id: s.id for s in sc.scenes}
+    owner.update({a.id: s.id for s in sc.scenes for a in s.actions})
+    owner.update({ov.id: ov.scene for ov in sc.overlays})
+    owner.update({ev.id: "SC_" + slug for ev in sc.events if (slug := local_scene_slug(ev.id))})
+    knowledge_facts = {k.id: set(k.fact_refs) for k in sc.qualities.knowledge}
+    narration = {e.id + "/text": e.narration_seed for e in sc.events}
+    narration.update(
+        {
+            f"{a.id}/outcome/{outcome}/text": block.narration_seed
+            for scene in sc.scenes
+            for a in scene.actions
+            for outcome, block in a.outcomes
+        }
+    )
+    repeats = {a.id: a.repeat for scene in sc.scenes for a in scene.actions}
+    expected: dict[Slot, str] = {}
+    for key, row, _ in _slots(sc.model_dump(mode="json", by_alias=True)):
+        expected[key] = row["seed"] if "seed" in row else row["narration_seed"]
+        rule = rules[key]
+        rule.update(seed=expected[key], budget=budget.targets.get(key, rule["limit"]))
+        if key[0] in narration:
+            rule["narration_seed"] = narration[key[0]]
+        if key[0].startswith("AC_") and not key[0].endswith("/label"):
+            rule["repeat"] = repeats[key[0].partition("/")[0]]
+        contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
+        if contract and contract.must_not_reveal:
+            blocked = set(contract.must_not_reveal)
+            rule["allowed_facts"] = sorted(set(rule["allowed_facts"]) - blocked)
+            extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
+            rule["forbidden_terms"] = sorted(set(rule["forbidden_terms"]).union(extra))
+    label_owner: dict[str, str] = {}
+    journal_owner: dict[str, str] = {}
+    questions: dict[str, list[dict[str, Any]]] = {}
+    for group, knowledge in _groups(preview, witnesses):
+        group_id = "questions-" + group[0].id
+        questions[group_id] = [_question(cp, witnesses[cp.id], screens[cp.id]) for cp in group]
+        label_owner.update({c.action + "/label": group_id for cp in group for c in cp.candidates})
+        journal_owner.update({k: group_id for k in sorted(knowledge)})
+
+    def writer(slot: str) -> str:
+        head = slot.partition("/")[0]
+        if slot.endswith("/journal"):
+            return journal_owner.get(head, "global")
+        return label_owner.get(slot, owner.get(head, "global"))
+
+    jobs = []
+    for scope in [*questions, *(s.id for s in sc.scenes), "global"]:
+        slots = tuple(key for key in expected if writer(key[0]) == scope)
+        fixed = [
+            row for key, row in rules.items() if key not in expected and writer(key[0]) == scope
+        ]
+        journals = [k for k in sc.qualities.knowledge if journal_owner.get(k.id, "global") == scope]
+        rows = [rules[key] for key in slots]
+        permitted = {f for row in [*rows, *fixed] for f in row["allowed_facts"] or []}
+        facts = [f for f in sc.truth.facts if f.id in permitted]
+        entity_ids = {f.entity for f in facts}
+        payload: dict[str, Any] = {
+            "scope": scope,
+            "style_guide": style,
+            "slots": rows,
+            "fixed_slots": fixed,
+            "forbidden_terms": FORBIDDEN_TERMS,
+            "content_prefs": list(content_prefs),
+            "candidate_groups": questions.get(scope, []),
+            "knowledge": journals,
+            "facts": {f.id: f.statement for f in facts},
+            "codex": sc.codex_entries if scope == "global" else [],
+            "acts": sc.structure.acts if scope == "global" else [],
+        }
+        if scope in questions:
+            # 只转发相关证明关系。正确位、结论原文和后续结果不参与共写。
+            support = {c.id: c.support_sets for c in sc.structure.archetype_data.conclusions}
+            todo = [cid for q in questions[scope] for cid in q["infer_from"]]
+            proofs = {}
+            while todo:
+                cid = todo.pop()
+                if cid in proofs:
+                    continue
+                proofs[cid] = support[cid]
+                todo.extend(item for ss in support[cid] for item in ss if item in support)
+            payload["support_sets"] = proofs
+        else:
+            # 已经见过旧幕笔记，不代表本幕有权复述它。摘要涉及的事实必须全部获准。
+            payload["known_journals"] = sorted(
+                {
+                    k
+                    for row in rows
+                    for k in row["min_knowledge"]
+                    if knowledge_facts[k].issubset(row["allowed_facts"] or [])
+                }
+            )
+            touched = set(slots)
+            payload["turns"] = [
+                {"count": count, "refs": refs, "budget": budget.limit}
+                for refs, count in budget.counts.most_common()
+                if not touched.isdisjoint(refs)
+            ][:12]
+            if scope != "global":
+                payload["locked_labels"] = [
+                    slot for slot in label_owner if owner[slot.partition("/")[0]] == scope
+                ]
+                payload["sampled_labels"] = [
+                    key
+                    for key in expected
+                    if key[0].endswith("/label")
+                    and owner[key[0].partition("/")[0]] == scope
+                    and rules[key]["sampled"]
+                ]
+            if scope in contracts:
+                guidance = scene_rules(preview, g3.content.contracts, scope)
+                payload["interactables"] = guidance["interactables"]
+                payload["must_not_reveal"] = guidance["must_not_reveal"]
+                payload["contract"] = contracts[scope]
+                entity_ids.update(contracts[scope].interactables)
+        payload["anchors"] = [e for e in sc.truth.entities if e.id in entity_ids]
+        jobs.append(
+            RenderJob(scope, slots, payload, tuple(k.id for k in journals), scope in questions)
+        )
+    return jobs
+
+
+def bind_terms(job: RenderJob, joint_bundle: TextRenderBundle) -> RenderJob:
+    """绑定实际读取的术语。只向其他分片传递已许可的笔记与同场候选。"""
+    if job.joint:
+        return job
+    labels = set(job.payload.get("locked_labels", []))
+    known = set(job.payload["known_journals"])
+    journals = {k: v for k, v in joint_bundle.journals.items() if k in known}
+    variants = [v for v in joint_bundle.variants if v.slot in labels]
+    return replace(
+        job, payload={**job.payload, "locked_terms": {"journals": journals, "labels": variants}}
+    )

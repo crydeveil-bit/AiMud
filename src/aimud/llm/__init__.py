@@ -7,8 +7,8 @@ from aimud.llm.adapters import (
     OpenAICompatibleAdapter,
     Transport,
 )
+from aimud.llm.budget import BatchBudget
 from aimud.llm.client import (
-    BatchBudget,
     DefaultLLMClient,
     Request,
     StructuredOutputError,

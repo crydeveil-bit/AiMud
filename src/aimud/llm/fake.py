@@ -8,7 +8,8 @@ from typing import Any
 
 from aimud.contracts.llm import LLMConfig, ModelTier, ProviderEndpoint
 from aimud.llm.adapters import Completion
-from aimud.llm.client import BatchBudget, DefaultLLMClient, Request
+from aimud.llm.budget import DEFAULT_MAX_TOKENS, Attempt, BatchBudget
+from aimud.llm.client import DefaultLLMClient, Request
 
 type Responses = (
     Sequence[object] | Mapping[tuple[str, str], Sequence[object]] | Callable[[Request], object]
@@ -58,13 +59,18 @@ class FakeLLMClient(DefaultLLMClient):
         )
 
     def _send(self, endpoint: ProviderEndpoint, req: Request) -> Completion:
-        self.calls.append(req)
-        result: Any = self._callback
-        if result is None:
-            queue = self._queues.get((req.layer, req.prompt_version), self._queue)
-            if not queue:
-                raise LookupError(f"缺少离线响应 {req.layer} {req.prompt_version}")
-            result = queue.popleft()
+        # 离线桩没有 HTTP 载荷，仍按配置模拟保守预占。回调在锁外运行。
+        audit: Attempt = self._local.audit
+        size = len(req.user_prompt.encode()) + len(req.system_prompt.encode())
+        audit.begin("offline", size, endpoint.max_tokens or DEFAULT_MAX_TOKENS)
+        with self.batch.lock:
+            self.calls.append(req)
+            result: Any = self._callback
+            if result is None:
+                queue = self._queues.get((req.layer, req.prompt_version), self._queue)
+                if not queue:
+                    raise LookupError(f"缺少离线响应 {req.layer} {req.prompt_version}")
+                result = queue.popleft()
         if callable(result):
             result = result(req)
         if isinstance(result, Exception):

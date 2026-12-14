@@ -2,12 +2,11 @@
 
 import json
 import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
-from threading import RLock
+from threading import local
 from time import perf_counter
 from typing import TypeVar
 from uuid import uuid4
@@ -32,13 +31,9 @@ from aimud.llm.adapters import (
     Transport,
     _schema_nodes,
 )
+from aimud.llm.budget import Attempt, BatchBudget, _usd, recover_balances
 
 T = TypeVar("T", bound=BaseModel)
-
-
-def _usd(*amounts: float) -> float:
-    """十进制累加，避免 10 次 0.1 在熔断点下方多放行一笔。"""
-    return float(sum(Decimal(str(value)) for value in amounts))
 
 
 def load_llm_config(path: Path) -> LLMConfig:
@@ -57,15 +52,6 @@ class Request:
     temperature: float | None
     attempt: int = 1
     prefer_json: bool = False
-
-
-@dataclass
-class BatchBudget:
-    """共享账本。检查和记账在同一把锁内，避免并发请求越过熔断点。"""
-
-    total_usd: float = 0.0
-    runs: dict[str, float] = field(default_factory=dict)
-    lock: RLock = field(default_factory=RLock, repr=False)
 
 
 class StructuredOutputError(ValueError):
@@ -152,7 +138,9 @@ _JSON_HINT = (
 )
 
 
-def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
+def _parse[T: BaseModel](
+    schema: type[T], data: object, audit: Attempt | None = None
+) -> tuple[T | None, str]:
     try:
         if isinstance(data, BaseModel):
             data = data.model_dump(mode="json", by_alias=True)
@@ -165,7 +153,9 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
                     data = fence[1]
             try:
                 data = json.loads(data)
-            except (ValueError, RecursionError):
+            except (ValueError, RecursionError) as exc:
+                if audit is not None:
+                    audit.parse_error(exc)
                 return None, _JSON_HINT
         return schema.model_validate(data), ""
     except ValidationError as exc:
@@ -194,6 +184,57 @@ def _parse[T: BaseModel](schema: type[T], data: object) -> tuple[T | None, str]:
         return None, "$:E_SCHEMA 结构化对象校验失败，请核对字段和嵌套深度"
 
 
+def _result_log(
+    base: LLMCallLog, audit: Attempt, start: float, status: str, error: str
+) -> LLMCallLog:
+    tokens, output, cached, cost = audit.usage or (0, 0, 0, 0.0)
+    return LLMCallLog.model_validate(
+        {
+            **base.model_dump(),
+            "status": status,
+            "error_summary": error,
+            "cost_usd": cost,
+            "input_tokens": tokens,
+            "output_tokens": output,
+            "cache_read_tokens": cached,
+            "latency_ms": int((perf_counter() - start) * 1000),
+        }
+    )
+
+
+def _validate_reply[T: BaseModel](
+    schema: type[T], reply: Completion, audit: Attempt
+) -> tuple[T | None, str]:
+    known = {
+        "stop",
+        "length",
+        "max_tokens",
+        "tool_calls",
+        "content_filter",
+        "refusal",
+        "end_turn",
+        "tool_use",
+        "stop_sequence",
+        "function_call",
+        "pause_turn",
+        None,
+    }
+    reason = reply.finish_reason
+    audit.details["finish_reason"] = reason if reason in known else "other"
+    audit.details["result_kind"] = (
+        type(reply.data).__name__ if type(reply.data) in (str, bytes, dict, list) else "other"
+    )
+    if isinstance(reply.data, (bytes, str)):
+        audit.details["output_length"] = len(reply.data)
+    if reply.refusal:
+        return None, "content_filter"
+    if reason in ("length", "max_tokens"):
+        return None, "$:output_truncated 模型输出达到长度上限被截断"
+    if reply.used_tools and reply.data in ("", None):
+        return None, "$:tool_output 请只调用一次 submit_result，填写完整非空参数"
+    return _parse(schema, reply.data, audit)
+
+
 class DefaultLLMClient:
     def __init__(
         self,
@@ -202,6 +243,8 @@ class DefaultLLMClient:
         transport: Transport | None = None,
         batch: BatchBudget | None = None,
     ):
+        self._local = local()
+        self.injected_transport = transport is not None
         self.config = config
         self.batch = batch or BatchBudget()
         self.logs: list[LLMCallLog] = []
@@ -213,9 +256,28 @@ class DefaultLLMClient:
     def _send(self, endpoint: ProviderEndpoint, req: Request) -> Completion:
         adapter = self._adapters[endpoint.adapter]
         args = (endpoint, req.schema, req.system_prompt, req.user_prompt, req.temperature)
-        if isinstance(adapter, OpenAICompatibleAdapter) and req.prefer_json:
-            return adapter.send(*args, prefer_json=True)
-        return adapter.send(*args)
+        if isinstance(adapter, OpenAICompatibleAdapter):
+            return adapter.send(*args, prefer_json=req.prefer_json, audit=self._local.audit)
+        return adapter.send(*args, audit=self._local.audit)
+
+    def last_call_logs(self) -> tuple[LLMCallLog, ...]:
+        """本线程刚完成或抛错的一次调用的结构化尝试，含中止行。"""
+        return tuple(getattr(self._local, "logs", ()))
+
+    def last_call_events(self) -> tuple[dict[str, object], ...]:
+        """该调用的预占、传输和结算细节，不含提示或响应原文。"""
+        return tuple(getattr(self._local, "events", ()))
+
+    def pending_usd(self, run_id: str) -> float:
+        with self.batch.lock:
+            return self.batch.pending.get(run_id, 0.0)
+
+    def restore_pending(self, run_id: str, prior: float) -> None:
+        """迁移日志目录时恢复尚未对账的风险额，重复恢复不累加。"""
+        if not 0 <= prior < float("inf"):
+            raise ValueError("待核额度无效")
+        with self.batch.lock:
+            self.batch.pending[run_id] = max(prior, self.pending_usd(run_id))
 
     def _path(self, run_id: str) -> Path:
         return Path(self.config.log_dir) / f"{sha256(run_id.encode()).hexdigest()}.jsonl"
@@ -224,14 +286,18 @@ class DefaultLLMClient:
         """由编排器在断点续跑前调用。已计入共享账本的开销不重复累加。"""
         with self.batch.lock:
             path = self._path(run_id)
-            if not path.exists():
-                return
-            with path.open("rb") as f:
-                history = [LLMCallLog.model_validate_json(line) for line in f]
+            if self.batch.in_flight(run_id):
+                raise RuntimeError("运行中不能恢复账本")
+            spent, pending = recover_balances(path.with_suffix(".audit"), run_id)
+            self.restore_pending(run_id, pending)
+            history = []
+            if path.exists():
+                with path.open("rb") as f:
+                    history = [LLMCallLog.model_validate_json(line) for line in f]
             if any(row.run_id != run_id for row in history):
                 raise ValueError("调用日志与运行编号不符")
             self.logs[:] = [r for r in self.logs if r.run_id != run_id] + history
-            total = _usd(*(row.cost_usd for row in history))
+            total = max(spent, _usd(*(row.cost_usd for row in history)))
             previous = self.batch.runs.get(run_id, 0.0)
             self.batch.total_usd = _usd(self.batch.total_usd, max(_usd(total, -previous), 0.0))
             self.batch.runs[run_id] = max(total, previous)
@@ -256,6 +322,9 @@ class DefaultLLMClient:
         max_retries: int = 3,
         temperature: float | None = None,
     ) -> LLMResponse[T]:
+        logs: list[LLMCallLog] = []
+        self._local.logs = logs
+        self._local.events = []
         if max_retries < 0:
             raise ValueError("max_retries 不得为负")
         endpoint = self.config.tiers[tier]
@@ -263,84 +332,69 @@ class DefaultLLMClient:
         req = Request(
             schema, run_id, layer, tier, system_prompt, user_prompt, prompt_version, temperature
         )
-        logs: list[LLMCallLog] = []
         tried_json = False
         for attempt in range(1, min(3, max_retries) + 2):
-            with self.batch.lock:
-                spent = self.batch.runs.get(run_id, 0.0)
-                abort = (
-                    spent >= self.config.run_budget_usd
-                    or self.batch.total_usd >= self.config.batch_budget_usd
+            base = LLMCallLog(
+                call_id=call_id,
+                run_id=run_id,
+                layer=layer,
+                tier=tier,
+                provider=endpoint.adapter,
+                model_id=endpoint.model_id,
+                prompt_version=prompt_version,
+                attempt=attempt,
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                latency_ms=0,
+                status="error",
+                timestamp=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            )
+            audit = Attempt(
+                self.batch,
+                self.config,
+                base,
+                self._path(run_id).with_suffix(".audit"),
+                self._local.events,
+            )
+            self._local.audit = audit
+            start = perf_counter()
+            try:
+                # 这里仅快速排除零预算。适配器会按最终请求体在每次发送前真正预占。
+                self.batch.require(self.config, run_id, 0.0)
+                reply = self._send(endpoint, req)
+                audit.usage = (
+                    reply.input_tokens,
+                    reply.output_tokens,
+                    reply.cache_read_tokens,
+                    reply.cost_usd,
                 )
-                log = LLMCallLog(
-                    call_id=call_id,
-                    run_id=run_id,
-                    layer=layer,
-                    tier=tier,
-                    provider=endpoint.adapter,
-                    model_id=endpoint.model_id,
-                    prompt_version=prompt_version,
-                    attempt=attempt,
-                    input_tokens=0,
-                    output_tokens=0,
-                    cost_usd=0.0,
-                    latency_ms=0,
-                    status="budget_abort" if abort else "error",
-                    timestamp=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                parsed, error = _validate_reply(schema, reply, audit)
+            except BaseException as exc:
+                abort = isinstance(exc, BudgetLimitExceeded)
+                log = _result_log(
+                    base,
+                    audit,
+                    start,
+                    "budget_abort" if abort else "error",
+                    "" if abort else "provider_error",
                 )
-                if abort:
+                with self.batch.lock:
+                    audit.settle(log, uncertain=audit.hold is not None and audit.usage is None)
+                    logs.append(log)
                     self._write(log)
-                    raise BudgetLimitExceeded("单次或批量编译预算已耗尽")
-                start = perf_counter()
-                try:
-                    reply = self._send(endpoint, req)
-                except Exception:
-                    self._write(
-                        log.model_copy(
-                            update={
-                                "latency_ms": int((perf_counter() - start) * 1000),
-                                "error_summary": "provider_error",
-                            }
-                        )
-                    )
-                    raise
-                elapsed = int((perf_counter() - start) * 1000)
-                self.batch.runs[run_id] = _usd(spent, reply.cost_usd)
-                self.batch.total_usd = _usd(self.batch.total_usd, reply.cost_usd)
-                if reply.refusal:
-                    parsed, error, status = None, "content_filter", "error"
-                elif reply.finish_reason in ("length", "max_tokens"):
-                    status = "schema_retry"
-                    parsed, error = None, "$:output_truncated 模型输出达到长度上限被截断"
-                elif reply.used_tools and reply.data in ("", None):
-                    status = "schema_retry"
-                    parsed, error = (
-                        None,
-                        "$:tool_output 请只调用一次 submit_result，填写完整非空参数",
-                    )
-                else:
-                    parsed, error = _parse(schema, reply.data)
-                    status = "ok" if parsed is not None else "schema_retry"
-                # 保留已发布的日志错误码和用户消息后缀，静态修复说明仅附在下一轮系统消息。
-                invalid = error == _JSON_HINT
-                if invalid:
-                    error = "$:json_invalid"
-                log = LLMCallLog.model_validate(
-                    {
-                        **log.model_dump(),
-                        "status": status,
-                        "latency_ms": elapsed,
-                        "input_tokens": reply.input_tokens,
-                        "output_tokens": reply.output_tokens,
-                        "cache_read_tokens": reply.cache_read_tokens,
-                        "cost_usd": reply.cost_usd,
-                        "error_summary": error,
-                    }
-                )
-                self._write(log)
-                if reply.refusal:
-                    raise AdapterError("模型因安全审查拒绝输出")
+                raise
+            invalid = error == _JSON_HINT
+            if invalid:
+                error = "$:json_invalid"
+            status = "ok" if parsed is not None else "schema_retry"
+            log = _result_log(base, audit, start, "error" if reply.refusal else status, error)
+            with self.batch.lock:
+                audit.settle(log)
                 logs.append(log)
+                self._write(log)
+            if reply.refusal:
+                raise AdapterError("模型因安全审查拒绝输出")
             if parsed is not None:
                 return LLMResponse[T](
                     parsed=parsed,

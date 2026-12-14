@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from aimud.contracts.constants import SEED_MAX
 from aimud.contracts.llm import ProviderEndpoint
+from aimud.llm.budget import DEFAULT_MAX_TOKENS, Attempt
 
 Transport = Callable[[Request, int], tuple[int, bytes]]
 _TOOL = "submit_result"
@@ -81,7 +82,7 @@ def _http(request: Request, timeout: int, *, deadline: float | None = None) -> t
         return response.status, bytes(body)
 
 
-def _sse_chunks(body: bytes) -> Iterator[dict[str, Any]]:
+def _sse_chunks(body: bytes, audit: Attempt | None = None) -> Iterator[dict[str, Any]]:
     """按空行切分事件，多行 data 按 SSE 规范用换行连接。"""
     fields: list[bytes] = []
     for line in BytesIO(body):
@@ -97,7 +98,9 @@ def _sse_chunks(body: bytes) -> Iterator[dict[str, Any]]:
             continue
         try:
             chunk = json.loads(b"\n".join(fields))
-        except (ValueError, RecursionError):
+        except (ValueError, RecursionError) as exc:
+            if audit is not None:
+                audit.parse_error(exc)
             raise AdapterError("模型 SSE 数据不是合法 JSON") from None
         fields.clear()
         if not isinstance(chunk, dict) or chunk.get("error") is not None:
@@ -106,7 +109,7 @@ def _sse_chunks(body: bytes) -> Iterator[dict[str, Any]]:
     raise AdapterError("模型 SSE 响应未收到 [DONE]")
 
 
-def _stream_completion(body: bytes) -> dict[str, Any]:
+def _stream_completion(body: bytes, audit: Attempt | None = None) -> dict[str, Any]:
     content: list[str] = []
     arguments: dict[int, list[str]] = {}
     names: dict[int, str] = {}
@@ -116,7 +119,7 @@ def _stream_completion(body: bytes) -> dict[str, Any]:
     finish = None
     refusal = False
     has_choice = False
-    for chunk in _sse_chunks(body):
+    for chunk in _sse_chunks(body, audit):
         if chunk.get("usage") is not None:
             usage = chunk["usage"]
             if not isinstance(usage, dict):
@@ -208,14 +211,17 @@ def _post(
     backoff_base_sec: float,
     rate_limit_backoff_base_sec: float,
     sleep: Callable[[float], None],
+    audit: Attempt | None = None,
+    mode: str = "tools",
 ) -> dict[str, Any]:
     key = os.environ.get(endpoint.api_key_env)
     if not key or not key.strip():
         raise AdapterError(f"缺少模型密钥环境变量 {endpoint.api_key_env}")
     try:
+        wire_bytes = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         request = Request(
             url,
-            json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8"),
+            wire_bytes,
             {"Content-Type": "application/json"},
             method="POST",
         )
@@ -233,8 +239,11 @@ def _post(
     timeout_retries = 0
     for attempt in count():
         timed_out = False
+        stream_timeout = False
         deadline = None
         retry_after = None
+        if audit is not None:
+            audit.begin(mode, len(wire_bytes), payload["max_tokens"], attempt)
         try:
             timeout = endpoint.timeout_sec
             if payload.get("stream"):
@@ -267,10 +276,17 @@ def _post(
             )
             status, body = None, b""
         except Exception:
+            if audit is not None:
+                audit.rejected(None, "transport")
             raise AdapterError("模型 HTTP 请求失败") from None
 
         if status is not None and 200 <= status < 300:
             break
+        if audit is not None:
+            cause_name = "http" if status is not None else "connection"
+            if timed_out:
+                cause_name = "stream_timeout" if stream_timeout else "timeout"
+            audit.rejected(status, cause_name)
         if timed_out:
             if timeout_retries >= max_timeout_retries or attempt >= max_http_retries:
                 if stream_timeout:
@@ -287,17 +303,28 @@ def _post(
             sleep(retry_after or min(60.0, rate_limit_backoff_base_sec * (2**attempt)))
         else:
             sleep(backoff_base_sec * (2**attempt))
+    assert status is not None
+    if audit is not None:
+        audit.response(body, stream=bool(payload.get("stream")), status=status)
     try:
         if payload.get("stream") and not body.lstrip().startswith(b"{"):
-            envelope = _stream_completion(body)
+            envelope = _stream_completion(body, audit)
         else:
             # 部分兼容端点即使请求流式输出也会返回完整 JSON。
             envelope = json.loads(body)
-    except (ValueError, RecursionError):
+    except AdapterError:
+        if audit is not None:
+            audit.details.setdefault("parse_error", "invalid_sse" if body.strip() else "empty_sse")
+        raise
+    except (ValueError, RecursionError) as exc:
+        if audit is not None:
+            audit.parse_error(exc)
         raise AdapterError("模型 HTTP 响应不是合法 JSON") from None
     if isinstance(envelope, dict) and envelope.get("error") is not None:
         raise AdapterError("模型 HTTP 响应错误")
     if not isinstance(envelope, dict) or not isinstance(envelope.get("usage"), dict):
+        if audit is not None:
+            audit.details["parse_error"] = "missing_usage"
         raise AdapterError("模型 HTTP 响应缺少用量信息")
     return envelope
 
@@ -308,14 +335,12 @@ def _tokens(value: object) -> int:
     return value
 
 
-def _completion(
+def _receipt(
     endpoint: ProviderEndpoint,
-    data: object,
+    audit: Attempt | None,
     total_input: int,
     output: int,
     cached: int,
-    finish_reason: object = None,
-    refusal: bool = False,
 ) -> Completion:
     if cached > total_input or total_input > SEED_MAX:
         raise AdapterError("模型返回的输入与缓存 token 数矛盾")
@@ -326,15 +351,20 @@ def _completion(
     ) / 1_000_000
     if not math.isfinite(cost):
         raise AdapterError("模型调用费用超出范围")
-    reason = finish_reason if isinstance(finish_reason, str) else None
-    return Completion(
-        data,
-        total_input,
-        output,
-        cached,
-        cost,
-        reason,
-        refusal or reason in ("content_filter", "refusal"),
+    if audit is not None:
+        audit.usage = total_input, output, cached, cost
+    return Completion(None, total_input, output, cached, cost)
+
+
+def _with_output(
+    receipt: Completion, data: object, finish: object, refusal: bool = False
+) -> Completion:
+    reason = finish if isinstance(finish, str) else None
+    return replace(
+        receipt,
+        data=data,
+        finish_reason=reason,
+        refusal=refusal or reason in ("content_filter", "refusal"),
     )
 
 
@@ -563,6 +593,7 @@ class OpenAICompatibleAdapter:
         temperature: float | None,
         *,
         prefer_json: bool = False,
+        audit: Attempt | None = None,
     ) -> Completion:
         if endpoint.adapter != "openai_compatible":
             raise AdapterError("端点与 OpenAI 适配器不匹配")
@@ -577,8 +608,8 @@ class OpenAICompatibleAdapter:
             payload["temperature"] = temperature
         if endpoint.reasoning_effort is not None:
             payload["reasoning_effort"] = endpoint.reasoning_effort
-        if endpoint.max_tokens is not None:
-            payload["max_tokens"] = endpoint.max_tokens
+        if endpoint.max_tokens is not None or audit is not None:
+            payload["max_tokens"] = endpoint.max_tokens or DEFAULT_MAX_TOKENS
         if endpoint.thinking is not None:
             payload["thinking"] = {"type": endpoint.thinking}
         if endpoint.stream:
@@ -643,12 +674,16 @@ class OpenAICompatibleAdapter:
                     backoff_base_sec=self._backoff_base_sec,
                     rate_limit_backoff_base_sec=self._rate_limit_base,
                     sleep=self._sleep,
+                    audit=audit,
+                    mode=("tools_" if "tools" in wire else "schema_") + mode
+                    if mode != "json"
+                    else "json_object",
                 )
             except AdapterError as exc:
                 if str(exc) != _HTTP_400 or mode == modes[-1]:
                     raise
                 continue
-            reply = self._parse_completion(endpoint, envelope, raw_schema)
+            reply = self._parse_completion(endpoint, envelope, raw_schema, audit)
             if not prefer_json:
                 with self._mode_lock:
                     self._modes[key] = mode
@@ -657,22 +692,28 @@ class OpenAICompatibleAdapter:
 
     @staticmethod
     def _parse_completion(
-        endpoint: ProviderEndpoint, envelope: dict[str, Any], schema: dict[str, Any]
+        endpoint: ProviderEndpoint,
+        envelope: dict[str, Any],
+        schema: dict[str, Any],
+        audit: Attempt | None = None,
     ) -> Completion:
         try:
             usage = envelope["usage"]
             cached = (usage.get("prompt_tokens_details") or {}).get(
                 "cached_tokens", usage.get("prompt_cache_hit_tokens", 0)
             )
-            message = envelope["choices"][0]["message"]
-            data = _message_data(message, schema)
             # OpenAI 的 prompt_tokens 已含缓存命中量。
-            return _completion(
+            receipt = _receipt(
                 endpoint,
-                data,
+                audit,
                 _tokens(usage["prompt_tokens"]),
                 _tokens(usage["completion_tokens"]),
                 _tokens(cached),
+            )
+            message = envelope["choices"][0]["message"]
+            return _with_output(
+                receipt,
+                _message_data(message, schema),
                 envelope["choices"][0].get("finish_reason"),
                 bool(message.get("refusal")),
             )
@@ -685,7 +726,7 @@ class AnthropicAdapter:
         self,
         transport: Transport | None = None,
         *,
-        max_tokens: int = 8192,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
         max_http_retries: int = 4,
         max_timeout_retries: int = 1,
         backoff_base_sec: float = 2.0,
@@ -707,6 +748,8 @@ class AnthropicAdapter:
         system_prompt: str,
         user_prompt: str,
         temperature: float | None,
+        *,
+        audit: Attempt | None = None,
     ) -> Completion:
         if endpoint.adapter != "anthropic":
             raise AdapterError("端点与 Anthropic 适配器不匹配")
@@ -736,6 +779,8 @@ class AnthropicAdapter:
             backoff_base_sec=self._backoff_base_sec,
             rate_limit_backoff_base_sec=self._rate_limit_base,
             sleep=self._sleep,
+            audit=audit,
+            mode="anthropic_tools",
         )
         try:
             usage = envelope["usage"]
@@ -743,6 +788,9 @@ class AnthropicAdapter:
             cached = _tokens(usage.get("cache_read_input_tokens", 0))
             created = _tokens(usage.get("cache_creation_input_tokens", 0))
             total_input = _tokens(usage["input_tokens"]) + created + cached
+            receipt = _receipt(
+                endpoint, audit, total_input, _tokens(usage["output_tokens"]), cached
+            )
             data = next(
                 (
                     block.get("input")
@@ -751,13 +799,6 @@ class AnthropicAdapter:
                 ),
                 None,
             )
-            return _completion(
-                endpoint,
-                data,
-                total_input,
-                _tokens(usage["output_tokens"]),
-                cached,
-                envelope.get("stop_reason"),
-            )
+            return _with_output(receipt, data, envelope.get("stop_reason"))
         except (AttributeError, KeyError, TypeError):
             raise AdapterError("Anthropic 响应结构无效") from None

@@ -203,10 +203,9 @@ def render(data):
 
     for row in data["slots"]:
         record(row)
-    global_part = data["scope"] == "global"
     return dict(
         variants=[dict(slot=slot, variant_index=i, text=seed) for (slot, i), seed in seeds.items()],
-        journals={k["id"]: k["note"] for k in data["knowledge"]} if global_part else {},
+        journals={k["id"]: k["note"] for k in data["knowledge"]},
         act_goals={a["id"]: a["goal_seed"] for a in data["acts"]},
         codex=[dict(id=c["id"], title="印鉴", text=c["seed"]) for c in data["codex"]],
     )

@@ -2,7 +2,7 @@
 
 from collections import defaultdict, deque
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from aimud.archetypes.investigation import InvestigationPlugin
 from aimud.contracts import issues
@@ -17,6 +17,7 @@ from aimud.contracts.oracle import (
     CostQuery,
     DispositionQuery,
 )
+from aimud.contracts.pipeline import content_digest
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import (
     LogicalKey,
@@ -26,13 +27,19 @@ from aimud.contracts.state import (
     logical_key,
     seen_knowledge_set,
 )
-from aimud.interpreter import initial_state, menu, step
+from aimud.interpreter import initial_state, menu, select_variant, step
 
 
 @dataclass(frozen=True, slots=True)
 class Witness:
     notes: tuple[str, ...]
     labels: tuple[str, ...]  # 按候选声明顺序对应，盲测另行排列。
+    # 仅供编译和审计。盲测消息只从上面两个字段显式构造。
+    knowledge_ids: tuple[str, ...] = field(default=(), compare=False)
+    actions: tuple[str, ...] = field(default=(), compare=False)
+    action_ids: tuple[str, ...] = field(default=(), compare=False)
+    label_indices: tuple[int, ...] = field(default=(), compare=False)
+    path_hash: str = field(default="", compare=False)
 
 
 class _TraceOracle:
@@ -86,6 +93,7 @@ def _replay(
 
     state = start
     granted: list[str] = []
+    prefix: list[object] = []
     for edge in reversed(path):
         try:
             result = step(sc, idx, state, edge.action, _TraceOracle(edge.trace))
@@ -93,6 +101,20 @@ def _replay(
             raise ValueError(issues.E_REPLAY_DIVERGED) from exc
         if result.log.trace != edge.trace or logical_key(result.state) != edge.target:
             raise ValueError(issues.E_REPLAY_DIVERGED)
+        log = result.log
+        prefix.append(
+            (
+                edge.action,
+                edge.trace,
+                log.outcome,
+                log.scene_before,
+                log.scene_after,
+                log.events_fired,
+                log.ticks_crossed,
+                log.act_advanced,
+                log.knowledge_granted,
+            )
+        )
         state = result.state
         # M1 已按动作、事件的实际执行顺序去重，换幕投影不清除 seen_knowledge。
         granted.extend(result.log.knowledge_granted)
@@ -102,8 +124,17 @@ def _replay(
     labels = {item.action: item.label for item in menu(sc, idx, state) if item.enabled}
     if not all(c.action in labels for c in cp.candidates):
         raise ValueError(issues.E_REPLAY_DIVERGED)
+    candidates = tuple(c.action for c in cp.candidates)
+    variants = {a.id: a.label for scene in sc.scenes if scene.id == cp.scene for a in scene.actions}
+    indices = tuple(select_variant(sc, idx, state, variants[a]) for a in candidates)
     return Witness(
-        tuple(journal[k] for k in granted), tuple(labels[c.action] for c in cp.candidates)
+        tuple(journal[k] for k in granted),
+        tuple(labels[a] for a in candidates),
+        tuple(granted),
+        tuple(e.action for e in reversed(path)),
+        candidates,
+        indices,
+        content_digest([start.scene, prefix, candidates, indices]),
     )
 
 

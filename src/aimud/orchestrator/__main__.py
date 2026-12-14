@@ -34,6 +34,13 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         cmd.add_argument("--llm-config", type=Path, required=True, help="LLMConfig JSON 文件")
         cmd.add_argument("--catalog", type=Path, required=True, help="冻结目录 JSON 文件")
         cmd.add_argument("--workdir", type=Path, default=Path("runs"), help="运行记录目录")
+        cmd.add_argument(
+            "--workers",
+            type=int,
+            choices=range(1, 9),
+            default=1,
+            help="G6 及 G7 独立任务的最大并发数",
+        )
         cmd.add_argument("--run-id", required=True, help="重复使用同一编号可断点续跑")
         cmd.add_argument("--spec", type=Path, help="GenSpec JSON 文件，可用以下参数覆盖")
         cmd.add_argument("--scale", choices=("small", "medium"), help="默认 small")
@@ -75,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 llm_client=client,
                 workdir=args.workdir,
                 run_id=args.run_id,
+                workers=args.workers,
             )
             print(result.model_dump_json(exclude={"frozen", "package"}, indent=2))
             return 0 if result.status == "frozen" else 1
@@ -84,6 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             llm_client=client,
             workdir=args.workdir,
             run_id=args.run_id,
+            workers=args.workers,
             seeds=args.seeds,
             manual_waivers=args.manual_waivers,
         )

@@ -31,3 +31,29 @@ uv run python -m aimud.orchestrator batch --run-id small-100 \
 ```
 
 默认从起始种子连续取 100 个。`--seeds 3,7,11` 可以预先指定种子清单。批次目录内先登记 `plan.json`，之后逐个更新 `report.json` 与 `report.md`。每个单独运行的目录名为批次编号加连字符和种子。人工豁免用 `--manual-waivers` 单列，不增加自动通过数。所有已登记种子都计入分母，退出码 0 要求自动通过率达到 90%。没有合格剧本时均摊费用为 null。
+
+## Compiler v2 后段与离线复验
+
+`compile` 和 `batch` 接受 `--workers 1..8`，默认串行。并行仅覆盖 G6 同阶段的独立分片、G7 独立轻审校批次和独立盲测试次。每个窗口在退出前结清已发送的请求。不要用多个进程同时操作同一批次账本或同一运行目录。
+
+G6 先按共享证据的题组共写候选和笔记，再把允许看到的术语交给普通场景与全局分片。M3 的 500 局基线贪心回合为文字分配提供参考，实际 p95 由全文正式矩阵判定。G7 在 M9 前先保存审校判决，恢复时按见证路径、相关笔记和候选、模型和提示、题号、配对序号、组别等核对材料。同一正文的两次独立试验仍有各自的记录。
+
+- M4 发送前预占单剧与批次费用。缺用量的未决传输会占用 `pending_usd`，加额度不清账。供应商回报高于申明的估计时，日志标记 `above_estimate` 并按实记账。实际费率、上游隐藏 token 和无用量中断仍需向供应商对账。
+- `events.jsonl` 串接脱敏请求标识、传输和结算、局部门禁、失败、补丁与回退。原始检查点、`private/`、`reviews/`、`history/`、`frozen.json` 和 M4 账本留在受控目录。只有验收通过的 `play.json` 可供游玩。
+- 结构补丁按基线和作用域读集重放。若读集已冲突，拒绝套用并记录 `patch_conflict`。成功的文本修复在同一次索引切换中发布分片、总包、已用次数和 G7 作废指针。
+- `aimud.orchestrator.playback.Playback(root)` 是只读离线答卷源。用原规格和目录，把它作为 `compile_scenario` 的 `llm_client`，另选空工作目录即可冷跑。一个录制目录限一组输入。缺失、被修改或读集变化的答卷不能用联网请求补齐。离线回放复核结构和试次，无法模拟原供应商延迟和账单。
+
+以下子命令均离线执行，只向标准输出返回 JSON。可选 `text-gates --g3 文件 --prefs 文件` 附加 G3 合同与偏好。主机固定可信路径和权限参数。不得把这些接口提供给盲测会话。
+
+```sh
+S=fixtures/handwritten_medium/scenario.json
+C=fixtures/catalog/v1.frozen.json
+uv run python -m aimud.orchestrator.tools validate "$S" --catalog "$C"
+uv run python -m aimud.orchestrator.tools sim-check "$S" --catalog "$C"
+uv run python -m aimud.orchestrator.tools text-gates "$S" --catalog "$C"
+uv run python -m aimud.orchestrator.tools replay "$RUN_DIR"
+uv run python -m aimud.orchestrator.tools patch "$S" "$PROPOSAL" \
+  --base-sha256 "$VALIDATED_SHA256" --scope SC_gate --allow 'SC_gate/first_visit#0'
+```
+
+`patch` 仅预览白名单内的纯文本改动。返回码 0 表示本次工具检查通过，1 表示拒绝，2 表示输入错误。补丁预览没有提交或发行权限。

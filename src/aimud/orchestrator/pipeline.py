@@ -4,6 +4,7 @@ import logging
 import re
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
+from itertools import batched
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -24,7 +25,8 @@ from aimud.compiler import (
 )
 from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
-from aimud.compiler.g6_render import RenderJob
+from aimud.compiler.g6_budget import overlong_turns
+from aimud.compiler.g6_render import RenderJob, bind_terms, check_part, combine_parts, split_part
 from aimud.compiler.preflight import check_sources
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
@@ -60,15 +62,18 @@ from aimud.contracts.scenario import Provenance, Scenario
 from aimud.contracts.state import build_index
 from aimud.contracts.truth import Truth
 from aimud.critic import review_with_stats
-from aimud.llm import DefaultLLMClient, StructuredOutputError
+from aimud.llm import StructuredOutputError
 from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_directory
+from aimud.orchestrator.diagnostics import route
 from aimud.orchestrator.meter import Meter
+from aimud.orchestrator.patch_history import guard, reapply
 from aimud.orchestrator.result import CompileResult, Status
 from aimud.repair import PatchScopeError, apply_patch_set, decide_repair
 from aimud.repair.router import safe_issue_refs
 from aimud.seeder import SeedExhaustedError, sample_seed_card, structural_fingerprint
-from aimud.sim import check
+from aimud.sim import check, run_matrix
 from aimud.text_gates import run_blind_inference, run_model_gates, run_text_code_gates
+from aimud.text_gates.dispatch import CallSite, at_call, ordered
 from aimud.validator import validate
 from aimud.validator.menu_plan import check_menu_plan
 from aimud.validator.text_checks import text_checks
@@ -169,8 +174,18 @@ def _repair_feedback(exc: PatchScopeError | ValidationError | StructuredOutputEr
 
 class _Run:
     def __init__(
-        self, spec: GenSpec, catalog: Catalog, client: LLMClient, run_id: str, store: Checkpoints
+        self,
+        spec: GenSpec,
+        catalog: Catalog,
+        client: LLMClient,
+        run_id: str,
+        store: Checkpoints,
+        workers: int = 1,
     ):
+        if not 1 <= workers <= 8:
+            raise ValueError("并发度应在 1..8 之间")
+        self.workers = workers
+        self.jobs: list[RenderJob] = []
         self.started = perf_counter()
         self.spec = spec
         prefs = spec.content_prefs
@@ -180,6 +195,11 @@ class _Run:
         self.store = store
         self.state = store.state
         self.meter = Meter(client, run_id, store)
+        self.audit = self.meter.audit
+        self.audit.dependencies()
+        self.audit.record(
+            "start", workers=workers, seed=spec.seed, artifact=self.audit.local([spec, catalog])
+        )
         self.overlay_variants: set[tuple[str, str]] = set()
         self.stage = "G0"
         self.scale = SMALL_SCALE if spec.scale == ScaleTier.small else MEDIUM_SCALE
@@ -204,6 +224,9 @@ class _Run:
         n = self.state.retries.get(key, 0)
         if n >= 3:
             raise GateError(codes.E_SCHEMA, f"{key} 回退次数已耗尽：{reason}")
+        self.audit.record(
+            "retry", scope=key, attempt=n + 1, target=target, reason_hash=content_digest(reason)
+        )
         self.state.retries[key] = n + 1
         if target:
             self.state.feedback_target = target
@@ -222,18 +245,26 @@ class _Run:
     ) -> LayerEnvelope[T]:
         self.stage = key.partition("/")[0]
         previous = self.store.load(key, schema, parents, context=context)
+        self.audit.record(
+            "checkpoint", scope=key, parents=parents, context=context, hit=previous is not None
+        )
         if previous is not None:
             return previous
         while True:
             try:
-                result = make()
+                with at_call(CallSite(key)):
+                    result = make()
                 if result.parents != parents or result.layer != self.stage:
                     raise ValueError(codes.E_HASH_MISMATCH)
                 if self.state.feedback_target == key:
                     self.state.feedback = self.state.feedback_target = ""
                 self.state.scene_feedback.pop(key, None)
+                self.audit.gate(key, [], digest=result.content_hash)
                 return self.store.save(key, result, context)
             except GateError as exc:
+                self.audit.gate(key, exc.issues)
+                if exc.code in (codes.E_HASH_MISMATCH, codes.E_PATCH_SCOPE):
+                    raise
                 if self.state.retries.get(key, 0) >= 3:
                     raise
                 code = codes.issue_code_for(exc.code)
@@ -278,7 +309,23 @@ class _Run:
                 SceneExpansion,
                 [truth.content_hash, macro.content_hash, g3.content_hash],
                 make_scene,
-                content_digest([truth.content_hash, macro.content_hash, contract]),
+                content_digest(
+                    [
+                        truth.content_hash,
+                        macro.content_hash,
+                        contract,
+                        [
+                            e
+                            for e in g3.content.bound_macro.bound_global_events
+                            if e.act == contract.act
+                        ],
+                        {
+                            c.scene: c.kind
+                            for c in g3.content.contracts
+                            if any(e.target_scene == c.scene for e in contract.exits)
+                        },
+                    ]
+                ),
             )
             parts.append(part)
         # G2 成功后仍保留跨层提示，直到所有场景（含断点续跑）完成。
@@ -313,39 +360,66 @@ class _Run:
             "G5.5",
             StructuralScenario,
             parents,
-            lambda: merge_structural(s, card, truth, macro, g3, parts, overlay),
+            lambda: reapply(
+                merge_structural(s, card, truth, macro, g3, parts, overlay),
+                self.audit,
+                lambda sc, scope: self._check_local_patch(sc, g3.content, scope),
+            ),
         )
         return g3, draft
 
     def _gates(
         self, sc: Scenario, graph: G3Artifact, full: bool
     ) -> tuple[Analysis | None, list[Issue]]:
-        report, analysis = validate(
-            sc, self.scale, self.metrics, get_plugin(sc.meta.archetype, self.scale), self.catalog
-        )
+        source = self.audit.local(sc)
+        plugin = get_plugin(sc.meta.archetype, self.scale)
+        report, analysis = validate(sc, self.scale, self.metrics, plugin, self.catalog)
+        self.audit.gate("M2", report.issues, source=source, full=full, report=report)
         problems = list(report.issues)
         if analysis is not None and not full:
-            problems.extend(
+            dead = [
                 issue
                 for issue in text_checks(sc, build_index(sc), analysis)
                 if issue.code == codes.E_TEXT_DEAD_VARIANT
-            )
+            ]
+            self.audit.gate("variants", dead, source=source)
+            problems.extend(dead)
         if analysis is not None and full:
             idx = build_index(sc)
-            problems.extend(
-                run_text_code_gates(
-                    sc,
-                    idx,
-                    analysis,
-                    contracts=graph.contracts,
-                    content_prefs=self.spec.content_prefs,
-                )
+            text = run_text_code_gates(
+                sc, idx, analysis, contracts=graph.contracts, content_prefs=self.spec.content_prefs
             )
-            problems.extend(check_menu_plan(sc, idx, analysis))
-        # M3 正式汇总器独立执行 M2；结构态暂不产生 release_eligible。
+            menu = check_menu_plan(sc, idx, analysis)
+            self.audit.gate("text", text, source=source)
+            self.audit.gate("menu", menu, source=source)
+            problems.extend(text)
+            problems.extend(menu)
+        else:
+            self.audit.skip("preview" if not full else "M2", "text", "menu")
+        # 正式汇总器独立冷验。未进入矩阵的拒绝不能记作 M3 已执行。
         release = check(sc, catalog=self.catalog, full_text=full)
+        if report.passed and analysis is not None:
+            traces = []
+            if _errors(release.issues):
+                examples = run_matrix(
+                    sc,
+                    build_index(sc),
+                    analysis,
+                    plugin,
+                    catalog=self.catalog,
+                    n=1,
+                    seed=self.metrics.sim_seed,
+                )
+                traces = [dict(cell=cell, run=records[0]) for cell, records in examples.items()]
+            self.audit.gate(
+                "M3", release.issues, source=source, full=full, report=release, examples=traces
+            )
+        else:
+            self.audit.skip("M2", "M3")
         problems.extend(release.issues)
         errors = _errors(problems)
+        if errors:
+            self.audit.skip("full" if full else "preview", "light", "blind", "M9")
         if not errors and (
             analysis is None or (full and dict(release.stats).get("release_eligible") != 1)
         ):
@@ -373,16 +447,7 @@ class _Run:
         rerender = directive.target_layer == "G6"
         remove = ["G6", "G7"] if rerender else ["G5", "G5.5", "G6", "G7"]
         if rerender:
-            # 笔记始终归 G6/global，即便其知识 ID 带有场景前缀。
-            if any(
-                issue.refs
-                and (
-                    issue.refs[0].startswith(("KN_", "CX_", "AT_", "ED_"))
-                    or (issue.refs[0].startswith("EV_") and "__" not in issue.refs[0])
-                )
-                for issue in errors
-            ):
-                affected.add("global")
+            affected.update(self._owners(errors))
             if any(
                 not i.refs or i.code == codes.metric_code("turn_chars_p95", True) for i in errors
             ):
@@ -412,9 +477,10 @@ class _Run:
                 self.state.scene_feedback.update({f"G6/{scene}": note for scene in affected})
             else:
                 self.state.scene_feedback["G6"] = note
-            if any(i.code == codes.M_BLIND_INFERENCE_FAIL for i in errors):
-                remove.append("G6/global")
-                self.state.scene_feedback["G6/global"] = note
+            for owner in self._owners(errors):
+                key = "G6/" + owner
+                remove.append(key)
+                self.state.scene_feedback[key] = note
         for key in self.state.entries:
             group, _, scene = key.partition("/")
             if (
@@ -427,7 +493,30 @@ class _Run:
         remove.extend(["T"] if rerender else ["L1", "T"])
         for key in remove:
             self.state.prior_retries += self.state.retries.pop(key, 0)
+        self.audit.record(
+            "rollback",
+            level=level,
+            target=directive.target_layer,
+            invalidated=remove,
+            codes=[i.code for i in errors],
+        )
+        self.state.candidate += 1
         self.store.invalidate(remove)
+
+    def _owners(self, errors: list[Issue]) -> list[str]:
+        ids = {ref.split("/")[0] for i in errors for ref in i.refs}
+        return [
+            j.scope
+            for j in self.jobs
+            if ids.intersection(
+                [
+                    *j.journal_ids,
+                    *(s.split("/")[0] for s, _ in j.slots),
+                    *(v["slot"].split("/")[0] for v in j.payload["fixed_slots"]),
+                    *(g["id"] for g in j.payload["candidate_groups"]),
+                ]
+            )
+        ]
 
     def _check_local_patch(self, draft: StructuralScenario, graph: G3Artifact, scope: str) -> None:
         """用原合同重新验收 M8 修改的场景，防止绕过 G4 的出口、预算和证据约束。"""
@@ -462,6 +551,15 @@ class _Run:
     ) -> T | None:
         stage = "T" if isinstance(target, Scenario) else "L1"
         feedback = ""
+        turns = (
+            overlong_turns(target, analysis, catalog=self.catalog)
+            if (
+                isinstance(target, Scenario)
+                and analysis is not None
+                and any(i.code == codes.metric_code("turn_chars_p95", True) for i in errors)
+            )
+            else []
+        )
         while True:
             tries = self.state.retries.get(stage, 0)
             try:
@@ -476,6 +574,7 @@ class _Run:
                     analysis=analysis,
                     contracts=graph.contracts,
                     feedback=feedback,
+                    turn_feedback=turns,
                     content_prefs=self.content_prefs,
                 )
                 if directive.action == "rollback":
@@ -484,16 +583,45 @@ class _Run:
                 patch = directive.patch_set
                 if patch is None or (stage == "T") != (patch.mode == "text_only"):
                     raise PatchScopeError()
-                updated, _ = apply_patch_set(target, patch)
+                updated, changes = apply_patch_set(target, patch)
                 if updated == target:
                     raise PatchScopeError("补丁没有改变目标")
                 if isinstance(updated, StructuralScenario) and patch.scope != "global":
                     self._check_local_patch(updated, graph, patch.scope)
+                if isinstance(updated, Scenario):
+                    for job, part in self._split(extract_text_bundle(updated)):
+                        try:
+                            check_part(job, part)
+                        except GateError as err:
+                            raise PatchScopeError("场景合同 " + err.code) from None
             except (PatchScopeError, ValidationError, StructuredOutputError) as exc:
+                self.audit.record("patch_rejected", stage=stage, failure=type(exc).__name__)
                 feedback = _repair_feedback(exc)
                 self._retry(stage, feedback)
                 continue
-            self._retry(stage, directive.reason)
+            record = dict(
+                before=self.audit.local(target),
+                after=self.audit.local(updated),
+                patch=patch,
+                changes=changes,
+                reasons=[i.code for i in errors],
+            )
+            if isinstance(updated, StructuralScenario) and isinstance(target, StructuralScenario):
+                record.update(
+                    guard=guard(target, patch.scope), post_guard=guard(updated, patch.scope)
+                )
+            key = self.audit.local(record)
+            self.audit.record(
+                "patch",
+                stage=stage,
+                artifact=key,
+                scope=patch.scope,
+                codes=record["reasons"],
+                before=record["before"],
+                after=record["after"],
+            )
+            # 指针和重试次数由调用者随新产物一起发布。
+            self.pending_patch = key
             return updated
 
     def _structure(
@@ -505,6 +633,8 @@ class _Run:
                 preview = materialize_structural_preview(draft.content)
                 check_sources(draft.content, preview=preview)
             except GateError as exc:
+                self.audit.gate("sources", exc.issues, source=self.audit.local(draft.content))
+                self.audit.skip("sources", "M2", "M3", "G6", "G7")
                 analysis, errors = None, exc.issues
             else:
                 analysis, errors = self._gates(preview, graph.content, False)
@@ -512,8 +642,75 @@ class _Run:
                 return graph, draft, analysis
             updated = self._repair(draft.content, errors, graph.content, analysis)
             if updated is not None:
-                self.store.save("G5.5", envelope("G5.5", updated, draft.parents))
-                self.store.invalidate(["G6", "G7"])
+                with self.store.publication():
+                    self._retry("L1", self.pending_patch)
+                    self.state.repairs.append(self.pending_patch)
+                    self.store.save("G5.5", envelope("G5.5", updated, draft.parents))
+                    self.store.invalidate(["G6", "G7"])
+                self.audit.record("patch_committed", artifact=self.pending_patch)
+
+    def _render_group(
+        self, jobs: list[RenderJob], parents: list[str]
+    ) -> list[LayerEnvelope[TextRenderBundle]]:
+        """只并行请求和分片检查。协调线程按计划顺序落盘，包括失败窗口内的成功项。"""
+        parts: dict[str, LayerEnvelope[TextRenderBundle]] = {}
+        missing = []
+        for job in jobs:
+            key = "G6/" + job.scope
+            context = content_digest(job.payload)
+            previous = self.store.load(key, TextRenderBundle, parents, context=context)
+            self.audit.record("checkpoint", scope=key, context=context, hit=previous is not None)
+            if previous:
+                parts[key] = previous
+            else:
+                missing.append(job)
+
+        def draw(job: RenderJob) -> LayerEnvelope[TextRenderBundle] | Exception:
+            key = "G6/" + job.scope
+            try:
+                with at_call(CallSite(key)):
+                    reply = render_part(
+                        job, llm_client=self.meter, run_id=self.run_id, feedback=self._feedback(key)
+                    )
+                return envelope("G6", reply.parsed, parents, reply)
+            except Exception as exc:
+                return exc
+
+        for window in batched(missing, self.workers):
+            todo = list(window)
+            while todo:
+                results = ordered(todo, draw, self.workers)
+                retry = []
+                failures: list[Exception] = []
+                for job, result in zip(todo, results, strict=True):
+                    key = "G6/" + job.scope
+                    if isinstance(result, GateError):
+                        self.audit.gate(key, result.issues)
+                        if self.state.retries.get(key, 0) >= 3:
+                            failures.append(result)
+                        else:
+                            issue = result.issues[0]
+                            self._retry(
+                                key, f"{issue.code} {issue.message} {_safe_refs(issue)}", target=key
+                            )
+                            self.state.scene_feedback[key] = self.state.feedback
+                            self.state.feedback = self.state.feedback_target = ""
+                            self.store.flush()
+                            retry.append(job)
+                    elif isinstance(result, Exception):
+                        failures.append(result)
+                    else:
+                        self.audit.gate(key, [], digest=result.content_hash)
+                        self.state.scene_feedback.pop(key, None)
+                        if self.state.feedback_target == key:
+                            self.state.feedback = self.state.feedback_target = ""
+                        parts[key] = self.store.save(key, result, content_digest(job.payload))
+                if failures:
+                    raise next(
+                        (e for e in failures if isinstance(e, BudgetLimitExceeded)), failures[0]
+                    )
+                todo = retry
+        return [parts["G6/" + job.scope] for job in jobs]
 
     def _render(
         self,
@@ -523,39 +720,19 @@ class _Run:
     ) -> LayerEnvelope[TextRenderBundle]:
         self.stage = "G6"
         parents = [draft.content_hash, graph.content_hash]
+        self.jobs = render_jobs(
+            draft, graph, analysis, content_prefs=self.content_prefs, catalog=self.catalog
+        )
         prior = self.store.load("G6", TextRenderBundle, parents)
         if prior:
             return prior
-        parts = []
-        for job in render_jobs(draft, graph, analysis, content_prefs=self.content_prefs):
-
-            def make(job: RenderJob = job) -> LayerEnvelope[TextRenderBundle]:
-                reply = render_part(
-                    job,
-                    llm_client=self.meter,
-                    run_id=self.run_id,
-                    feedback=self._feedback("G6/" + job.scope),
-                )
-                return envelope("G6", reply.parsed, parents, reply)
-
-            parts.append(
-                self._get(
-                    "G6/" + job.scope, TextRenderBundle, parents, make, content_digest(job.payload)
-                )
-            )
-        bundle = parts[-1].content.model_copy(
-            update={"variants": [v for p in parts for v in p.content.variants]}
-        )
-        try:
-            assemble_scenario(draft.content, bundle)
-        except ValueError:
-            self._retry(
-                "G6",
-                f"{codes.E_RENDER_INCOMPLETE} 请核对笔记、档案及幕目标的编号与长度",
-                target="G6/global",
-            )
-            self.store.invalidate(["G6/global"])
-            return self._render(graph, draft, analysis)
+        parts: list[LayerEnvelope[TextRenderBundle]] = []
+        for joint in (True, False):
+            locked = combine_parts([p.content for p in parts])
+            group = [bind_terms(job, locked) for job in self.jobs if job.joint == joint]
+            parts.extend(self._render_group(group, parents))
+        bundle = combine_parts([p.content for p in parts])
+        assemble_scenario(draft.content, bundle)
         self.state.scene_feedback.clear()
         return self.store.save(
             "G6",
@@ -563,6 +740,10 @@ class _Run:
                 update={"content": bundle, "content_hash": content_digest(bundle)}
             ),
         )
+
+    def _split(self, bundle: TextRenderBundle) -> list[tuple[RenderJob, TextRenderBundle]]:
+        locked = combine_parts([split_part(j, bundle) for j in self.jobs if j.joint])
+        return [(bind_terms(j, locked), split_part(j, bundle)) for j in self.jobs]
 
     def _review(
         self,
@@ -575,49 +756,68 @@ class _Run:
         self.stage = "G7"
         parents = [draft.content_hash, graph.content_hash, bundle.content_hash]
         prior = self.store.load("G7", Review, parents)
-        if prior and prior.content.critic is not None:
-            return prior.content
-        idx = build_index(sc)
         self.meter.begin_review(parents)
-        findings = run_model_gates(
-            sc,
-            idx,
-            analysis,
-            contracts=graph.content.contracts,
-            llm_client=self.meter,
-            run_id=self.run_id,
-        )
-        if _errors(findings):
-            return Review(dropped_issues=0, trials=(), summaries=(), issues=findings)
-        blind = run_blind_inference(sc, idx, analysis, llm_client=self.meter, run_id=self.run_id)
-        if _errors(list(blind.issues)):
-            return Review(
-                dropped_issues=0,
-                trials=blind.trials,
-                summaries=blind.summaries,
-                issues=[*findings, *blind.issues],
+
+        def persist(report: Review) -> Review:
+            self.store.save(
+                "G7",
+                LayerEnvelope[Review](
+                    layer="G7",
+                    content=report,
+                    parents=parents,
+                    content_hash=content_digest(report),
+                    prompt_version=self.meter.last_prompt,
+                    model_id=self.meter.last_model,
+                    created_at=_now(),
+                ),
             )
-        critique, dropped = review_with_stats(sc, llm_client=self.meter, run_id=self.run_id)
-        report = Review(
-            critic=critique,
-            dropped_issues=dropped,
-            trials=blind.trials,
-            summaries=blind.summaries,
-            issues=[*findings, *blind.issues],
-        )
-        self.store.save(
-            "G7",
-            LayerEnvelope[Review](
-                layer="G7",
-                content=report,
+            self.audit.record(
+                "review_saved",
+                artifact=self.audit.local(report),
+                dropped=report.dropped_issues,
+                critic=report.critic is not None,
                 parents=parents,
-                content_hash=content_digest(report),
-                prompt_version=self.meter.last_prompt,
-                model_id=self.meter.last_model,
-                created_at=_now(),
-            ),
-        )
-        return report
+            )
+            return report
+
+        if prior:
+            report = prior.content
+            if report.critic is not None or _errors(report.issues):
+                return report
+        else:
+            idx = build_index(sc)
+            findings = run_model_gates(
+                sc,
+                idx,
+                analysis,
+                contracts=graph.content.contracts,
+                llm_client=self.meter,
+                run_id=self.run_id,
+                workers=self.workers,
+            )
+            self.audit.gate("light", findings)
+            if _errors(findings):
+                self.audit.skip("light", "blind", "M9")
+                return persist(Review(dropped_issues=0, trials=(), summaries=(), issues=findings))
+            blind = run_blind_inference(
+                sc, idx, analysis, llm_client=self.meter, run_id=self.run_id, workers=self.workers
+            )
+            report = persist(
+                Review(
+                    dropped_issues=0,
+                    trials=blind.trials,
+                    summaries=blind.summaries,
+                    issues=[*findings, *blind.issues],
+                )
+            )
+            self.audit.gate("blind", blind.issues, summaries=blind.summaries)
+            if _errors(report.issues):
+                self.audit.skip("blind", "M9")
+                return report
+        with at_call(CallSite("M9")):
+            critique, dropped = review_with_stats(sc, llm_client=self.meter, run_id=self.run_id)
+        self.audit.record("critic", dropped=dropped, artifact=self.audit.local(critique))
+        return persist(report.model_copy(update={"critic": critique, "dropped_issues": dropped}))
 
     def execute(self, banned: Collection[str]) -> CompileResult:
         if self.spec.catalog_version != self.catalog.version:
@@ -645,32 +845,35 @@ class _Run:
                 fixed = self._repair(sc, problems, g.content, analysis)
                 if fixed is None:
                     break
-                bundle = extract_text_bundle(fixed)
-                # 同步已修复的分片。局部重绘或结构回退时不能把旧的坏文本再拼回来。
-                for job in render_jobs(draft, g, preview, content_prefs=self.content_prefs):
-                    keys = set(job.slots)
-                    rows = [v for v in bundle.variants if (v.slot, v.variant_index) in keys]
-                    part = (
-                        bundle.model_copy(update={"variants": rows})
-                        if job.scope == "global"
-                        else TextRenderBundle(variants=rows, journals={}, act_goals={})
+                with self.store.publication():
+                    self._retry("T", self.pending_patch)
+                    bundle = extract_text_bundle(fixed)
+                    # 同步已修复的分片。局部重绘或结构回退时不能把旧的坏文本再拼回来。
+                    for job, part in self._split(bundle):
+                        key = "G6/" + job.scope
+                        previous = self.state.entries.get(key)
+                        digest = content_digest(part)
+                        context = content_digest(job.payload)
+                        if (
+                            previous is None
+                            or previous.digest != digest
+                            or previous.context != context
+                        ):
+                            self.store.save(
+                                key,
+                                rendered.model_copy(
+                                    update={"content": part, "content_hash": digest}
+                                ),
+                                context,
+                            )
+                    rendered = self.store.save(
+                        "G6",
+                        rendered.model_copy(
+                            update={"content": bundle, "content_hash": content_digest(bundle)}
+                        ),
                     )
-                    key = "G6/" + job.scope
-                    previous = self.state.entries.get(key)
-                    digest = content_digest(part)
-                    if previous is None or previous.digest != digest:
-                        self.store.save(
-                            key,
-                            rendered.model_copy(update={"content": part, "content_hash": digest}),
-                            content_digest(job.payload),
-                        )
-                rendered = self.store.save(
-                    "G6",
-                    rendered.model_copy(
-                        update={"content": bundle, "content_hash": content_digest(bundle)}
-                    ),
-                )
-                self.store.invalidate(["G7"])
+                    self.store.invalidate(["G7"])
+                self.audit.record("patch_committed", artifact=self.pending_patch)
 
     def finish(
         self, status: Status, code: str = "", message: str = "", *, scenario: Scenario | None = None
@@ -682,8 +885,8 @@ class _Run:
         if scenario is not None:
             provenance = Provenance(
                 layer_hashes=[(key, ref.digest) for key, ref in state.entries.items()],
-                model_ids=state.models,
-                prompt_versions=state.prompts,
+                model_ids=sorted(state.models),
+                prompt_versions=sorted(state.prompts),
                 created_at=_now(),
                 contracts_version=CONTRACTS_VERSION,
                 validator_version=CONTRACTS_VERSION,
@@ -719,27 +922,21 @@ class _Run:
             self.store.root / "result.json",
             result.model_dump_json(exclude={"frozen", "package"}).encode(),
         )
+        self.audit.record(
+            "finish",
+            status=status,
+            stage=self.stage,
+            code=code,
+            spent_usd=state.spent,
+            pending_usd=state.pending_usd,
+            retries=self.retries,
+        )
         return result
 
 
 def _input_hash(spec: GenSpec, catalog: Catalog, client: LLMClient) -> str:
     # 审校模型须预先固定。同一批次可以补充额度或迁移日志，不能混用两套模型的作答。
-    routes: dict[str, tuple[str, ...]] = {}
-    if isinstance(client, DefaultLLMClient):
-        for tier, ep in client.config.tiers.items():
-            # 旧配置沿用原摘要。显式更换生成策略时，不能把两组回答混为同一批。
-            route = (ep.adapter, ep.base_url, ep.model_id)
-            options = (
-                ep.structured_mode or "auto",
-                ep.thinking,
-                ep.reasoning_effort,
-                ep.max_tokens,
-            )
-            routes[tier] = (
-                route
-                if options == ("auto", None, None, None)
-                else (*route, content_digest(options))
-            )
+    routes = [route(client, "strong"), route(client, "mid"), route(client, "light")]
     return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes])
 
 
@@ -751,10 +948,11 @@ def compile_scenario(
     workdir: Path,
     run_id: str,
     banned_structural: Collection[str] = (),
+    workers: int = 1,
 ) -> CompileResult:
     store = Checkpoints(run_directory(workdir, run_id), _input_hash(spec, catalog, llm_client))
     store.archive_outputs()
-    run = _Run(spec, catalog, llm_client, run_id, store)
+    run = _Run(spec, catalog, llm_client, run_id, store, workers)
     try:
         return run.execute(banned_structural)
     except BudgetLimitExceeded:

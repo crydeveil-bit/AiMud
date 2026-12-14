@@ -14,17 +14,21 @@ from aimud.contracts.enums import EndingType
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
-from aimud.contracts.patch import PatchSet, RepairDirective
+from aimud.contracts.patch import PatchSet, RepairDirective, SetJournal, SetTextSlot
 from aimud.contracts.pipeline import Layer, SceneContract, StructuralScenario
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.repair.deterministic import deterministic_fix
+from aimud.repair.diagnostics import TextFocus, text_focus, text_target
+from aimud.repair.menu_conflict import Slot
 from aimud.repair.patcher import PatchScopeError, validate_patch_scope
 from aimud.text_gates.code_gates import FORBIDDEN_TERMS
-from aimud.text_gates.guidance import repair_target
+from aimud.text_gates.dispatch import CallSite, at_call
 
 type Target = StructuralScenario | Scenario
+_DIAGNOSE = {codes.E_NO_MENU_PLAN, codes.M_BLIND_INFERENCE_FAIL}
 _TEXT = {
+    *_DIAGNOSE,
     codes.E_TEXT_LENGTH,
     codes.E_STYLE_FORBIDDEN,
     codes.E_SPOILER_TERM,
@@ -67,8 +71,7 @@ _CROSS = {
     codes.E_CP_MID_NO_EFFECT,
     codes.E_CP_FINAL_BYPASS,
     codes.E_CP_UNINFERABLE,
-    codes.E_NO_MENU_PLAN,
-    codes.M_BLIND_INFERENCE_FAIL,
+    *_DIAGNOSE,
 }
 
 
@@ -105,6 +108,35 @@ def _affected(target: Target, issues: Sequence[Issue]) -> list[str]:
     return [s.id for s in target.scenes if s.id in found]
 
 
+def _local_target(
+    target: StructuralScenario, scope: str, contract: SceneContract | None
+) -> dict[str, object]:
+    """结构修复只交付单场、局部资源、该场读取的全局定义及对应合同。"""
+    scene = next(s for s in target.scenes if s.id == scope)
+    slug = scope.removeprefix("SC_")
+    events = [e for e in target.events if local_scene_slug(e.id) == slug]
+    overlays = [o for o in target.overlays if o.scene == scope]
+    points = [cp for cp in target.structure.archetype_data.choice_points if cp.scene == scope]
+    source = [scene, *events, *overlays, *points]
+    if contract:
+        source.append(contract)
+    refs = {
+        ref
+        for obj in source
+        for ref in re.findall(r'"([A-Z]{2}_[a-z0-9_]+)"', obj.model_dump_json(by_alias=True))
+    }
+    return {
+        "scenes": [scene.model_dump(mode="json", by_alias=True)],
+        "events": [e.model_dump(mode="json", by_alias=True) for e in events],
+        "overlays": [o.model_dump(mode="json", by_alias=True) for o in overlays],
+        "choice_points": [cp.model_dump(mode="json", by_alias=True) for cp in points],
+        "qualities": {
+            kind: [row for row in rows if local_scene_slug(row["id"]) == slug or row["id"] in refs]
+            for kind, rows in target.qualities.model_dump(mode="json", by_alias=True).items()
+        },
+    }
+
+
 def _ask(
     target: Target,
     issues: Sequence[Issue],
@@ -117,8 +149,9 @@ def _ask(
     content_prefs: Sequence[str] = (),
     analysis: Analysis | None = None,
     contracts: Sequence[SceneContract] = (),
+    focus: TextFocus | None = None,
 ) -> PatchSet:
-    version, prompt = load_prompt("M8", "patch", 1)
+    version, prompt = load_prompt("M8", "patch", 2)
     payload: dict[str, object] = {
         "scope": scope,
         "mode": mode,
@@ -129,36 +162,49 @@ def _ask(
     }
     if feedback:
         payload["feedback"] = feedback
+    writable: set[Slot] = set()
     if mode == "structural":
-        payload["target"] = target.model_dump(mode="json", by_alias=True)
-        if contracts:
-            payload["contract"] = next(
-                (c.model_dump(mode="json", by_alias=True) for c in contracts if c.scene == scope),
-                None,
-            )
+        assert isinstance(target, StructuralScenario)
+        contract = next((c for c in contracts if c.scene == scope), None)
+        payload["target"] = _local_target(target, scope, contract)
+        if contract:
+            payload["contract"] = contract.model_dump(mode="json", by_alias=True)
     else:
-        assert isinstance(target, Scenario)
-        payload["target"] = repair_target(
-            target, analysis, contracts, scope, issues, _affected(target, issues)
+        assert isinstance(target, Scenario) and focus is not None
+        payload["target"], writable = text_target(
+            target, analysis, contracts, scope, issues, _affected(target, issues), focus
         )
+        payload["diagnostics"] = focus.diagnostics
         payload["forbidden_terms"] = FORBIDDEN_TERMS
         if content_prefs:
             payload["content_prefs"] = list(content_prefs)
         payload["style_guide"] = (
             Path(__file__).resolve().parents[3] / "docs/design/style-guide.md"
         ).read_text(encoding="utf-8")
-    patch = llm_client.generate_structured(
-        PatchSet,
-        run_id=run_id,
-        layer="G7" if mode == "text_only" else "G5.5",
-        tier="mid",
-        system_prompt=prompt,
-        user_prompt=json.dumps(payload, ensure_ascii=False),
-        prompt_version=version,
-    ).parsed
+    with at_call(CallSite(scope)):
+        patch = llm_client.generate_structured(
+            PatchSet,
+            run_id=run_id,
+            layer="G7" if mode == "text_only" else "G5.5",
+            tier="mid",
+            system_prompt=prompt,
+            user_prompt=json.dumps(payload, ensure_ascii=False),
+            prompt_version=version,
+        ).parsed
     if patch.mode != mode or patch.scope != scope:
         raise PatchScopeError(codes.E_PATCH_SCOPE)
     validate_patch_scope(target, patch)
+    if mode == "text_only":
+        for op in patch.ops:
+            assert isinstance(op, SetJournal | SetTextSlot)
+            key = (
+                (op.knowledge + "/journal", 0)
+                if isinstance(op, SetJournal)
+                else (op.slot, op.variant_index)
+            )
+            if key not in writable:
+                raise PatchScopeError("写入未授权或重复文本位")
+            writable.remove(key)
     return patch
 
 
@@ -210,6 +256,7 @@ def decide_repair(
     contracts: Sequence[SceneContract] = (),
     overlay_variants: Collection[tuple[str, str]] = (),
     allow_rerender: bool = False,
+    turn_feedback: Sequence[dict[str, object]] = (),
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -227,13 +274,20 @@ def decide_repair(
         )
 
     if retries_in_stage >= 3 or kinds & _TRUTH:
+        if kinds <= _TEXT and kinds & (_DIAGNOSE | {codes.M_OPTION_LEAK}):
+            return rollback("L2")
         if allow_rerender and kinds <= _TEXT and isinstance(target, Scenario):
             return rollback("L2", "G6")
         return rollback("L4")
     if kinds <= _TEXT and isinstance(target, Scenario):
+        focus = text_focus(target, issues, analysis, turn_feedback)
+        if focus is None:
+            return rollback("L2")
         scope = (
             scenes[0]
-            if len(scenes) == 1 and all(_affected(target, [i]) == scenes for i in issues)
+            if not focus.joint
+            and len(scenes) == 1
+            and all(_affected(target, [i]) == scenes for i in issues)
             else "global"
         )
         patch = _ask(
@@ -247,6 +301,7 @@ def decide_repair(
             content_prefs=content_prefs,
             analysis=analysis,
             contracts=contracts,
+            focus=focus,
         )
         return RepairDirective(
             level="T", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
@@ -296,7 +351,16 @@ def decide_repair(
         )
     if not scenes:
         return rollback("L3")
-    patch = _ask(target, issues, scenes[0], "structural", llm_client, run_id, feedback=feedback)
+    patch = _ask(
+        target,
+        issues,
+        scenes[0],
+        "structural",
+        llm_client,
+        run_id,
+        feedback=feedback,
+        contracts=contracts,
+    )
     return RepairDirective(
         level="L1", action="llm_patch", reason=reason, affected_scenes=scenes, patch_set=patch
     )

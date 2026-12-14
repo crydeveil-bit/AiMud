@@ -82,7 +82,9 @@ def test_pipeline():
     analysis = analyzed(materialize_structural_preview(draft.content))
     client = FakeLLMClient(respond)
     rendered = render_bundle(draft, g, analysis, llm_client=client, run_id="test")
-    assert len(client.calls) == len(parts) + 1
+    assert len(client.calls) == len(parts) + 2
+    assert client.calls[0].prompt_version == "G6/joint.v1"
+    assert all(req.prompt_version == "G6/render.v2" for req in client.calls[1:])
     assert all(
         "感叹号" in req.user_prompt and "重复动作" in req.system_prompt for req in client.calls
     )
@@ -183,10 +185,13 @@ def test_render_guidance_and_global_completeness():
             assert row["limit"] > 0 and "allowed_facts" in row and "forbidden_terms" in row
             if row["slot"].endswith("/label"):
                 assert row["limit"] == 24
-    job = jobs[-1]
-    limits = {row["slot"]: row["limit"] for row in job.payload["fixed_slots"]}
-    assert limits["KN_mark/journal"] == limits["AT_hall/goal_text"] == 60
-    output = render(to_jsonable_python(job.payload))
-    output["journals"].pop("KN_mark")
-    with pytest.raises(GateError, match="KN_mark/journal"):
-        render_part(job, llm_client=FakeLLMClient([output]), run_id="r")
+    for job, field, slot in [
+        (jobs[0], "journals", "KN_mark/journal"),
+        (jobs[-1], "act_goals", "AT_hall/goal_text"),
+    ]:
+        limits = {row["slot"]: row["limit"] for row in job.payload["fixed_slots"]}
+        assert limits[slot] == 60
+        output = render(to_jsonable_python(job.payload))
+        output[field].pop(slot.split("/")[0])
+        with pytest.raises(GateError, match=slot):
+            render_part(job, llm_client=FakeLLMClient([output]), run_id="r")

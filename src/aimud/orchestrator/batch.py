@@ -32,6 +32,7 @@ class BatchRow(ContractModel):
     error_code: str = ""
     retries: NonNegInt = 0
     cost_usd: FiniteNumber = 0.0
+    pending_usd: FiniteNumber = 0.0
 
 
 class FailureGroup(ContractModel):
@@ -47,6 +48,7 @@ class BatchReport(ContractModel):
     manual_waivers: list[NonNegInt]
     pass_rate: FiniteNumber
     total_cost_usd: FiniteNumber
+    pending_usd: FiniteNumber = 0.0
     cost_per_passed_usd: FiniteNumber | None
     wall_seconds: FiniteNumber
     failures: list[FailureGroup]
@@ -62,6 +64,7 @@ class BatchReport(ContractModel):
             f"| {self.planned_seeds} | {self.unique_frozen_seeds} | {len(self.manual_waivers)} "
             f"| {self.pass_rate:.2%} |",
             "",
+            f"- 尚待核对的敞口 {self.pending_usd} USD",
             f"- 全批费用 {self.total_cost_usd} USD",
             f"- 每份合格剧本均摊 {price} USD"
             if price is not None
@@ -108,6 +111,7 @@ def _publish(
         manual_waivers=[r.seed for r in rows if r.seed in waived],
         pass_rate=passed / len(rows),
         total_cost_usd=float(total),
+        pending_usd=sum(r.pending_usd for r in rows),
         cost_per_passed_usd=float(total / passed) if passed else None,
         wall_seconds=elapsed,
         failures=[
@@ -148,6 +152,7 @@ def run_batch(
     workdir: Path,
     run_id: str,
     seeds: int | Sequence[int] = 100,
+    workers: int = 1,
     manual_waivers: Collection[int] = (),
 ) -> BatchReport:
     """数量表示从 spec.seed 连续取种子，序列则原样登记。人工豁免只用于统计。"""
@@ -169,14 +174,18 @@ def run_batch(
     if isinstance(llm_client, DefaultLLMClient):
         for i, row in enumerate(rows):
             prior_cost = row.cost_usd
+            pending = row.pending_usd
             if (directory.parent / row.run_id).exists():
                 path = run_directory(workdir, row.run_id) / "checkpoints.json"
                 if path.is_file():
-                    prior_cost = max(
-                        prior_cost, Manifest.model_validate_json(path.read_bytes()).spent
-                    )
+                    manifest = Manifest.model_validate_json(path.read_bytes())
+                    prior_cost = max(prior_cost, manifest.spent)
+                    pending = max(pending, manifest.pending_usd)
+            llm_client.restore_pending(row.run_id, pending)
             paid = restore_cost(llm_client, row.run_id, prior_cost)
-            rows[i] = row.model_copy(update={"cost_usd": paid})
+            rows[i] = row.model_copy(
+                update={"cost_usd": paid, "pending_usd": llm_client.pending_usd(row.run_id)}
+            )
     report = _publish(directory, rows, manual_waivers, perf_counter() - started)
     banned = list(spec.banned_fingerprints)
     recent = deque(spec.recent_tuples, maxlen=5)
@@ -197,6 +206,7 @@ def run_batch(
                 workdir=workdir,
                 run_id=row.run_id,
                 banned_structural=frozenset(structural),
+                workers=workers,
             )
         except (BudgetLimitExceeded, TimeoutError, KeyboardInterrupt) as exc:
             status = "budget_aborted" if isinstance(exc, BudgetLimitExceeded) else "failed"
@@ -213,6 +223,9 @@ def run_batch(
                 error_code=type(exc).__name__,
                 stage=stage,
                 cost_usd=paid,
+                pending_usd=llm_client.pending_usd(row.run_id)
+                if isinstance(llm_client, DefaultLLMClient)
+                else 0.0,
             )
             if isinstance(exc, KeyboardInterrupt):
                 _publish(directory, rows, manual_waivers, perf_counter() - started)
@@ -240,6 +253,9 @@ def run_batch(
                 error_code=result.error_code,
                 retries=result.retries,
                 cost_usd=result.cost_usd,
+                pending_usd=llm_client.pending_usd(row.run_id)
+                if isinstance(llm_client, DefaultLLMClient)
+                else 0.0,
             )
         report = _publish(directory, rows, manual_waivers, perf_counter() - started)
     return report

@@ -1,6 +1,8 @@
 """内容寻址的阶段产物与活动检查点索引。先发布产物，再原子切换索引。"""
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -64,6 +66,10 @@ class Manifest(BaseModel):
     feedback_target: str = ""
     elapsed: float = 0.0
     spent: float = 0.0
+    pending_usd: float = 0
+    versions: dict[str, Digest] = Field(default_factory=dict)
+    candidate: int = 1
+    repairs: list[Digest] = Field(default_factory=list)
     l0: int = 0
     prompts: list[tuple[str, str]] = Field(default_factory=list)
     models: list[tuple[str, str]] = Field(default_factory=list)
@@ -72,12 +78,17 @@ class Manifest(BaseModel):
 class Checkpoints:
     def __init__(self, root: Path, inputs: str):
         self.root = root
+        self._defer = False
         self.index = root / "checkpoints.json"
         self.state = Manifest(inputs=inputs)
         if self.index.exists():
             old = Manifest.model_validate_json(self.index.read_bytes())
             if old.inputs == inputs:
                 self.state = old
+            else:
+                # 同一 run_id 更换了路由或输入也不能清空已付和待核费用。
+                self.state.spent = old.spent
+                self.state.pending_usd = old.pending_usd
 
     def archive_outputs(self) -> None:
         """同名任务重跑时保存上一版，不让上次的发行包被误认成本次产物。"""
@@ -90,7 +101,27 @@ class Checkpoints:
                 digest = sha256(path.read_bytes()).hexdigest()
                 path.replace(history / f"{name}-{digest}.json")
 
+    @contextmanager
+    def publication(self) -> Iterator[None]:
+        """分片、总包、重试次数和作废指针必须原子切换。失败不回滚已结算账单。"""
+        if self._defer:
+            raise RuntimeError("检查点不能嵌套发布")
+        before = self.state.model_copy(deep=True)
+        self._defer = True
+        try:
+            yield
+            self._defer = False
+            self.flush()
+        except BaseException:
+            self._defer = False
+            self.state.entries = before.entries
+            self.state.retries = before.retries
+            self.state.repairs = before.repairs
+            raise
+
     def flush(self) -> None:
+        if self._defer:
+            return
         atomic_write(self.index, self.state.model_dump_json().encode())
 
     def _path(self, ref: Ref) -> Path:
