@@ -135,3 +135,50 @@
 ### 第二步：立项并实施“骨架下沉（G2 语义瘦身 + G3 机械动作桩生成）”
 1. 基于第一步摸清的 G6/G7 实盘数据，由 L1 冻结“G3 机械动作桩”的内部编译契约（不改动对外 C0 `Scenario` / `PlayPackage` 契约）；
 2. 在中档 3 幕压力场景与小档 100 种子批测之前落地该重构，把“结构一次过 M2 率”从目前的打地鼠状态推高到 **90%+**，再推进 Phase 1A 100 种子验收与 Phase 1B 中档多幕生成。
+
+---
+
+## 6. 激进端到端流程重构提案（Compiler v2）与 DeepSeek Harness (DSH) 定位评估
+
+> 2026-12-14 补充：用户明确同意可以做更激进的流程重构（不局限小修小补），同时要求评估 DeepSeek 开源的 **DSH（DeepSeek Harness）** 是否适合整合进本次改进。
+
+### 6.1 激进流程重构：5 项架构级升级（严守全部红线）
+
+不改动对外 C0 `Scenario` / `PlayPackage` 契约，不放宽 M2/M3 任何一条规则或阈值，仅彻底重构内部编译流水线：
+
+1. **反转编译顺序——Program-First 参数化抽象底盘合成器（`G0.5`）**
+   - 在调用任何 LLM 之前，由确定性 Python 按 `(scale, difficulty, seed, SeedCard)` 程序化合成完整的抽象机械底盘（覆盖 `small` 单幕与 `medium` 3–4 幕）：
+     - 分幕、时钟、征兆与超时事件（严禁早期 `tick` 发放核心线索）；
+     - 多样化拓扑（`ring` / `hub` / `branch` / `interrupt`）与全部场景出口；
+     - 抽象知识节点、结论 DAG、中段/终局抉择点（含独占 `consume_flag`、分支标记与联动事件、终局 `clock_cmp`、真结局独占交付）；
+     - 保底 `survive` 撤离出口（数学保证 `E_DOOM_UNCONTROLLED = 0`、`clock_pressure ∈ [0.40, 0.75]`、`safe_min_turns >= 8`）；
+     - 独立线索供给槽（`repeatable`）与 `cost_dilemmas` 代价槽（`option_density ∈ [4, 6]`、`meaningful_ratio >= 45%`、`display_ratio <= 8%`）。
+   - **0 API 费用本地闭环**：用占位文本在本地 1 秒内直接跑真实 M2 + M3，不达标毫秒级换参重试；确保 **还没花 1 分钱 API 费，结构层就已 100% 数学过关**。
+2. **压缩 7 层 LLM 为 3 层纯语义/创作阶段**
+   - **S1（叙事圣经 + 抽象槽位语义绑定，1 次强模型调用）**：输出 `Truth` 及各抽象知识/结论/抉择/场景/结局/事件的叙事含义与种子，彻底不碰 `Condition`/`Effect`/`clock_cmp` 等底层 DSL；
+   - **S2（场景创意填充与受控风味扩展，支持 2–3 场景合批）**：为底盘动作桩填标签种子、互动对象、叙事种子、合法白名单内可选检定与氛围叠加段，锁定底层机械效果不被篡改；
+   - **S3（文学渲染与就地门禁，优化后的 G6/G7）**：把 95% 的模型算力集中在诡秘文笔、推理张力与盲测可玩性。
+3. **确定性自动修剪 Pass（消灭无意义的 LLM 回退）**
+   - 死掉的装饰性 `overlay`/标签变体 → 静默裁剪（0 token）；
+   - 超标的非必需风味展示动作（`display_ratio` / `option_density`）→ 按优先级确定性删减（0 token）；
+   - 导致 `luck_dependency` 超标的可选检定 → 确定性降风险或去检定（0 token）。
+4. **`G6` 分片就地代码文本门禁**
+   - 每渲染完一个分片立刻在内存中跑 5ms 确定性文本门禁（禁词、感叹号、字数上限、候选等长比 `10×max ≤ 13×min`、交互白名单覆盖、剧透词、`turn_chars_p95`），违规槽位当场微修，绝不拖到 `G7` 全剧返工。
+5. **100 种子 0 元离线压测门槛**
+   - 先在纯本地跑通 **small 100 种子 + medium（3 幕）10 种子** 的“底盘合成 → 真实 M2 → 真实 M3”离线压测（100% 通过且结构指纹多样性达标，花费 ¥0.00），再接真实 API 跑端到端。
+
+---
+
+### 6.2 DeepSeek Harness（DSH）的架构定位与整合建议
+
+**DSH（`deepseek-ai/deepseek-harness`，MIT 开源）** 是 DeepSeek 推出的插件化 **Node.js / TypeScript Agent Harness**（基于 Cordis 元框架，支持工具调用循环、会话管理、CLI / Headless / Web UI，兼容 DeepSeek 与 OpenAI 协议模型）。
+
+针对 AiMud 的精确工程定位：**不要用 DSH 替代 Python 确定性核心，而是“内核保纯 Python、外层可选接 DSH”**。
+
+| 维度 | 结论 | 原因 |
+|---|---|---|
+| **替换核心编译流水线 / 状态机修复** | ❌ 不建议 | ① AiMud 全栈（C0/M1/M2/M3/M11/M13）为纯 Python 3.12，引入 Node.js 进编译内核会增加跨语言 IPC 与部署负担；② 靠 Agent 多轮工具循环去“边报错边修状态机”反而比 `G0.5` 底盘先行更慢、更烧上下文 token（每轮重传历史）。 |
+| **作为外层可视化工作台 / 交互式精修外挂** | ✅ 强烈推荐（可选整合） | 把 AiMud 的 `validate`、`sim check`、`text_gates`、`patch`、`compile` 封装成标准 CLI / MCP 工具插件挂载到 DSH：开发者可在 DSH Web UI 里可视化监控单剧编译、针对 G6/G7 盲测或文笔问题让 DeepSeek 交互式精修，甚至作为本地开源编码/编剧代理使用。 |
+| **借鉴 DSH 的 Tool-Loop 范式到 Python 内核** | ✅ 推荐 | 在纯 Python 内部对局部受控环节（如 S3/M8 文本微修）借鉴“有界 2–3 轮工具自检循环”（调用本地 5ms 代码门禁工具当场自查自修，吃满 DeepSeek Prompt Cache），不引入 Node.js 运行时依赖。 |
+
+**结论给协作者**：本次重构以 **6.1 节的纯 Python Compiler v2（G0.5 底盘先行 + 三层语义生成 + 确定性修剪 + 100 种子离线 M2/M3 压测）** 为绝对主线；DSH 定位为**外层可选工具集成层**（只需保证 AiMud 暴露干净的 JSON CLI / MCP 工具接口即可零侵入接入，不把 Node.js 耦合进 `src/aimud/` 核心包）。
