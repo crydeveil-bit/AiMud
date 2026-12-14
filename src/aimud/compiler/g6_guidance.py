@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from aimud.compiler.g6_budget import Slot, turn_budget
+from aimud.compiler.g6_context import bind_global, global_context, journal_sources
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import ChoicePoint, proof_closure
-from aimud.contracts.effects import GrantKnowledge
+from aimud.contracts.effects import AdvanceAct, EndScenario, GrantKnowledge
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.meta import Catalog
 from aimud.contracts.pipeline import (
@@ -35,6 +36,13 @@ class RenderJob:
     payload: dict[str, Any]
     journal_ids: tuple[str, ...] = ()
     joint: bool = False
+
+
+def render_groups(jobs: Sequence[RenderJob]) -> Iterator[list[RenderJob]]:
+    """同组内可并发。结局最后读取实际成文的入口，不要求场景预测彼此的文案。"""
+    yield [j for j in jobs if j.joint]
+    yield [j for j in jobs if not j.joint and j.scope != "global"]
+    yield [j for j in jobs if j.scope == "global"]
 
 
 def _groups(
@@ -122,6 +130,22 @@ def render_jobs(
     owner.update({ov.id: ov.scene for ov in sc.overlays})
     owner.update({ev.id: "SC_" + slug for ev in sc.events if (slug := local_scene_slug(ev.id))})
     knowledge_facts = {k.id: set(k.fact_refs) for k in sc.qualities.knowledge}
+    sources = journal_sources(sc, analysis)
+    notes = {k.id: k.note for k in sc.qualities.knowledge}
+    choices = {
+        c.action: cp.stage
+        for cp in sc.structure.archetype_data.choice_points
+        for c in cp.candidates
+    }
+    destinations = {
+        f"{a.id}/outcome/{outcome}/text": next(
+            (e.type for e in block.effects if isinstance(e, EndScenario | AdvanceAct)), "continue"
+        )
+        for scene in sc.scenes
+        for a in scene.actions
+        if a.id in choices
+        for outcome, block in a.outcomes
+    }
     narration = {e.id + "/text": e.narration_seed for e in sc.events}
     narration.update(
         {
@@ -148,8 +172,19 @@ def render_jobs(
         if key[0] in narration:
             rule["narration_seed"] = narration[key[0]]
         if key[0].startswith("AC_") and not key[0].endswith("/label"):
-            rule["repeat"] = repeats[key[0].partition("/")[0]]
+            action = key[0].partition("/")[0]
+            rule["repeat"] = repeats[action]
             rule["grants_knowledge"] = grants[key[0]]
+            if action in choices:
+                rule["choice_stage"] = choices[action]
+                rule["flow"] = destinations[key[0]]
+                if rule["seed"] == rule["narration_seed"]:
+                    rule["author_consequence"] = rule.pop("narration_seed")
+                    rule["seed"] = "承接该选项的动作，写可见的即时反应"
+            # Route B 将整条 claim 同时复制到两处。不要拿作者的归纳替代现场所见。
+            elif any(notes[k] == rule["seed"] == rule["narration_seed"] for k in grants[key[0]]):
+                rule["seed"] = "呈现本场可核验的笔记细节"
+                del rule["narration_seed"]
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
         if contract and contract.must_not_reveal:
             blocked = set(contract.must_not_reveal)
@@ -165,6 +200,8 @@ def render_jobs(
         for cp in group:
             witness = witnesses[cp.id]
             question = _question(cp, witness, screens[cp.id])
+            place = next(s for s in sc.scenes if s.id == cp.scene)
+            question["setting"] = [v.seed for v in place.text.first_visit]
             # 分组按读集并集，作答只能用本题见证实际取得的证明材料。
             materials = proof_closure(preview, cp)
             question["evidence"] = {
@@ -183,6 +220,7 @@ def render_jobs(
         return label_owner.get(slot, owner.get(head, "global"))
 
     jobs = []
+    settings = [v.seed for scene in sc.scenes for v in scene.text.first_visit]
     for scope in [*questions, *(s.id for s in sc.scenes), "global"]:
         slots = tuple(key for key in expected if writer(key[0]) == scope)
         fixed = [
@@ -192,6 +230,19 @@ def render_jobs(
         for row in fixed:
             if row["slot"].endswith("/journal"):
                 row["knowledge"] = row["slot"].removesuffix("/journal")
+                row["sources"] = sources[row["knowledge"]]
+                # 仅提示核对。场景种子不穷举所有在场人，不能据此设实体黑名单。
+                row["check_presence"] = [
+                    entity.name
+                    for entity in sc.truth.entities
+                    if entity.name in notes[row["knowledge"]]
+                    and any(entity.name in seed for seed in settings)
+                    and any(
+                        not all(entity.name in seed for seed in src["setting"])
+                        for src in row["sources"]
+                        if "setting" in src
+                    )
+                ]
                 row["supports"] = [
                     q["id"] for q in questions.get(scope, []) if row["knowledge"] in q["evidence"]
                 ]
@@ -201,18 +252,20 @@ def render_jobs(
         facts = [f for f in sc.truth.facts if f.id in permitted]
         entity_ids = {f.entity for f in facts}
         payload: dict[str, Any] = {
-            "scope": scope,
             "style_guide": style,
-            "slots": rows,
-            "fixed_slots": fixed,
             "forbidden_terms": FORBIDDEN_TERMS,
             "content_prefs": list(content_prefs),
+            "scope": scope,
+            "slots": rows,
+            "fixed_slots": fixed,
             "candidate_groups": questions.get(scope, []),
             "knowledge": journals,
             "facts": {f.id: f.statement for f in facts},
             "codex": sc.codex_entries if scope == "global" else [],
             "acts": sc.structure.acts if scope == "global" else [],
         }
+        if scope == "global":
+            payload.update(global_context(sc, analysis))
         if scope in questions:
             # 只转发相关证明关系。正确位、结论原文和后续结果不参与共写。
             support = {c.id: c.support_sets for c in sc.structure.archetype_data.conclusions}
@@ -266,13 +319,15 @@ def render_jobs(
 
 
 def bind_terms(job: RenderJob, joint_bundle: TextRenderBundle) -> RenderJob:
-    """绑定实际读取的术语。只向其他分片传递已许可的笔记与同场候选。"""
+    """只向场景传递已许可的笔记与同场候选，结局另读直接入口。"""
     if job.joint:
         return job
+    written = joint_bundle  # global 的前置合包还包含所有已写场景。
     labels = set(job.payload.get("locked_labels", []))
     known = set(job.payload["known_journals"])
-    journals = {k: v for k, v in joint_bundle.journals.items() if k in known}
-    variants = [v for v in joint_bundle.variants if v.slot in labels]
-    return replace(
-        job, payload={**job.payload, "locked_terms": {"journals": journals, "labels": variants}}
-    )
+    journals = {k: v for k, v in written.journals.items() if k in known}
+    variants = [v for v in written.variants if v.slot in labels]
+    payload = {**job.payload, "locked_terms": {"journals": journals, "labels": variants}}
+    if job.scope == "global":
+        payload = bind_global(payload, written)
+    return replace(job, payload=payload)

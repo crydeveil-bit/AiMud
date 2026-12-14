@@ -10,7 +10,7 @@ from itertools import islice
 from pydantic_core import to_jsonable_python
 
 from aimud.compiler.common import GateError, envelope
-from aimud.compiler.g6_guidance import RenderJob, bind_terms, render_jobs
+from aimud.compiler.g6_guidance import RenderJob, bind_terms, render_groups, render_jobs
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.llm import LLMClient, LLMResponse
@@ -32,6 +32,7 @@ __all__ = [
     "check_part",
     "combine_parts",
     "render_bundle",
+    "render_groups",
     "render_jobs",
     "render_part",
     "render_scenario",
@@ -235,14 +236,13 @@ def render_bundle(
 ) -> LayerEnvelope[TextRenderBundle]:
     jobs = render_jobs(structural, g3, analysis, content_prefs=content_prefs, catalog=catalog)
     parts: list[TextRenderBundle] = []
-    for joint in (True, False):
+    for group in render_groups(jobs):
         locked = combine_parts(parts)
-        for job in jobs:
-            if job.joint == joint:
-                reply = render_part(
-                    bind_terms(job, locked), llm_client=llm_client, run_id=run_id, feedback=feedback
-                )
-                parts.append(reply.parsed)
+        for job in group:
+            reply = render_part(
+                bind_terms(job, locked), llm_client=llm_client, run_id=run_id, feedback=feedback
+            )
+            parts.append(reply.parsed)
     bundle = combine_parts(parts)
     assemble_scenario(structural.content, bundle)
     return envelope("G6", bundle, [structural.content_hash, g3.content_hash], reply)

@@ -4,6 +4,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from aimud.contracts.analysis import Analysis
+from aimud.contracts.effects import EndScenario
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.pipeline import SceneContract
 from aimud.contracts.scenario import Scenario
@@ -114,8 +115,32 @@ def repair_target(
             else:
                 row.update(op="set_text_slot", text=text)
             rows.append(row)
-    return {
+    target: dict[str, Any] = {
         "slots": rows,
         "scenes": scenes,
         "facts": {f.id: f.statement for f in sc.truth.facts if f.id in facts},
     }
+    # 保留选项、结果和终止动作的因果关系。只读对照不进入补丁白名单。
+    touched = {slot.partition("/")[0] for slot, _ in slots}
+    choices = {c.action for cp in sc.structure.archetype_data.choice_points for c in cp.candidates}
+    endings = {e.id: [v.text for v in e.text] for e in sc.endings}
+    context = {}
+    for scene in sc.scenes:
+        for action in scene.actions:
+            if action.id not in touched:
+                continue
+            ends = {
+                e.ending: endings[e.ending]
+                for _, block in action.outcomes
+                for e in block.effects
+                if isinstance(e, EndScenario)
+            }
+            if ends or action.id in choices:
+                context[action.id] = {
+                    "labels": [v.text for v in action.label],
+                    "results": {k: [v.text for v in b.text] for k, b in action.outcomes},
+                    "endings": ends,
+                }
+    if context:
+        target["action_context"] = context
+    return target

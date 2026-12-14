@@ -22,6 +22,7 @@ from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import build_index
 from aimud.contracts.text import text_length, text_slot_id
 from aimud.repair.menu_conflict import Slot, explain_menu
+from aimud.text_gates.blind_test import N_TRIALS, binomial_tail
 from aimud.text_gates.code_gates import FORBIDDEN_TERMS
 from aimud.text_gates.guidance import repair_target
 from aimud.text_gates.interactions import grounded_mentions
@@ -81,21 +82,37 @@ def _grant_outcomes(
         focus.diagnostics["grant_outcomes"] = outcomes
 
 
+def _gap_only(summary: BlindInferenceSummary, size: int) -> bool:
+    """两组各自显著但差距不足。只缩小补丁权限，不替代或放行盲测。"""
+    notes, options = summary.with_notes_hits, summary.options_only_hits
+    return (
+        size >= 3
+        and summary.n_trials == N_TRIALS
+        and not summary.passed_inference
+        and summary.flagged_option_leak
+        and notes < options + 2
+        and binomial_tail(min(notes, options), N_TRIALS, size) <= 0.05
+    )
+
+
 def _questions(
     sc: Scenario,
     analysis: Analysis | None,
-    ids: set[str],
+    blind: set[str],
+    labels_only: set[str],
     focus: TextFocus,
     contracts: Sequence[SceneContract],
 ) -> bool:
     """只用本题实际授予的证明材料。不同路径的证据不能拼在一起。"""
     if analysis is None:
-        return False
+        return not blind
     idx = build_index(sc)
     try:
         witnesses = build_witnesses(sc, idx, analysis)
     except ValueError:
-        return False
+        # 仅泄题时，见证是辅助只读材料。缺少它仍可沿用局部标签修复。
+        return not blind
+    ids = blind | labels_only
     if not ids <= witnesses.keys():
         return False
     visible = _visible_knowledge(sc, idx)
@@ -104,7 +121,7 @@ def _questions(
     journals: set[str] = set()
     evidence: dict[str, list[str]] = {}
     for cp in data.choice_points:
-        if cp.id not in ids:
+        if cp.id not in blind:
             continue
         w = witnesses[cp.id]
         keys = proof_closure(sc, cp).intersection(w.knowledge_ids, visible[idx.scene_act[cp.scene]])
@@ -115,7 +132,9 @@ def _questions(
         if not required or not required <= {f for refs in sources.values() for f in refs}:
             return False
         evidence[cp.id] = sorted(required)
-        journals.update(k for k, refs in sources.items() if refs)
+        # 另一道题若确实缺证，仍可修复它依赖的共享笔记。
+        if cp.id not in labels_only:
+            journals.update(k for k, refs in sources.items() if refs)
     focus.slots.update((k + "/journal", 0) for k in journals)
     shared_journals = {
         k for k in journals if sum(k in w.knowledge_ids for w in witnesses.values()) > 1
@@ -140,16 +159,22 @@ def _questions(
             # 共享笔记会触发这些题的重抽。只说明依赖，不把别题的材料合并进来。
             shared.append(dict(question, shared_journals=sorted(overlap)))
             continue
-        question.update(
-            actions=w.actions,
-            journals=dict(zip(w.knowledge_ids, w.notes, strict=True)),
-            evidence_facts=evidence[cp.id],
-        )
+        question["journals"] = dict(zip(w.knowledge_ids, w.notes, strict=True))
+        if cp.id in labels_only:
+            question["labels_only"] = True
+        if cp.id in blind:
+            question.update(actions=w.actions, evidence_facts=evidence[cp.id])
+        if cp.id in blind and cp.id in labels_only:
+            # 这些事实原本随可写笔记进入 target，现在只作为本题的只读证据。
+            question["evidence"] = {
+                f.id: f.statement for f in sc.truth.facts if f.id in evidence[cp.id]
+            }
         questions.append(question)
     focus.diagnostics["questions"] = questions
     if shared:
         focus.diagnostics["shared_questions"] = shared
-    focus.joint = True
+    if blind:
+        focus.joint = True
     return True
 
 
@@ -195,6 +220,7 @@ def text_focus(
     focus = TextFocus()
     data = sc.structure.archetype_data
     blind: set[str] = set()
+    leaks: set[str] = set()
     candidates: set[str] = set()
     interactions = []
     for issue in issues:
@@ -229,6 +255,8 @@ def text_focus(
             blind.add(ref)
             candidates.add(ref)
         elif issue.code in {codes.M_OPTION_LEAK, codes.E_CP_ASYMMETRIC} and ref.startswith("CP_"):
+            if issue.code == codes.M_OPTION_LEAK:
+                leaks.add(ref)
             candidates.add(ref)
         elif issue.code == codes.metric_code("turn_chars_p95", True) and turn_feedback:
             focus.diagnostics["overlong_turns"] = turn_feedback
@@ -248,8 +276,15 @@ def text_focus(
             return None
     if interactions:
         focus.diagnostics["interactions"] = interactions
-    if blind and not _questions(sc, analysis, blind, focus, contracts):
-        return None
+    if blind or leaks:
+        labels_only = leaks - blind
+        for cp in data.choice_points:
+            if cp.id in blind and cp.id in leaks:
+                results = [s for s in blind_summaries if s.choice_point_id == cp.id]
+                if len(results) == 1 and _gap_only(results[0], len(cp.candidates)):
+                    labels_only.add(cp.id)
+        if not _questions(sc, analysis, blind, labels_only, focus, contracts):
+            return None
     if candidates:
         groups = {cp.id: cp.candidates for cp in data.choice_points}
         if not candidates <= groups.keys():

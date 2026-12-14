@@ -26,7 +26,14 @@ from aimud.compiler import (
 from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_budget import overlong_turns
-from aimud.compiler.g6_render import RenderJob, bind_terms, check_part, combine_parts, split_part
+from aimud.compiler.g6_render import (
+    RenderJob,
+    bind_terms,
+    check_part,
+    combine_parts,
+    render_groups,
+    split_part,
+)
 from aimud.compiler.planner.capacity import capacity_options
 from aimud.compiler.planner.counterexamples import classify
 from aimud.compiler.planner.engine import Request, plan
@@ -905,9 +912,9 @@ class _Run:
             else:
                 return prior
         parts: list[LayerEnvelope[TextRenderBundle]] = []
-        for joint in (True, False):
+        for jobs in render_groups(self.jobs):
             locked = combine_parts([p.content for p in parts])
-            group = [bind_terms(job, locked) for job in self.jobs if job.joint == joint]
+            group = [bind_terms(job, locked) for job in jobs]
             parts.extend(self._render_group(group, parents))
         bundle = combine_parts([p.content for p in parts])
         assemble_scenario(draft.content, bundle)
@@ -920,8 +927,11 @@ class _Run:
         )
 
     def _split(self, bundle: TextRenderBundle) -> list[tuple[RenderJob, TextRenderBundle]]:
-        locked = combine_parts([split_part(j, bundle) for j in self.jobs if j.joint])
-        return [(bind_terms(j, locked), split_part(j, bundle)) for j in self.jobs]
+        parts: list[tuple[RenderJob, TextRenderBundle]] = []
+        for jobs in render_groups(self.jobs):
+            locked = combine_parts([part for _, part in parts])
+            parts.extend((bind_terms(j, locked), split_part(j, bundle)) for j in jobs)
+        return parts
 
     def _review(
         self,

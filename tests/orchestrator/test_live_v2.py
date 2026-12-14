@@ -5,7 +5,12 @@ from collections import Counter
 from pathlib import Path
 
 from aimud.contracts.issues import M_BLIND_INFERENCE_FAIL
-from aimud.contracts.pipeline import LayerEnvelope, TextRenderBundle
+from aimud.contracts.pipeline import (
+    LayerEnvelope,
+    StructuralScenario,
+    TextRenderBundle,
+    content_digest,
+)
 from aimud.contracts.play import project_for_play
 from aimud.contracts.scenario import Scenario
 from aimud.llm import FakeLLMClient
@@ -88,6 +93,20 @@ def _manifest(path):
     return json.loads((path / "live/checkpoints.json").read_bytes())
 
 
+def _localized():
+    # 旧归档换回的辅助槽携带了异场的镜屏。只允许这一处叙事种子三份副本变化。
+    source = json.loads((LIVE / "G5.5-51e84a4a1470.json").read_bytes())
+    doc = source["content"]
+    assert content_digest(StructuralScenario.model_validate(doc)) == source["content_hash"]
+    scene = doc["scenes"][3]
+    action = scene["actions"][0]
+    assert action["id"] == "AC_a0_n3__stamp" and "镜屏" in action["label"][0]["seed"]
+    seed = "另查本场细节，" + scene["text"]["first_visit"][-1]["seed"]
+    block = action["outcomes"][0][1]
+    block["narration_seed"] = block["text"][0]["seed"] = action["label"][0]["seed"] = seed
+    return StructuralScenario.model_validate(doc), seed
+
+
 def test_archive_shared_evidence_repair_and_retest(tmp_path):
     archive = Archive()
 
@@ -128,7 +147,8 @@ def test_archive_shared_evidence_repair_and_retest(tmp_path):
     assert result.package == project_for_play(result.frozen)
     assert calls[PATCH] == calls[CRITIC] == calls["G6/joint.v1"] == 1
     assert calls[BLIND] == 72 and calls[INTERACT] == 12
-    assert _manifest(tmp_path)["entries"]["G5.5"]["digest"].startswith("51e84a4a1470")
+    expected, _ = _localized()
+    assert _manifest(tmp_path)["entries"]["G5.5"]["digest"] == content_digest(expected)
     assert _manifest(tmp_path)["retries"] == {"T": 1}
 
 
@@ -162,9 +182,10 @@ def test_archive_failed_review_resume_binds_actual_prompts(tmp_path, monkeypatch
     monkeypatch.setattr(Path, "read_bytes", read)
     resumed, calls = _run(tmp_path, archive)
     assert resumed.status == "frozen"
-    assert resumed.frozen.scenario == Scenario.model_validate_json(
-        (LIVE / "assembled-latest.json").read_bytes()
-    )
+    expected = json.loads((LIVE / "assembled-latest.json").read_bytes())
+    _, seed = _localized()
+    expected["scenes"][3]["actions"][0]["outcomes"][0][1]["narration_seed"] = seed
+    assert resumed.frozen.scenario == Scenario.model_validate(expected)
     assert calls == {INTERACT: 11, BLIND: 36, CRITIC: 1}
     changed.add(ROOT / f"prompts/{CRITIC}.md")
     reviewed, calls = _run(tmp_path, archive)

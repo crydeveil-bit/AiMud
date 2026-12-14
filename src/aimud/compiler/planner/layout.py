@@ -115,6 +115,7 @@ def _hook(body: Doc, enable: bool) -> None:
 
 def _relocate(body: Doc, rng: Random, degree: int) -> None:
     """将独立调查重新分给同幕其他可用行动。含移动或消耗的组合来源留在原机械槽。"""
+    places = {s["id"]: s["text"]["first_visit"][-1]["seed"] for s in body["scenes"]}
     for act in body["structure"]["acts"]:
         sources = []
         empty = []
@@ -138,6 +139,12 @@ def _relocate(body: Doc, rng: Random, degree: int) -> None:
                 # 不携带原槽 ID 到另一个局部命名空间。
                 for field in ("outcomes", "tags", "label", "visible_when"):
                     old[field], new[field] = new[field], old[field]
+                # narrate 只会重写授证一侧。换回的辅助行动也须以现址为准。
+                detail = "另查本场细节，" + places[src]
+                block = old["outcomes"][0][1]
+                block["narration_seed"] = detail
+                for variant in [*old["label"], *block["text"]]:
+                    variant["seed"] = detail
 
 
 def _detours(scenes: Sequence[Doc], layout: Layout, rng: Random) -> None:
