@@ -24,6 +24,9 @@ from aimud.llm.prompts import load_prompt
 def test_v2_json_object_prompts(layer, name, version):
     _, prompt = load_prompt(layer, name, version)
     assert "JSON" in prompt
+    if name == "intent":
+        assert "中性标的" in prompt and "非序数词" in prompt
+        assert "尽量避免用“一号/二号/三号”" in prompt
     if layer in {"S1", "G6", "M8"} and name != "render":
         assert "基准" in prompt and "属性" in prompt
         assert ("criterion" if layer == "S1" else "criteria") in prompt

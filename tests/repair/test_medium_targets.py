@@ -192,7 +192,8 @@ def test_m8_maps_only_leaking_labels_and_keeps_other_witnesses(live, round_numbe
         cp, after[cp.id], seed=sc.meta.seed, llm_client=FakeLLMClient(pick), run_id="crop"
     )
     (summary,) = result.summaries
-    assert (summary.with_notes_hits, summary.options_only_hits) == (9, 4)
+    assert (summary.with_notes_hits, summary.options_only_hits) == (9, 3)
+    assert not result.issues
 
 
 def test_spoiler_repair_reads_only_granted_notes_and_deduplicates_forbidden_facts(live):

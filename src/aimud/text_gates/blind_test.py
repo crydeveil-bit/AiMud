@@ -78,11 +78,16 @@ def run_paired_trials(
 
     # 同一题任一相关文字改变，两组九对一起失效。相同排列也不能合并试次。
     materials = content_digest([witness.knowledge_ids, witness.notes, witness.labels])
+    # 均衡正确项的展示位置，避免固定位置偏好被误判为文案泄题。
+    correct_idx = next(j for j, c in enumerate(cp.candidates) if c.is_correct)
+    targets = [i % m for i in range(N_TRIALS)]
+    Random(stable_hash(seed, cp.id, "positions")).shuffle(targets)
     orders = []
-    for i in range(N_TRIALS):
-        order = list(range(m))
-        Random(stable_hash(seed, cp.id, i)).shuffle(order)
-        orders.append(tuple(order))
+    for i, position in enumerate(targets):
+        others = [j for j in range(m) if j != correct_idx]
+        Random(stable_hash(seed, cp.id, i)).shuffle(others)
+        others.insert(position, correct_idx)
+        orders.append(tuple(others))
 
     def choose(job: tuple[int, str]) -> int:
         index, group = job
@@ -109,7 +114,7 @@ def run_paired_trials(
             permutation=perm,
             with_notes_pick=picks[2 * i],
             options_only_pick=picks[2 * i + 1],
-            correct_position=next(pos for pos, j in enumerate(perm) if cp.candidates[j].is_correct),
+            correct_position=perm.index(correct_idx),
         )
         for i, perm in enumerate(orders)
     ]

@@ -37,6 +37,7 @@ from aimud.runtime.replay import advance, make_run_id, new_run, replay
 from aimud.sim import check
 from aimud.text_gates import run_text_code_gates
 from aimud.text_gates.blind_test import run_paired_trials
+from aimud.text_gates.dispatch import site
 from aimud.text_gates.witness import build_witnesses
 from aimud.validator import check_menu_plan, validate
 
@@ -108,21 +109,36 @@ def test_real_medium_gates_blind_evidence_and_technical_replay(tmp_path):
     assert release.passed and stats["release_eligible"] == 1 and stats["turn_chars_p95"] <= 350
     print(f"M2 {m2:.3f}s, M3 {perf_counter() - start:.3f}s, P95 {stats['turn_chars_p95']}")
 
-    # 用实盘 54 个回答复算原盲测结论，不伪造新的模型回答或放行失败题。
+    # 归档使用旧排列。保留 54 次实选的候选身份，按新菜单重映射位置，复算原结论。
     review = LayerEnvelope[Review].model_validate_json(_read("G7/03-")).content
     witnesses = build_witnesses(sc, idx, analysis)
     data = sc.structure.archetype_data
+    archived = {(t.choice_point_id, t.trial_index): t for t in review.trials}
+
+    def replay_pick(req):
+        point = site.get()
+        trial = archived[point.scope, point.trial]
+        payload = json.loads(req.user_prompt)
+        pick = trial.with_notes_pick if "notes" in payload else trial.options_only_pick
+        label = witnesses[point.scope].labels[trial.permutation[pick]]
+        return {"pick": payload["options"].index(label)}
+
     for cp in data.choice_points:
         trials = [t for t in review.trials if t.choice_point_id == cp.id]
-        picks = [{"pick": p} for t in trials for p in (t.with_notes_pick, t.options_only_pick)]
         result = run_paired_trials(
             cp,
             witnesses[cp.id],
             seed=sc.meta.seed,
-            llm_client=FakeLLMClient(picks),
+            llm_client=FakeLLMClient(replay_pick),
             run_id="archive",
         )
-        assert list(result.trials) == trials
+        positions = [t.correct_position for t in result.trials]
+        assert [positions.count(i) for i in range(3)] == [3, 3, 3]
+        for old, new in zip(trials, result.trials, strict=True):
+            assert old.trial_index == new.trial_index and old.choice_point_id == new.choice_point_id
+            assert old.permutation[old.correct_position] == new.permutation[new.correct_position]
+            assert old.permutation[old.with_notes_pick] == new.permutation[new.with_notes_pick]
+            assert old.permutation[old.options_only_pick] == new.permutation[new.options_only_pick]
         assert list(result.summaries) == [s for s in review.summaries if s.choice_point_id == cp.id]
         assert [i.code for i in result.issues] == (
             [issues.M_BLIND_INFERENCE_FAIL, issues.M_OPTION_LEAK] if cp.id == "CP_crop" else []
