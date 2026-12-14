@@ -1,5 +1,6 @@
 """G7 只读审校。以剧本中实际声明的 ID 核实模型引用。"""
 
+from aimud.contracts.enums import ScaleTier
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.pipeline import CriticReport
 from aimud.contracts.scenario import Scenario
@@ -18,7 +19,10 @@ def review_with_stats(
         layer="G7",
         tier="strong",
         system_prompt=prompt,
-        user_prompt=sc.model_dump_json(by_alias=True),
+        # 中档保留整剧与全部跨幕引用，只省略能由 Scenario 无损恢复的默认字段。
+        user_prompt=sc.model_dump_json(
+            by_alias=True, exclude_defaults=sc.meta.scale == ScaleTier.medium
+        ),
         prompt_version=version,
     ).parsed
     known = frozenset(_all_defined_ids(sc))

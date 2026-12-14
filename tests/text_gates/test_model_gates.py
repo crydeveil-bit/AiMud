@@ -16,6 +16,7 @@ from aimud.contracts.pipeline import SceneContract
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import build_index
 from aimud.llm import FakeLLMClient, load_prompt
+from aimud.text_gates.interactions import grounded_mentions
 from aimud.text_gates.model_gates import run_model_gates
 from aimud.validator import validate
 
@@ -225,7 +226,10 @@ def test_interaction_findings_preserve_all_grounded_mentions(acts):
     def answer(request):
         if request.prompt_version == "M12a/spoiler.v1":
             return {"flagged": []}
-        if "甲板的铜钟没有钟舌。" in json.loads(request.user_prompt)["first_visit"]:
+        if "甲板的铜钟没有钟舌。" in json.loads(request.user_prompt.splitlines()[0])["first_visit"]:
+            if request.attempt == 1:
+                return {"undeclared": ["未出现的词"]}
+            assert "核对 source" in request.user_prompt and "未出现的词" not in request.user_prompt
             return {"undeclared": ["铜钟", "钟座", "铜钟", "forged-secret"]}
         return {"undeclared": []}
 
@@ -234,3 +238,34 @@ def test_interaction_findings_preserve_all_grounded_mentions(acts):
     )
     assert len(findings) == 1 and findings[0].refs == ["SC_b"]
     assert "铜钟、钟座" in findings[0].message and "secret" not in findings[0].message
+
+
+def test_interaction_refs_distinguish_overlays_and_repeated_quotes(acts):
+    sc, idx, graph = acts
+
+    def answer(request):
+        if request.prompt_version == "M12a/spoiler.v1":
+            return {"flagged": []}
+        payload = json.loads(request.user_prompt)
+        if "空钟仍在微微颤动。" not in payload["overlays"]:
+            return {"undeclared": []}
+        return {
+            "undeclared": [
+                {"source": source, "index": 0, "quote": quote}
+                for source, quote in [
+                    ("first_visit", "铜钟"),
+                    ("revisit", "铜钟"),
+                    ("overlays", "空钟"),
+                ]
+            ]
+        }
+
+    (issue,) = run_model_gates(
+        sc, idx, graph, contracts=[], llm_client=FakeLLMClient(answer), run_id="multi", workers=2
+    )
+    assert grounded_mentions(sc, issue) == [
+        ("SC_b/first_visit", 0, "铜钟"),
+        ("SC_b/revisit", 0, "铜钟"),
+        ("OV_bell", 0, "空钟"),
+    ]
+    assert grounded_mentions(sc, issue.model_copy(update={"refs": issue.refs[:-1]})) == []

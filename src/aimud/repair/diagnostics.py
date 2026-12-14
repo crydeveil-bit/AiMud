@@ -1,19 +1,30 @@
-"""从 M2 的见证、菜单反例和实测超长回合限定一次 T 的读写范围。"""
+"""从 M2 取样、见证、菜单反例与当前原文限定一次 T 的读写范围。"""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from aimud.compiler.g6_guidance import _screens
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import derivable, proof_closure
-from aimud.contracts.ids import local_scene_slug
+from aimud.contracts.effects import (
+    AdvanceAct,
+    EndScenario,
+    EnterInterrupt,
+    ExitInterrupt,
+    GrantKnowledge,
+    MoveTo,
+)
 from aimud.contracts.issues import Issue
-from aimud.contracts.pipeline import SceneContract
+from aimud.contracts.pipeline import BlindInferenceSummary, SceneContract
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import build_index
+from aimud.contracts.text import text_length, text_slot_id
 from aimud.repair.menu_conflict import Slot, explain_menu
+from aimud.text_gates.code_gates import FORBIDDEN_TERMS
 from aimud.text_gates.guidance import repair_target
+from aimud.text_gates.interactions import grounded_mentions
 from aimud.text_gates.witness import build_witnesses
 from aimud.validator.text_checks import _visible_knowledge
 
@@ -22,11 +33,61 @@ from aimud.validator.text_checks import _visible_knowledge
 class TextFocus:
     slots: set[Slot] = field(default_factory=set)
     diagnostics: dict[str, object] = field(default_factory=dict)
-    scene_scope: set[str] = field(default_factory=set)
+    mentions: set[Slot] = field(default_factory=set)
+    spoilers: set[Slot] = field(default_factory=set)
+    linked: dict[Slot, set[str]] = field(default_factory=dict)
     joint: bool = False
 
 
-def _questions(sc: Scenario, analysis: Analysis | None, ids: set[str], focus: TextFocus) -> bool:
+def _grant_outcomes(
+    sc: Scenario,
+    analysis: Analysis,
+    contracts: Sequence[SceneContract],
+    shared: set[str],
+    visible: dict[str | None, set[str]],
+    focus: TextFocus,
+) -> None:
+    """共享笔记只联动直接授证、实际可见且获同一事实许可的结果变体。"""
+    samples = {
+        (u.slot, u.variant_index): u.min_knowledge for u in analysis.text_usage if u.state_count
+    }
+    facts = {
+        k.id: set(k.fact_refs) for k in sc.qualities.knowledge if k.id in shared and k.fact_refs
+    }
+    blocked = {c.scene: set(c.must_not_reveal) for c in contracts}
+    outcomes: list[dict[str, object]] = []
+    for scene in sc.scenes:
+        permitted = {
+            k
+            for k, refs in facts.items()
+            if k in visible[scene.act] and refs.isdisjoint(blocked.get(scene.id, ()))
+        }
+        if not permitted:
+            continue
+        for action in scene.actions:
+            for result, block in action.outcomes:
+                granted = {e.k for e in block.effects if isinstance(e, GrantKnowledge)} & permitted
+                if not granted:
+                    continue
+                slot = text_slot_id("outcome", action.id, result)
+                for i in range(len(block.text)):
+                    linked = granted.intersection(samples.get((slot, i), ()))
+                    if linked and (slot, i) not in focus.slots:
+                        focus.linked[slot, i] = linked
+                        outcomes.extend(
+                            dict(knowledge=k, slot=slot, variant_index=i) for k in sorted(linked)
+                        )
+    if outcomes:
+        focus.diagnostics["grant_outcomes"] = outcomes
+
+
+def _questions(
+    sc: Scenario,
+    analysis: Analysis | None,
+    ids: set[str],
+    focus: TextFocus,
+    contracts: Sequence[SceneContract],
+) -> bool:
     """只用本题实际授予的证明材料。不同路径的证据不能拼在一起。"""
     if analysis is None:
         return False
@@ -40,7 +101,8 @@ def _questions(sc: Scenario, analysis: Analysis | None, ids: set[str], focus: Te
     visible = _visible_knowledge(sc, idx)
     data = sc.structure.archetype_data
     facts = {f.id for f in sc.truth.facts if f.statement.strip()}
-    questions = []
+    journals: set[str] = set()
+    evidence: dict[str, list[str]] = {}
     for cp in data.choice_points:
         if cp.id not in ids:
             continue
@@ -52,22 +114,73 @@ def _questions(sc: Scenario, analysis: Analysis | None, ids: set[str], focus: Te
         sources = {k.id: set(k.fact_refs) & facts for k in sc.qualities.knowledge if k.id in keys}
         if not required or not required <= {f for refs in sources.values() for f in refs}:
             return False
-        focus.slots.update((k + "/journal", 0) for k, refs in sources.items() if refs)
-        questions.append(
-            {
-                "id": cp.id,
-                "actions": w.actions,
-                "journals": dict(zip(w.knowledge_ids, w.notes, strict=True)),
-                "labels": [
-                    {"action": a, "variant_index": i, "text": label}
-                    for a, i, label in zip(w.action_ids, w.label_indices, w.labels, strict=True)
-                ],
-                "evidence_facts": sorted(required),
-            }
+        evidence[cp.id] = sorted(required)
+        journals.update(k for k, refs in sources.items() if refs)
+    focus.slots.update((k + "/journal", 0) for k in journals)
+    shared_journals = {
+        k for k in journals if sum(k in w.knowledge_ids for w in witnesses.values()) > 1
+    }
+    if shared_journals:
+        _grant_outcomes(sc, analysis, contracts, shared_journals, visible, focus)
+    questions, shared = [], []
+    for cp in data.choice_points:
+        w = witnesses[cp.id]
+        overlap = journals.intersection(w.knowledge_ids)
+        if cp.id not in ids and not overlap:
+            continue
+        values = {c.action: c.value for c in cp.candidates}
+        question: dict[str, object] = {
+            "id": cp.id,
+            "labels": [
+                {"action": a, "variant_index": i, "text": label, "value": values[a]}
+                for a, i, label in zip(w.action_ids, w.label_indices, w.labels, strict=True)
+            ],
+        }
+        if cp.id not in ids:
+            # 共享笔记会触发这些题的重抽。只说明依赖，不把别题的材料合并进来。
+            shared.append(dict(question, shared_journals=sorted(overlap)))
+            continue
+        question.update(
+            actions=w.actions,
+            journals=dict(zip(w.knowledge_ids, w.notes, strict=True)),
+            evidence_facts=evidence[cp.id],
         )
+        questions.append(question)
     focus.diagnostics["questions"] = questions
+    if shared:
+        focus.diagnostics["shared_questions"] = shared
     focus.joint = True
     return True
+
+
+def _buttons(sc: Scenario, analysis: Analysis | None, scene: str, outcome: str = "") -> list[Slot]:
+    """只开放本场可见、确能承接交互的标签。动作结果只关联原动作。"""
+    if analysis is None:
+        return []
+    sampled = {(u.slot, u.variant_index) for u in analysis.text_usage if u.state_count}
+    choices = {c.action for cp in sc.structure.archetype_data.choice_points for c in cp.candidates}
+    buttons: list[Slot] = []
+    for s in sc.scenes:
+        if s.id != scene:
+            continue
+        for a in s.actions:
+            if outcome and a.id != outcome:
+                continue
+            if a.id in choices or (
+                not outcome
+                and any(
+                    isinstance(
+                        e, MoveTo | EnterInterrupt | ExitInterrupt | EndScenario | AdvanceAct
+                    )
+                    for _, block in a.outcomes
+                    for e in block.effects
+                )
+            ):
+                continue
+            buttons.extend(
+                (a.id + "/label", i) for i in range(len(a.label)) if (a.id + "/label", i) in sampled
+            )
+    return buttons
 
 
 def text_focus(
@@ -75,15 +188,38 @@ def text_focus(
     issues: Sequence[Issue],
     analysis: Analysis | None,
     turn_feedback: Sequence[dict[str, object]],
+    blind_summaries: Sequence[BlindInferenceSummary],
+    contracts: Sequence[SceneContract],
 ) -> TextFocus | None:
-    """返回 None 表示已缺结构前提，不能通过尝试改文案来绕过。"""
+    """返回 None 表示缺少可验证的修复前提，禁止盲改整场或整剧。"""
     focus = TextFocus()
     data = sc.structure.archetype_data
     blind: set[str] = set()
     candidates: set[str] = set()
+    interactions = []
     for issue in issues:
         ref = issue.refs[0] if issue.refs else ""
-        if issue.code == codes.E_NO_MENU_PLAN:
+        if issue.code == codes.M_UNDECLARED_INTERACTABLE:
+            if not (mentions := grounded_mentions(sc, issue)):
+                return None
+            for slot, i, quote in mentions:
+                action = slot.partition("/")[0] if "/outcome/" in slot else ""
+                labels = _buttons(sc, analysis, ref, action)
+                focus.slots.add((slot, i))
+                focus.slots.update(labels)
+                focus.mentions.add((slot, i))
+                interactions.append(
+                    dict(scene=ref, slot=slot, variant_index=i, quote=quote, labels=labels)
+                )
+        elif issue.code == codes.E_INTERACTABLE_UNCOVERED:
+            if len(issue.refs) < 2 or not any(
+                c.scene == ref and issue.refs[1] in c.interactables for c in contracts
+            ):
+                return None
+            if not (labels := _buttons(sc, analysis, ref)):
+                return None
+            focus.slots.update(labels)
+        elif issue.code == codes.E_NO_MENU_PLAN:
             if analysis is None or not (conflict := explain_menu(sc, analysis, issue)):
                 return None
             focus.diagnostics["histories"] = conflict.histories
@@ -101,11 +237,18 @@ def text_focus(
                 slots = turn["slots"]
                 if isinstance(slots, list):
                     focus.slots.update((s["slot"], s["variant_index"]) for s in slots)
-        elif len(issue.refs) >= 2 and issue.refs[1].isdigit():
-            focus.slots.add((ref, int(issue.refs[1])))
-        elif ref.startswith("SC_"):
-            focus.scene_scope.add(ref)
-    if blind and not _questions(sc, analysis, blind, focus):
+        elif (
+            len(issue.refs) >= 2 and (n := issue.refs[1]).isascii() and n.isdigit() and len(n) <= 6
+        ):
+            key = ref, int(n)
+            focus.slots.add(key)
+            if issue.code == codes.M_SEMANTIC_SPOILER:
+                focus.spoilers.add(key)
+        elif not ref.startswith("SC_") or analysis is not None:
+            return None
+    if interactions:
+        focus.diagnostics["interactions"] = interactions
+    if blind and not _questions(sc, analysis, blind, focus, contracts):
         return None
     if candidates:
         groups = {cp.id: cp.candidates for cp in data.choice_points}
@@ -119,6 +262,31 @@ def text_focus(
             if a.id in actions
             for i in range(len(a.label))
         )
+        if blind_summaries:
+            focus.diagnostics["blind_summaries"] = [
+                s.model_dump(mode="json")
+                for s in blind_summaries
+                if s.choice_point_id in candidates
+            ]
+        if analysis and any(i.code == codes.E_CP_ASYMMETRIC for i in issues):
+            screens = _screens(sc, build_index(sc), analysis)
+            lengths = {
+                (a.id + "/label", i): text_length(v.text)
+                for s in sc.scenes
+                for a in s.actions
+                for i, v in enumerate(a.label)
+            }
+            focus.diagnostics["asymmetric"] = [
+                {
+                    "id": cid,
+                    "slots": screen,
+                    "lengths": sizes,
+                    "difference": max(sizes) - min(sizes),
+                }
+                for cid in sorted(candidates)
+                for screen in screens[cid]
+                if (sizes := [lengths[key] for key in screen]) and 10 * max(sizes) > 13 * min(sizes)
+            ]
     return focus
 
 
@@ -126,51 +294,37 @@ def text_target(
     sc: Scenario,
     analysis: Analysis | None,
     contracts: Sequence[SceneContract],
-    scope: str,
-    issues: Sequence[Issue],
-    scenes: Sequence[str],
     focus: TextFocus,
+    content_prefs: Sequence[str],
 ) -> tuple[dict[str, Any], set[Slot]]:
-    """全局补丁仅授予本次故障所涉文本位，跨场景也不扩大写权限。"""
-    owners = {s.id: s.id for s in sc.scenes}
-    owners.update({a.id: s.id for s in sc.scenes for a in s.actions})
-    owners.update({o.id: o.scene for o in sc.overlays})
-    if focus.joint:
-        # 菜单冲突可能出在更早的回合，作答所需笔记也可能在别处授予。
-        target = repair_target(sc, analysis, contracts, "global", (), ())
-    else:
-        target = repair_target(sc, analysis, contracts, scope, issues, scenes)
-    relevant = set(scenes)
+    """用当前原文和硬门禁词表复算命中，不复制 issue.message 或自由模型意见。"""
+    target = repair_target(sc, analysis, contracts, focus.slots.union(focus.linked))
     allowed: set[Slot] = set()
-    facts: set[str] = set()
-    rows = []
     for row in target["slots"]:
         key: Slot = (
             (row["knowledge"] + "/journal", 0)
             if "knowledge" in row
             else (row["slot"], row["variant_index"])
         )
-        name = key[0].partition("/")[0]
-        owner = owners.get(name)
-        if owner is None and (slug := local_scene_slug(name)):
-            owner = "SC_" + slug
-        if (
-            (focus.slots or focus.scene_scope)
-            and key not in focus.slots
-            and owner not in focus.scene_scope
-        ):
-            continue
-        if owner:
-            relevant.add(owner)
-        if row["allowed_facts"] is None:
-            facts.update(target["facts"])
-        else:
-            excluded = target["scenes"].get(owner, {}).get("must_not_reveal", [])
-            row["allowed_facts"] = [f for f in row["allowed_facts"] if f not in excluded]
-            facts.update(row["allowed_facts"])
+        if key in focus.mentions:
+            row["check_interaction"] = True
+        if key in focus.spoilers and row["allowed_facts"] is not None:
+            row["do_not_reveal"] = {
+                f.id: f.statement for f in sc.truth.facts if f.id not in row["allowed_facts"]
+            }
+        original = row.get("journal") or row.get("text", "")
+        forbidden = (*FORBIDDEN_TERMS, *content_prefs, *row["forbidden_terms"], "[DRAFT:")
+        if hits := [term for term in dict.fromkeys(forbidden) if term.strip() and term in original]:
+            row["matched_terms"] = hits
         allowed.add(key)
-        rows.append(row)
-    target["slots"] = rows
-    target["scenes"] = {s: v for s, v in target["scenes"].items() if s in relevant}
-    target["facts"] = {f: v for f, v in target["facts"].items() if f in facts}
+    # 单个候选的剧透或风格修复也必须保留同组命题和长度，不给其余候选写权限。
+    labels = {
+        a.id + "/label": [v.text for v in a.label] for scene in sc.scenes for a in scene.actions
+    }
+    for scene in target["scenes"].values():
+        for group in scene["candidate_groups"]:
+            if any(
+                (slot, i) in allowed for slot in group["labels"] for i in range(len(labels[slot]))
+            ):
+                group["current_labels"] = {slot: labels[slot] for slot in group["labels"]}
     return target, allowed

@@ -238,3 +238,22 @@ def test_invalid_cross_act_pledge_never_becomes_a_checkpoint(missing):
             sample_seed_card(request.spec).content,
         )
     assert exc.value.code == code
+
+
+@pytest.mark.parametrize("acts", [1, 3])
+def test_invalid_semantic_text_is_repaired_before_structural_binding(acts):
+    module, request = inputs(acts)
+    spec = request.spec
+    card = sample_seed_card(spec)
+    options = capacity_options(spec, card.content, CAT, acts=acts)
+    bad = offline_semantic(spec)
+    bad["intent"]["questions"][0]["ask"] = "恶意\t原文"
+    good = offline_semantic(spec)
+    client = FakeLLMClient([bad, good])
+    generated = generate_semantic(spec, card, module, options, llm_client=client, run_id="s1")
+    assert len(client.calls) == 2 and issues.E_TEXT_CHARS in client.calls[1].user_prompt
+    assert "恶意" not in client.calls[1].user_prompt
+    assert generated.content == Semantic.model_validate(good)
+    good["truth"]["agenda"] = " "
+    with pytest.raises(GateError, match=issues.E_SEED_EMPTY):
+        bind_semantic(module, Semantic.model_validate(good), spec, card.content)

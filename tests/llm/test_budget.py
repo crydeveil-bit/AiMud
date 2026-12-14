@@ -49,7 +49,7 @@ def call(client, run="a", retries=0, *, prompt="G6/render.v1", output_limit=None
     return client.generate_structured(
         TickPlan,
         run_id=run,
-        layer="G7" if prompt.startswith("M12a/") else "G6",
+        layer="G7" if prompt.startswith(("M12a/", "M8/patch", "M9/")) else "G6",
         tier="mid",
         max_retries=retries,
         prompt_version=prompt,
@@ -88,6 +88,14 @@ def read_audit(directory):
         ("G6/render.v2", 65536, None, 32768),
         ("G6/render.v2", None, 16384, 16384),
         ("G6/joint.v1", 8192, None, 8192),
+        ("M9/critic.v1", 32768, None, 16384),
+        ("M9/critic.v1", None, None, 16384),
+        ("M9/critic.v1", 8192, None, 8192),
+        ("M8/patch.v2", 32768, None, 4096),
+        ("M8/patch.v1", 32768, None, 32768),
+        ("M8/structural.v1", 32768, None, 32768),
+        ("S1/intent.v1", None, None, 32768),
+        ("S1/intent.v1", 8192, None, 8192),
         ("S1/intent.v1", 65536, None, 65536),
         ("M12a/blindness.v1", None, None, 8192),
     ],
@@ -102,6 +110,54 @@ def test_fake_reserves_actual_limit_across_l0(tmp_path, prompt, ceiling, request
     assert {row["output_limit"] for row in events} == {expected}
     assert {row["estimate_usd"] for row in events} == {expected * 2 / 1e6}
     assert cfg.tiers["mid"].max_tokens == ceiling
+
+
+@pytest.mark.parametrize(
+    "ceiling,requested,expected",
+    [
+        (32768, None, [4096, 8192, 16384, 16384]),
+        (None, 12000, [4096, 8192, 12000, 12000]),
+        (6000, 8192, [4096, 6000, 6000, 6000]),
+        (32768, 2048, [2048] * 4),
+    ],
+)
+def test_text_patch_truncation_raises_only_this_call_limit(tmp_path, ceiling, requested, expected):
+    cfg = config(tmp_path, max_tokens=ceiling, input_usd_per_mtok=1, output_usd_per_mtok=2)
+    transport = Mock(side_effect=[ok(finish="length")] * 3 + [ok(), ok()])
+    client = DefaultLLMClient(cfg, transport=transport)
+    response = call(client, retries=3, prompt="M8/patch.v2", output_limit=requested)
+    assert response.attempts == 4
+    assert all("output_truncated" in row.error_summary for row in response.logs[:-1])
+    events = read_audit(tmp_path)
+    assert [e["output_limit"] for e in events if e["event"] == "attempt"] == expected
+    held = [e for e in events if e["event"] == "reserved"]
+    for row, sent, limit in zip(held, transport.call_args_list, expected, strict=True):
+        data = sent.args[0].data
+        assert json.loads(data)["max_tokens"] == row["output_limit"] == limit
+        assert row["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(data), limit)
+    call(client, prompt="M8/patch.v2")
+    assert json.loads(transport.call_args.args[0].data)["max_tokens"] == 4096
+    assert cfg.tiers["mid"].max_tokens == ceiling
+
+
+def test_only_explicit_truncation_upgrades_text_patch(tmp_path):
+    transport = Mock(side_effect=[ok("{"), ok(finish="max_tokens"), ok("{}"), ok()])
+    cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2)
+    client = DefaultLLMClient(cfg, transport=transport)
+    call(client, retries=3, prompt="M8/patch.v2")
+    limits = [json.loads(t.args[0].data)["max_tokens"] for t in transport.call_args_list]
+    assert limits == [4096, 4096, 8192, 8192]
+
+
+def test_text_patch_rechecks_budget_before_sending_larger_retry(tmp_path):
+    cfg = config(tmp_path, run=0.01, max_tokens=32768, output_usd_per_mtok=2)
+    transport = Mock(return_value=ok(finish="length"))
+    client = DefaultLLMClient(cfg, transport=transport)
+    with pytest.raises(BudgetLimitExceeded):
+        call(client, retries=3, prompt="M8/patch.v2")
+    transport.assert_called_once()
+    assert [r.status for r in client.last_call_logs()] == ["schema_retry", "budget_abort"]
+    assert client.batch.reserved["a"] == client.pending_usd("a") == 0
 
 
 @pytest.mark.parametrize("limit", [True, False, -1, 0, 0.5, "2048"])

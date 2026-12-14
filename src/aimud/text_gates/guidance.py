@@ -5,10 +5,10 @@ from typing import Any
 
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.ids import local_scene_slug
-from aimud.contracts.issues import M_UNDECLARED_INTERACTABLE, Issue
 from aimud.contracts.pipeline import SceneContract
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import build_index
+from aimud.contracts.text import text_length
 from aimud.validator.text_checks import _slots, _visible_knowledge
 
 
@@ -76,38 +76,38 @@ def repair_target(
     sc: Scenario,
     analysis: Analysis | None,
     contracts: Sequence[SceneContract],
-    scope: str,
-    issues: Sequence[Issue],
-    scenes: Sequence[str],
+    slots: set[tuple[str, int]],
 ) -> dict[str, Any]:
-    """只列出本次可编辑的成品文字，保留同场候选、叙事和交互上下文。"""
+    """仅取已定位的原文。逐槽收紧场景禁事实、词表和事实素材的并集。"""
     rules = slot_rules(sc, analysis)
     owners = {s.id: s.id for s in sc.scenes}
     owners.update({a.id: s.id for s in sc.scenes for a in s.actions})
     owners.update({o.id: o.scene for o in sc.overlays})
-    refs = {ref.partition("/")[0] for issue in issues for ref in issue.refs}
-    # 全局笔记、档案、幕目标只需列出被定位的对象，指标类无定位问题仍提供全部文字。
-    located = refs.intersection(slot.partition("/")[0] for slot, _ in rules)
-    mentions = {
-        issue.refs[0]: issue.message.partition("：")[2].split("、")
-        for issue in issues
-        if issue.code == M_UNDECLARED_INTERACTABLE and issue.refs
-    }
+    scenes: dict[str, Any] = {}
+    facts: set[str] = set()
     rows = []
     for slot in _slots(sc, build_index(sc)):
         key = slot.name.partition("/")[0]
         owner = owners.get(key)
         if owner is None and (slug := local_scene_slug(key)):
             owner = "SC_" + slug
-        if scope != "global" and scope != owner:
-            continue
-        if scope == "global" and (scenes or located) and owner not in scenes and key not in refs:
-            continue
         for i, text in enumerate(slot.texts):
-            row = rules[slot.name, i].copy()
-            # 交互审校只标记原文对应位置，不转发自由生成的模型意见。
-            if owner and any(n and n in text for n in mentions.get(owner, [])):
-                row["check_interaction"] = True
+            if (slot.name, i) not in slots:
+                continue
+            if owner and owner not in scenes:
+                scenes[owner] = scene_rules(sc, contracts, owner)
+            row = rules[slot.name, i]
+            if row["allowed_facts"] is None:
+                facts.update(f.id for f in sc.truth.facts)
+            else:
+                blocked = scenes[owner]["must_not_reveal"] if owner else []
+                row["allowed_facts"] = [f for f in row["allowed_facts"] if f not in blocked]
+                extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
+                row["forbidden_terms"] = sorted(set(row["forbidden_terms"]).union(extra))
+                facts.update(row["allowed_facts"])
+            row["chars"] = text_length(text)
+            if row["chars"] > row["limit"]:
+                row["over_by"] = row["chars"] - row["limit"]
             if slot.name.endswith("/journal"):
                 del row["slot"], row["variant_index"]
                 row.update(op="set_journal", knowledge=key, journal=text)
@@ -116,10 +116,6 @@ def repair_target(
             rows.append(row)
     return {
         "slots": rows,
-        "scenes": {
-            s.id: scene_rules(sc, contracts, s.id)
-            for s in sc.scenes
-            if (not scenes and not located) or s.id in scenes
-        },
-        "facts": {f.id: f.statement for f in sc.truth.facts},
+        "scenes": scenes,
+        "facts": {f.id: f.statement for f in sc.truth.facts if f.id in facts},
     }

@@ -9,6 +9,7 @@ from typing import Any
 from aimud.compiler.g6_budget import Slot, turn_budget
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import ChoicePoint, proof_closure
+from aimud.contracts.effects import GrantKnowledge
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.meta import Catalog
 from aimud.contracts.pipeline import (
@@ -131,6 +132,14 @@ def render_jobs(
         }
     )
     repeats = {a.id: a.repeat for scene in sc.scenes for a in scene.actions}
+    grants = {
+        f"{a.id}/outcome/{outcome}/text": [
+            e.k for e in block.effects if isinstance(e, GrantKnowledge)
+        ]
+        for scene in sc.scenes
+        for a in scene.actions
+        for outcome, block in a.outcomes
+    }
     expected: dict[Slot, str] = {}
     for key, row, _ in _slots(sc.model_dump(mode="json", by_alias=True)):
         expected[key] = row["seed"] if "seed" in row else row["narration_seed"]
@@ -140,6 +149,7 @@ def render_jobs(
             rule["narration_seed"] = narration[key[0]]
         if key[0].startswith("AC_") and not key[0].endswith("/label"):
             rule["repeat"] = repeats[key[0].partition("/")[0]]
+            rule["grants_knowledge"] = grants[key[0]]
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
         if contract and contract.must_not_reveal:
             blocked = set(contract.must_not_reveal)
@@ -151,7 +161,18 @@ def render_jobs(
     questions: dict[str, list[dict[str, Any]]] = {}
     for group, knowledge in _groups(preview, witnesses):
         group_id = "questions-" + group[0].id
-        questions[group_id] = [_question(cp, witnesses[cp.id], screens[cp.id]) for cp in group]
+        questions[group_id] = []
+        for cp in group:
+            witness = witnesses[cp.id]
+            question = _question(cp, witness, screens[cp.id])
+            # 分组按读集并集，作答只能用本题见证实际取得的证明材料。
+            materials = proof_closure(preview, cp)
+            question["evidence"] = {
+                k: rules[k + "/journal", 0]["allowed_facts"]
+                for k in witness.knowledge_ids
+                if k in materials
+            }
+            questions[group_id].append(question)
         label_owner.update({c.action + "/label": group_id for cp in group for c in cp.candidates})
         journal_owner.update({k: group_id for k in sorted(knowledge)})
 
@@ -171,6 +192,9 @@ def render_jobs(
         for row in fixed:
             if row["slot"].endswith("/journal"):
                 row["knowledge"] = row["slot"].removesuffix("/journal")
+                row["supports"] = [
+                    q["id"] for q in questions.get(scope, []) if row["knowledge"] in q["evidence"]
+                ]
         journals = [k for k in sc.qualities.knowledge if journal_owner.get(k.id, "global") == scope]
         rows = [rules[key] for key in slots]
         permitted = {f for row in [*rows, *fixed] for f in row["allowed_facts"] or []}

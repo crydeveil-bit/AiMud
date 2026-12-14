@@ -19,19 +19,30 @@ _OUTPUT_LIMITS = {
     "M12a/blind": 2048,
     "M12a/interactables": 4096,
     "M12a/spoiler": 4096,
+    "M9/critic": 16384,
     "G6/joint": 32768,
     "G6/render": 32768,
 }
 
 
 def resolve_output_limit(
-    endpoint: ProviderEndpoint, prompt_version: str, output_limit: int | None = None
+    endpoint: ProviderEndpoint,
+    prompt_version: str,
+    output_limit: int | None = None,
+    *,
+    truncations: int = 0,
 ) -> int:
     """取用途、端点、单次请求中最小的上限。未指定任何上限才用通用缺省值。"""
     if output_limit is not None and (type(output_limit) is not int or output_limit <= 0):
         raise ValueError("output_limit 必须是正整数")
     purpose = re.sub(r"\.v[1-9][0-9]*\Z", "", prompt_version)
-    limits = (_OUTPUT_LIMITS.get(purpose), endpoint.max_tokens, output_limit)
+    purpose_limit = _OUTPUT_LIMITS.get(purpose)
+    if purpose == "S1/intent" and endpoint.max_tokens is None:
+        purpose_limit = 32768
+    elif prompt_version == "M8/patch.v2":
+        # 仅文本补丁按本次调用的明确截断次数升档，结构补丁独立走 M8/structural。
+        purpose_limit = (4096, 8192, 16384)[min(truncations, 2)]
+    limits = (purpose_limit, endpoint.max_tokens, output_limit)
     return min((value for value in limits if value is not None), default=DEFAULT_MAX_TOKENS)
 
 

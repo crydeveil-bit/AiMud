@@ -4,18 +4,23 @@ import json
 import re
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field, GetJsonSchemaHandler
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema
 
 from aimud.compiler.preflight import bounds, possible
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
+from aimud.contracts.constants import ContractModel
 from aimud.contracts.effects import EndScenario, EnterInterrupt, ExitInterrupt, MoveTo
 from aimud.contracts.enums import EndingType
-from aimud.contracts.ids import local_scene_slug
+from aimud.contracts.ids import SceneId, local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.patch import PatchSet, RepairDirective, SetJournal, SetTextSlot
-from aimud.contracts.pipeline import Layer, SceneContract, StructuralScenario
+from aimud.contracts.pipeline import BlindInferenceSummary, Layer, SceneContract, StructuralScenario
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.repair.deterministic import deterministic_fix
@@ -137,6 +142,32 @@ def _local_target(
     }
 
 
+class _SlotOp(SetTextSlot):
+    op: Literal["set_text_slot"] = Field(...)
+
+
+class _JournalOp(SetJournal):
+    op: Literal["set_journal"] = Field(...)
+
+
+class _TextWire(ContractModel):
+    """联合解析先读取判别字段，单个操作的 op 默认值在此不可用。"""
+
+    scope: SceneId | Literal["global"]
+    mode: Literal["text_only"]
+    ops: list[Annotated[_SlotOp | _JournalOp, Field(discriminator="op")]] = Field(min_length=1)
+
+
+class _TextProposal(PatchSet):
+    """T 仅下发文本 schema。仍按完整 PatchSet 解析，越权提案统一交作用域门禁拒绝。"""
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return handler(_TextWire.__pydantic_core_schema__)
+
+
 def _ask(
     target: Target,
     issues: Sequence[Issue],
@@ -151,7 +182,6 @@ def _ask(
     contracts: Sequence[SceneContract] = (),
     focus: TextFocus | None = None,
 ) -> PatchSet:
-    version, prompt = load_prompt("M8", "patch", 2)
     payload: dict[str, object] = {
         "scope": scope,
         "mode": mode,
@@ -165,15 +195,17 @@ def _ask(
     writable: set[Slot] = set()
     if mode == "structural":
         assert isinstance(target, StructuralScenario)
+        version, prompt = load_prompt("M8", "structural", 1)
         contract = next((c for c in contracts if c.scene == scope), None)
         payload["target"] = _local_target(target, scope, contract)
         if contract:
             payload["contract"] = contract.model_dump(mode="json", by_alias=True)
     else:
         assert isinstance(target, Scenario) and focus is not None
-        payload["target"], writable = text_target(
-            target, analysis, contracts, scope, issues, _affected(target, issues), focus
-        )
+        version, prompt = load_prompt("M8", "patch", 2)
+        payload["target"], writable = text_target(target, analysis, contracts, focus, content_prefs)
+        if not writable or writable != focus.slots.union(focus.linked):
+            raise PatchScopeError("写入未授权或重复文本位")
         payload["diagnostics"] = focus.diagnostics
         payload["forbidden_terms"] = FORBIDDEN_TERMS
         if content_prefs:
@@ -183,18 +215,25 @@ def _ask(
         ).read_text(encoding="utf-8")
     with at_call(CallSite(scope)):
         patch = llm_client.generate_structured(
-            PatchSet,
+            _TextProposal if mode == "text_only" else PatchSet,
             run_id=run_id,
             layer="G7" if mode == "text_only" else "G5.5",
             tier="mid",
             system_prompt=prompt,
-            user_prompt=json.dumps(payload, ensure_ascii=False),
+            user_prompt=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
             prompt_version=version,
         ).parsed
     if patch.mode != mode or patch.scope != scope:
         raise PatchScopeError(codes.E_PATCH_SCOPE)
     validate_patch_scope(target, patch)
     if mode == "text_only":
+        assert focus is not None and isinstance(target, Scenario)
+        original = {k.id: k.journal for k in target.qualities.knowledge}
+        journals = {
+            op.knowledge
+            for op in patch.ops
+            if isinstance(op, SetJournal) and original[op.knowledge] != op.journal
+        }
         for op in patch.ops:
             assert isinstance(op, SetJournal | SetTextSlot)
             key = (
@@ -202,7 +241,9 @@ def _ask(
                 if isinstance(op, SetJournal)
                 else (op.slot, op.variant_index)
             )
-            if key not in writable:
+            if key not in writable or (
+                key in focus.linked and focus.linked[key].isdisjoint(journals)
+            ):
                 raise PatchScopeError("写入未授权或重复文本位")
             writable.remove(key)
     return patch
@@ -257,6 +298,7 @@ def decide_repair(
     overlay_variants: Collection[tuple[str, str]] = (),
     allow_rerender: bool = False,
     turn_feedback: Sequence[dict[str, object]] = (),
+    blind_summaries: Sequence[BlindInferenceSummary] = (),
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -280,7 +322,7 @@ def decide_repair(
             return rollback("L2", "G6")
         return rollback("L4")
     if kinds <= _TEXT and isinstance(target, Scenario):
-        focus = text_focus(target, issues, analysis, turn_feedback)
+        focus = text_focus(target, issues, analysis, turn_feedback, blind_summaries, contracts)
         if focus is None:
             return rollback("L2")
         scope = (

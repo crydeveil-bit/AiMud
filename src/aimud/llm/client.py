@@ -134,9 +134,12 @@ def _safe_message(code: str, message: str) -> str:
             "Value error, 仅跨档事件不指定幕": "G2 tick 和 conditional 必填 act，tier_cross 留空",
             "Value error, 预算下限不得大于上限": "预算二元组须先写下限，再写不小于下限的上限",
             "Value error, 标签补丁不得含默认变体": "G5 标签补丁每项必填非空 when，保留原默认项",
+            "Value error, 引文必须来自指定正文及序号": "核对 source、零基 index 与原文 quote",
         }.get(message, "")
     if code == "union_tag_invalid":
         return "判别字段必须使用对应分支声明的值"
+    if code == "union_tag_not_found":
+        return "缺少联合类型判别字段，请按 schema 填写对应的 op 或 type"
     return ""
 
 
@@ -144,6 +147,7 @@ _JSON_HINT = (
     "$:json_invalid 只输出一个严格合法的 JSON 对象。字符串内对白用「」或“”，"
     '不要使用未转义的英文双引号 "。不要附加说明或 Markdown。'
 )
+_TRUNCATED_HINT = "$:output_truncated 模型输出达到长度上限被截断"
 _JOURNAL_KEY_HINT = (
     f"$.journals:{issues.E_ID_FORMAT} 键只抄本批 fixed_slots 笔记项的 knowledge 纯编号。"
     '槽位 KN_x/journal 应写成 {"KN_x":"笔记"}，去掉 /journal，不加 #0。'
@@ -248,7 +252,7 @@ def _validate_reply[T: BaseModel](
     if reply.refusal:
         return None, "content_filter"
     if reason in ("length", "max_tokens"):
-        return None, "$:output_truncated 模型输出达到长度上限被截断"
+        return None, _TRUNCATED_HINT
     if reply.used_tools and reply.data in ("", None):
         return None, "$:tool_output 请只调用一次 submit_result，填写完整非空参数"
     return _parse(schema, reply.data, audit)
@@ -348,9 +352,8 @@ class DefaultLLMClient:
         if max_retries < 0:
             raise ValueError("max_retries 不得为负")
         endpoint = self.config.tiers[tier]
+        truncations = 0
         limit = resolve_output_limit(endpoint, prompt_version, output_limit)
-        # 仅替换本次调用的端点副本，重试和协议降级均沿用同一上限，避免并发串改。
-        endpoint = endpoint.model_copy(update={"max_tokens": limit})
         call_id = uuid4().hex
         req = Request(
             schema,
@@ -393,7 +396,10 @@ class DefaultLLMClient:
             try:
                 # 这里仅快速排除零预算。适配器会按最终请求体在每次发送前真正预占。
                 self.batch.require(self.config, run_id, 0.0)
-                reply = self._send(endpoint, req)
+                # 每次尝试独立复制端点，预占、传输和审计共用这次的输出上限。
+                reply = self._send(
+                    endpoint.model_copy(update={"max_tokens": req.output_limit}), req
+                )
                 audit.usage = (
                     reply.input_tokens,
                     reply.output_tokens,
@@ -445,9 +451,15 @@ class DefaultLLMClient:
                 and endpoint.structured_mode in (None, "auto")
             ):
                 prefer_json = tried_json = True
+            if error == _TRUNCATED_HINT:
+                truncations += 1
+                limit = resolve_output_limit(
+                    endpoint, prompt_version, output_limit, truncations=truncations
+                )
             req = replace(
                 req,
                 attempt=attempt + 1,
+                output_limit=limit,
                 prefer_json=prefer_json,
                 system_prompt=system_prompt + ("\n" + _JSON_HINT if invalid else ""),
                 user_prompt=f"{user_prompt}\n{error}",

@@ -16,10 +16,11 @@ from aimud.contracts.ids import ChoicePointId, EndingId, FactId, KnowledgeId
 from aimud.contracts.pipeline import StructuralScenario, materialize_structural_preview
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import LogicalKey, build_index, knowledge_set
+from aimud.contracts.text import Text as ContractText
 from aimud.contracts.truth import Truth
 
 type Target = Scenario | StructuralScenario
-type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+type Text = Annotated[ContractText, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class IntentError(GateError):

@@ -278,6 +278,8 @@ def bind_semantic(
 ) -> StructuralScenario:
     """只重写语义槽。供证、条件、候选后果、入口与时窗交给 B 重新求解。"""
     _validate_truth(semantic.truth, spec)
+    if module.codex_entries and not semantic.truth.agenda.strip():
+        raise GateError(issues.E_SEED_EMPTY, "truth.agenda 将用作档案叙事种子，须写明异常的目的")
     acts = {a.id for a in module.structure.acts}
     if (
         semantic.goals.keys() != acts
