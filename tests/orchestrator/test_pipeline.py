@@ -474,7 +474,7 @@ def test_preferences_and_local_repair_feedback(tmp_path, monkeypatch):
                     dict(
                         op="set_text_slot",
                         slot="Authorization: Bearer secret" if len(attempts) == 1 else slot,
-                        text="旧柜里传来一阵纸响。",
+                        text="敏感改写！" if len(attempts) == 2 else "旧柜里传来一阵纸响。",
                     )
                 ],
             )
@@ -488,10 +488,12 @@ def test_preferences_and_local_repair_feedback(tmp_path, monkeypatch):
         spec, catalog=CATALOG, llm_client=client, workdir=tmp_path, run_id="prefs"
     )
     assert_frozen(result)
-    first, second = attempts
+    first, second, third = attempts
     assert "feedback" not in first
     assert issues.E_PATCH_SCOPE in second["feedback"] and "目标不存在" in second["feedback"]
     assert "Authorization" not in second["feedback"] and "secret" not in second["feedback"]
+    assert issues.E_STYLE_FORBIDDEN in third["feedback"] and slot + " 0" in third["feedback"]
+    assert "敏感改写" not in third["feedback"]
     assert json.loads((tmp_path / "prefs/checkpoints.json").read_bytes())["feedback"] == ""
 
 

@@ -17,4 +17,6 @@
 - 替玩家做推理总结，尤其是笔记或正文直接代答抉择题。
 
 每条问题填写 dimension、severity、refs、message、suggestion。严重破坏推理成立性或玩法体验的问题用 error，局部质量建议用 warning。refs 按证据顺序引用剧本中实际声明的对象 ID，如场景、行为、事实或抉择点。不可使用猜测的 ID、文本位路径、数组下标或原文片段充当 ID。message 说明证据和影响，suggestion 给出可执行的局部修改方向。无证据时不要凑数，全部通过时 issues 留空。summary 用简体中文概括关键判断。
-仅返回 JSON 对象，如 {"issues":[],"summary":"未发现有证据的问题。"}。每项 refs 为对象编号数组，message、suggestion 和 summary 均为字符串，不加额外字段。
+仅返回 JSON 对象，顶层只有 issues 数组和 summary 字符串。禁止回传剧本字段。每条问题只含上述五个字段，refs 为非空 ID 字符串数组，message、suggestion 均为字符串。示例中的编号须换成输入中实际声明的 ID。
+{"issues":[{"dimension":"prose","severity":"warning","refs":["SC_hall"],"message":"重访时仍称第一次进门。","suggestion":"删去首次到访的限定语。"}],"summary":"重访措辞需调整。"}
+无问题时返回 {"issues":[],"summary":"未发现有证据的问题。"}

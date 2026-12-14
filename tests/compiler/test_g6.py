@@ -1,6 +1,8 @@
 """联合共写的本地门、唯一所有权、术语读取和 M3 基线同回合字数预算。"""
 
 import json
+from copy import deepcopy
+from dataclasses import replace
 
 import pytest
 from pydantic_core import to_jsonable_python
@@ -127,8 +129,80 @@ def test_per_part_rejections(case, text, code):
     job = case[-1][0]
     data = render(to_jsonable_python(job.payload))
     data["variants"][0]["text"] = text
-    with pytest.raises(GateError, match=code):
+    with pytest.raises(GateError, match=code) as caught:
         render_part(job, llm_client=FakeLLMClient([data]), run_id="offline")
+    slot, index = job.slots[0]
+    assert slot in str(caught.value) and str(index) in str(caught.value)
+    if code == issues.E_CP_ASYMMETRIC:
+        assert "variant_index" in str(caught.value)
+    else:
+        assert caught.value.issues[0].refs == [slot, str(index)]
+
+
+@pytest.mark.parametrize("position", [1, -1], ids=["scene", "global"])
+def test_reject_locked_journal_by_id(case, position):
+    jobs = case[-1]
+    job = jobs[position]
+    if job.scope == "global":
+        job = replace(job, payload={**job.payload, "known_journals": ["KN_mark"]})
+    job = bind_terms(job, out(jobs[0]))
+    data = render(to_jsonable_python(job.payload))
+    data["journals"].update(job.payload["locked_terms"]["journals"])
+    client = FakeLLMClient([data])
+    with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE) as caught:
+        render_part(job, llm_client=client, run_id="offline")
+    message = caught.value.issues[0].message
+    assert "KN_mark/journal" in message and "locked_terms.journals" in message
+    assert data["journals"]["KN_mark"] not in message
+    assert ("journals={}" in message) == (position == 1)
+    assert len(client.calls) == 1 and client.calls[0].schema is TextRenderBundle
+
+
+def test_extra_locked_duplicate_and_untrusted_slots(case):
+    jobs = case[-1]
+    scene = bind_terms(jobs[2], out(jobs[0]))
+    part = out(scene)
+    locked = scene.payload["locked_terms"]["labels"][0]
+    missing = part.variants.pop()
+    duplicate = part.variants[0]
+    unsafe = locked.model_copy(update={"slot": "AC_a__b/label\n敏感指令", "text": "敏感正文"})
+    part.variants.extend([duplicate, locked, unsafe])
+    part.journals["KN_mark"] = "敏感笔记"
+    with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE) as caught:
+        check_part(scene, part)
+    message = caught.value.issues[0].message
+    for v in [missing, duplicate, locked]:
+        assert str((v.slot, v.variant_index)) in message
+    assert "locked_terms.labels" in message and "KN_mark/journal" in message
+    assert "非法槽名" in message and "敏感" not in message and locked.text not in message
+
+
+def test_extra_diagnostics_limit_each_list_to_six_distinct_keys(case):
+    job = case[-1][1]
+    part = out(job)
+    for i in range(7):
+        extra = part.variants[0].model_copy(update={"slot": f"EV_extra{i}/text"})
+        part.variants.extend([extra, extra])
+        part.journals[f"KN_extra{i}"] = "不应出现在诊断中"
+    with pytest.raises(GateError) as caught:
+        check_part(job, part)
+    message = caught.value.issues[0].message
+    assert "EV_extra5/text" in message and "KN_extra5/journal" in message
+    assert "extra6" not in message and "不应出现在诊断中" not in message
+
+
+def test_repeated_prefix_notes_identify_journals(case):
+    job = case[-1][0]
+    part = out(job)
+    payload = deepcopy(job.payload)
+    row = next(r for r in payload["fixed_slots"] if r["knowledge"] == "KN_mark")
+    payload["fixed_slots"].append({**row, "slot": "KN_copy/journal", "knowledge": "KN_copy"})
+    payload["candidate_groups"][0]["prefix"]["journals"] = ["KN_mark", "KN_copy"]
+    part.journals["KN_copy"] = part.journals["KN_mark"]
+    with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE) as caught:
+        check_part(replace(job, payload=payload), part)
+    assert "KN_copy/journal" in str(caught.value) and "KN_mark/journal" in str(caught.value)
+    assert part.journals["KN_copy"] not in str(caught.value)
 
 
 def test_per_part_wrong_identity_or_duplicate(case):
@@ -142,8 +216,13 @@ def test_per_part_wrong_identity_or_duplicate(case):
             a["text"], b["text"] = "查看柜门", "查\u200b看柜门"
         if mode == "duplicate":
             a["text"], b["text"] = "查看柜门", "查看柜门"
-        with pytest.raises(GateError, match=issues.E_CP_CANDIDATES):
+        with pytest.raises(GateError, match=issues.E_CP_CANDIDATES) as caught:
             check_part(job, TextRenderBundle.model_validate(data))
+        assert a["slot"] in str(caught.value)
+        if mode == "swap":
+            assert caught.value.issues[0].refs[-2:] == [a["slot"], str(a["variant_index"])]
+        else:
+            assert b["slot"] in str(caught.value) and "查看柜门" not in str(caught.value)
     part = out(job)
     part.act_goals["AT_hall"] = "越权"
     with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE):
@@ -151,20 +230,21 @@ def test_per_part_wrong_identity_or_duplicate(case):
     global_job = case[-1][-1]
     global_part = out(global_job)
     global_part.codex.append(global_part.codex[0])
-    with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE):
+    with pytest.raises(GateError, match=issues.E_RENDER_INCOMPLETE) as caught:
         check_part(global_job, global_part)
+    assert global_part.codex[0].id + "/title" in str(caught.value)
+    assert global_part.codex[0].id + "/text" in str(caught.value)
 
 
 def test_entity_in_locked_candidates_must_be_sampled(case):
-    from dataclasses import replace
-
     jobs = case[-1]
     scene = bind_terms(jobs[2], out(jobs[0]))
     scene = replace(scene, payload={**scene.payload, "interactables": {"EN_stamp": ["北柜"]}})
     check_part(scene, out(scene))
     unobserved = replace(scene, payload={**scene.payload, "sampled_labels": []})
-    with pytest.raises(GateError, match=issues.E_INTERACTABLE_UNCOVERED):
+    with pytest.raises(GateError, match=issues.E_INTERACTABLE_UNCOVERED) as caught:
         check_part(unobserved, out(scene))
+    assert "EN_stamp" in str(caught.value) and "北柜" not in str(caught.value)
 
 
 def test_budget_tracks_actual_render_turn_combinations(case):

@@ -21,6 +21,19 @@ from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_direct
 SRC = Path(__file__).resolve().parents[1]
 ROOT = SRC.parents[1]
 
+# v2 尚未合并 G6 时，可在渲染提示更新后按输入摘要和当前门禁复核已完成分片。
+# 不包含 S1、规划器、联合共写提示、合同或风格变更。
+_RENDER_UPDATE = {
+    "prompts/G6/render.v2.md",
+    "prompts/M8/patch.v2.md",
+    "prompts/M9/critic.v1.md",
+    "prompts/M12a/interactables.v1.md",
+    "prompts/M12a/spoiler.v1.md",
+    "src/aimud/compiler/g6_render.py",
+    "src/aimud/orchestrator/diagnostics.py",
+    "src/aimud/orchestrator/pipeline.py",
+}
+
 
 def route(client: LLMClient, tier: ModelTier) -> str:
     identity = [type(client).__module__, type(client).__qualname__, tier]
@@ -115,9 +128,30 @@ class Audit:
             if current.get(p) != state.versions.get(p)
         )
         if changed:
+            invalidate: tuple[str, ...]
+            pending = [
+                key
+                for key in state.retries
+                if key.startswith(("G6/SC_", "G6/global")) and key not in state.entries
+            ]
             # 没有已知读集的旧检查点按冷启动处理。只改文字模板不重生成结构。
-            if all(p.startswith(("prompts/M12a/", "prompts/M9/")) for p in changed):
-                invalidate: tuple[str, ...] = ("G7",)
+            if (
+                pending
+                and "prompts/G6/render.v2.md" in changed
+                and set(changed) <= _RENDER_UPDATE
+                and state.versions.keys() == current.keys()
+                and {"G1/S1", "G5.5"} <= state.entries.keys()
+                and "G6" not in state.entries
+            ):
+                invalidate = ("G7",)
+                # 新提示下仅给未完成的普通分片重开额度，历史次数仍计入总账。
+                for key in pending:
+                    state.prior_retries += state.retries.pop(key)
+                    state.scene_feedback.pop(key, None)
+                    if state.feedback_target == key:
+                        state.feedback_target = state.feedback = ""
+            elif all(p.startswith(("prompts/M12a/", "prompts/M9/")) for p in changed):
+                invalidate = ("G7",)
             elif all(
                 p.startswith(("prompts/G6/", "prompts/M12a/", "prompts/M9/", "docs/design/"))
                 for p in changed

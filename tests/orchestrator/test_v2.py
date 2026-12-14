@@ -218,6 +218,73 @@ def test_engine_isolation_and_cli(tmp_path):
         )
 
 
+def test_v2_render_retry_and_resume_after_prompt_update(tmp_path, monkeypatch):
+    from aimud.orchestrator import diagnostics
+
+    opts = dict(catalog=CATALOG, workdir=tmp_path, run_id="retry", engine="v2", workers=4)
+    offline = Offline(SPEC)
+    scene = "SC_a0_n0"
+    attempts = []
+
+    def echo(req):
+        answer = offline(req)
+        if req.layer != "G6":
+            return answer
+        data = json.loads(req.user_prompt)
+        if data["scope"] != scene:
+            assert "feedback" not in data
+            return answer
+        attempts.append(data)
+        notes = data["locked_terms"]["journals"]
+        assert "KN_mark" in notes
+        if len(attempts) in (1, 5):
+            assert "feedback" not in data
+        else:
+            feedback = data["feedback"]
+            assert issues.E_RENDER_INCOMPLETE in feedback and "KN_mark/journal" in feedback
+            assert "locked_terms.journals" in feedback and notes["KN_mark"] not in feedback
+        if len(attempts) <= 5:
+            answer["journals"].update(notes)
+        return answer
+
+    old = diagnostics.versions()
+    for path in diagnostics._RENDER_UPDATE:
+        old[path] = "0" * 64
+    with monkeypatch.context() as patch:
+        patch.setattr(diagnostics, "versions", lambda: old)
+        failed = compile_scenario(SPEC, llm_client=FakeLLMClient(echo), **opts)
+    assert failed.error_code == issues.E_RENDER_INCOMPLETE and failed.retries == 3
+    manifest = tmp_path / "retry/checkpoints.json"
+    state = json.loads(manifest.read_bytes())
+    assert "G6/" + scene not in state["entries"]
+    assert all(f"G6/SC_a0_n{i}" in state["entries"] for i in (1, 2, 3))
+    resumed = FakeLLMClient(echo)
+    result = compile_scenario(SPEC, llm_client=resumed, **opts)
+    assert result.status == "frozen" and result.retries == 4
+    assert len(attempts) == 6
+    assert not any(r.prompt_version in {"S1/intent.v1", "G6/joint.v1"} for r in resumed.calls)
+    scopes = [json.loads(r.user_prompt)["scope"] for r in resumed.calls if r.layer == "G6"]
+    assert scopes.count(scene) == 2 and "global" in scopes
+    assert not set(scopes).intersection(f"SC_a0_n{i}" for i in (1, 2, 3))
+    assert not json.loads(manifest.read_bytes())["scene_feedback"]
+
+
+def test_render_prompt_update_cannot_mask_semantic_change(tmp_path):
+    from aimud.orchestrator import diagnostics
+    from aimud.orchestrator.checkpoints import Checkpoints, Ref
+
+    store = Checkpoints(tmp_path, "a" * 64)
+    state = store.state
+    state.versions = diagnostics.versions()
+    state.versions["prompts/S1/intent.v1.md"] = "b" * 64
+    state.versions["prompts/G6/render.v2.md"] = "b" * 64
+    state.entries["G1/S1"] = Ref(layer="G1", digest="c" * 64, parents=[])
+    state.entries["G5.5"] = Ref(layer="G5.5", digest="d" * 64, parents=[])
+    state.retries["G6/global"] = 3
+    diagnostics.Audit(store, "retry").dependencies()
+    assert not state.entries
+
+
 def test_invalid_semantic_feedback_preserves_g0_and_never_caches_bad_s1(tmp_path):
     bad = offline_semantic(SPEC)
     q = bad["intent"]["questions"][0]

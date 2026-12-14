@@ -171,6 +171,12 @@ def _safe_refs(issue: Issue) -> str:
     return " ".join(safe_issue_refs(issue)[:8])
 
 
+def _render_feedback(error: GateError) -> str:
+    """仅用于 check_part 的本地诊断，其他门禁的消息可能含原文。"""
+    issue = error.issues[0]
+    return f"{issue.code} {issue.message} {_safe_refs(issue)}".strip()
+
+
 def _repair_feedback(exc: PatchScopeError | ValidationError | StructuredOutputError) -> str:
     # 补丁异常可能包含模型自造的字段、路径和原始值，不能直接回传。
     if isinstance(exc, PatchScopeError):
@@ -187,6 +193,9 @@ def _repair_feedback(exc: PatchScopeError | ValidationError | StructuredOutputEr
             "找不到指定列表元素",
             "不能覆盖定义或更改归属",
             "文本变体不存在",
+            "叠加文本位不存在",
+            "幕目标或档案文本位不存在",
+            "写入未授权或重复文本位",
             "引用不存在",
             "引用他场局部变量",
             "新增 ID 冲突或位置错误",
@@ -635,17 +644,20 @@ class _Run:
                     raise PatchScopeError("补丁没有改变目标")
                 if isinstance(updated, StructuralScenario) and patch.scope != "global":
                     self._check_local_patch(updated, graph, patch.scope)
-                if isinstance(updated, Scenario):
-                    for job, part in self._split(extract_text_bundle(updated)):
-                        try:
-                            check_part(job, part)
-                        except GateError as err:
-                            raise PatchScopeError("场景合同 " + err.code) from None
             except (PatchScopeError, ValidationError, StructuredOutputError) as exc:
                 self.audit.record("patch_rejected", stage=stage, failure=type(exc).__name__)
                 feedback = _repair_feedback(exc)
                 self._retry(stage, feedback)
                 continue
+            if isinstance(updated, Scenario):
+                try:
+                    for job, part in self._split(extract_text_bundle(updated)):
+                        check_part(job, part)
+                except GateError as err:
+                    self.audit.record("patch_rejected", stage=stage, failure=err.code)
+                    feedback = f"{codes.E_PATCH_SCOPE} {_render_feedback(err)}"
+                    self._retry(stage, feedback)
+                    continue
             record = dict(
                 before=self.audit.local(target),
                 after=self.audit.local(updated),
@@ -782,6 +794,14 @@ class _Run:
             key = "G6/" + job.scope
             context = content_digest(job.payload)
             previous = self.store.load(key, TextRenderBundle, parents, context=context)
+            if previous:
+                try:
+                    check_part(job, previous.content)
+                except GateError as err:
+                    self.audit.gate(key, err.issues)
+                    self.state.scene_feedback[key] = _render_feedback(err)
+                    self.store.invalidate([key])
+                    previous = None
             self.audit.record("checkpoint", scope=key, context=context, hit=previous is not None)
             if previous:
                 parts[key] = previous
@@ -812,10 +832,7 @@ class _Run:
                         if self.state.retries.get(key, 0) >= 3:
                             failures.append(result)
                         else:
-                            issue = result.issues[0]
-                            self._retry(
-                                key, f"{issue.code} {issue.message} {_safe_refs(issue)}", target=key
-                            )
+                            self._retry(key, _render_feedback(result), target=key)
                             self.state.scene_feedback[key] = self.state.feedback
                             self.state.feedback = self.state.feedback_target = ""
                             self.store.flush()

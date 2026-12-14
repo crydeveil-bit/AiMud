@@ -1,10 +1,37 @@
 """提示词按指定版本原样加载，目录边界不受工作路径影响。"""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from aimud.llm.prompts import load_prompt
+
+
+@pytest.mark.parametrize(
+    ("layer", "name", "version"),
+    [
+        ("S1", "intent", 1),
+        ("G6", "joint", 1),
+        ("G6", "render", 2),
+        ("M8", "patch", 2),
+        ("M12a", "blind", 1),
+        ("M12a", "interactables", 1),
+        ("M12a", "spoiler", 1),
+        ("M9", "critic", 1),
+    ],
+)
+def test_v2_json_object_prompts(layer, name, version):
+    _, prompt = load_prompt(layer, name, version)
+    assert "JSON" in prompt
+    if name == "render":
+        assert "locked_terms.journals" in prompt and "locked_terms.labels" in prompt
+        assert '"journals":{}、"codex":[]、"act_goals":{}' in prompt
+    if name == "critic":
+        from aimud.contracts.pipeline import CriticReport
+
+        example = next(line for line in prompt.splitlines() if line.startswith("{"))
+        assert CriticReport.model_validate(json.loads(example)).issues[0].refs
 
 
 @pytest.mark.parametrize("version", [1, "1", "v1"])

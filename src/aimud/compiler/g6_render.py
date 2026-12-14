@@ -1,9 +1,11 @@
 """真实前缀上共写笔记和候选。每片经本地代码门后交 M10 按计划顺序合并。"""
 
 import json
+import re
 import unicodedata
 from collections import Counter
 from collections.abc import Sequence
+from itertools import islice
 
 from pydantic_core import to_jsonable_python
 
@@ -45,31 +47,53 @@ def _readable(text: str) -> str:
     )
 
 
-def check_part(job: RenderJob, part: TextRenderBundle) -> None:
-    """键集合、长度、许可词表与可辨认性先在最小重试范围内拦截。"""
+# RenderedVariant.slot 是自由字符串。只回显编号和已知路径，不能把模型正文带进反馈。
+_SLOT = re.compile(
+    r"(?:SC|AC|EV|ED|OV|KN|AT|CX)_[a-z0-9_]{1,61}"
+    r"(?:/(?:first_visit|revisit|label|text|outcome/(?:success|failure|partial)/text"
+    r"|journal|goal_text|title))?"
+)
+
+
+def _check_keys(
+    job: RenderJob, part: TextRenderBundle, fixed_values: list[tuple[str, str]]
+) -> None:
+    problems = []
     expected = Counter(job.slots)
     actual = Counter((v.slot, v.variant_index) for v in part.variants)
-    if expected != actual:
-        missing = list((expected - actual).elements())[:6]
-        extra = sum((actual - expected).values())
-        raise GateError(
-            issues.E_RENDER_INCOMPLETE, f"variants 缺少 {missing}，重复或多余 {extra} 项", job.scope
+    if missing := list(islice(expected - actual, 6)):
+        problems.append(f"缺少 variants (slot, variant_index) {missing}")
+    if extra := actual - expected:
+        slots = [
+            (slot if _SLOT.fullmatch(slot) else "非法槽名", i if i < 1_000_000 else "序号越界")
+            for slot, i in islice(extra, 6)
+        ]
+        problems.append(
+            f"多余或重复 variants (slot, variant_index) {slots}，"
+            "只写 slots 中的每对一次，禁止回传 locked_terms.labels"
         )
+    needed = Counter(row["slot"] for row in job.payload["fixed_slots"])
+    counts = Counter(slot for slot, _ in fixed_values)
+    if missing_fixed := list(islice(needed - counts, 6)):
+        problems.append(f"缺少 fixed 项 {missing_fixed}，按 fixed_slots 补齐")
+    if extra_fixed := list(islice(counts - needed, 6)):
+        problems.append(
+            f"多余或重复 fixed 项 {extra_fixed}，只写 fixed_slots，禁止回传 locked_terms.journals"
+        )
+        if not needed:
+            problems.append("fixed_slots 为空时 journals={}、codex=[]、act_goals={}")
+    if problems:
+        raise GateError(issues.E_RENDER_INCOMPLETE, "；".join(problems), job.scope)
+
+
+def check_part(job: RenderJob, part: TextRenderBundle) -> None:
+    """键集合、长度、许可词表与可辨认性先在最小重试范围内拦截。"""
     fixed = job.payload["fixed_slots"]
     fixed_values = [(f"{k}/journal", v) for k, v in part.journals.items()]
     fixed_values.extend((f"{k}/goal_text", v) for k, v in part.act_goals.items())
     for entry in part.codex:
         fixed_values.extend([(f"{entry.id}/title", entry.title), (f"{entry.id}/text", entry.text)])
-    counts = Counter(slot for slot, _ in fixed_values)
-    needed = Counter(row["slot"] for row in fixed)
-    if counts != needed:
-        missing_fixed = [slot for slot in needed if not counts[slot]]
-        extra = sum((counts - needed).values())
-        raise GateError(
-            issues.E_RENDER_INCOMPLETE,
-            f"固定文本缺少 {missing_fixed[:6]}，重复或多余 {extra} 项",
-            job.scope,
-        )
+    _check_keys(job, part, fixed_values)
     texts = {(v.slot, v.variant_index): v.text for v in part.variants}
     texts.update({(slot, 0): text for slot, text in fixed_values})
     forbidden = [*job.payload["forbidden_terms"], *job.payload["content_prefs"]]
@@ -78,8 +102,13 @@ def check_part(job: RenderJob, part: TextRenderBundle) -> None:
         text = texts[key]
         if not _readable(text):
             raise GateError(issues.E_TEXT_EMPTY, "正文不得为空", key[0], str(key[1]))
-        if text_length(text) > row["limit"]:
-            raise GateError(issues.E_TEXT_LENGTH, f"长度上限 {row['limit']}", key[0], str(key[1]))
+        if (length := text_length(text)) > row["limit"]:
+            raise GateError(
+                issues.E_TEXT_LENGTH,
+                f"当前 {length} 字，长度上限 {row['limit']}",
+                key[0],
+                str(key[1]),
+            )
         if "[DRAFT:" in text:
             raise GateError(issues.E_DRAFT_TEXT, "不得含占位符", key[0], str(key[1]))
         if any(t in text for t in forbidden if t.strip()):
@@ -100,17 +129,35 @@ def check_part(job: RenderJob, part: TextRenderBundle) -> None:
                 continue
             binding = owners.get(_readable(texts[slot, index]))
             if binding and slot not in binding:
-                raise GateError(issues.E_CP_CANDIDATES, "标签使用其他候选的原文", group["id"], slot)
+                raise GateError(
+                    issues.E_CP_CANDIDATES, "标签使用其他候选的原文", group["id"], slot, str(index)
+                )
         for refs in group["screens"]:
             labels = [texts[key] for key in refs]
-            if len({_readable(s) for s in labels}) != len(labels):
-                raise GateError(issues.E_CP_CANDIDATES, "同屏候选不可区分", group["id"])
+            normalized = Counter(_readable(s) for s in labels)
+            if len(normalized) != len(labels):
+                repeated = [key for key in refs if normalized[_readable(texts[key])] > 1]
+                raise GateError(
+                    issues.E_CP_CANDIDATES,
+                    f"同屏候选不可区分 (slot, variant_index) {repeated}",
+                    group["id"],
+                )
             lengths = [text_length(s) for s in labels]
             if 10 * max(lengths) > 13 * min(lengths):
-                raise GateError(issues.E_CP_ASYMMETRIC, f"同屏字数不对称 {lengths}", group["id"])
+                sizes = [(*key, n) for key, n in zip(refs, lengths, strict=True)]
+                raise GateError(
+                    issues.E_CP_ASYMMETRIC,
+                    f"同屏字数不对称 (slot, variant_index, 字数) {sizes}，最长须 ≤ 最短 × 1.3",
+                    group["id"],
+                )
         keys = group["prefix"]["journals"]
         if len(keys) > 1 and len({_readable(part.journals[k]) for k in keys}) == 1:
-            raise GateError(issues.E_RENDER_INCOMPLETE, "真实前缀中的笔记全部雷同", group["id"])
+            notes = [(f"{k}/journal", 0) for k in keys]
+            raise GateError(
+                issues.E_RENDER_INCOMPLETE,
+                f"真实前缀中的笔记全部雷同 (slot, variant_index) {notes}",
+                group["id"],
+            )
     sampled = set(job.payload.get("sampled_labels", []))
     labels = [texts[key] for key in job.slots if key in sampled]
     labels.extend(
@@ -121,7 +168,10 @@ def check_part(job: RenderJob, part: TextRenderBundle) -> None:
     for entity, names in job.payload.get("interactables", {}).items():
         if not any(name.strip() and name in label for name in names for label in labels):
             raise GateError(
-                issues.E_INTERACTABLE_UNCOVERED, "标签缺少实体名称或别名", job.scope, entity
+                issues.E_INTERACTABLE_UNCOVERED,
+                "请在 sampled=true 的标签补入实体名称或别名",
+                job.scope,
+                entity,
             )
 
 
