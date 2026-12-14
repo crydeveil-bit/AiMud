@@ -16,12 +16,12 @@ DEFAULT_MAX_TOKENS = 8192
 
 # 盲测与 G6 共用 mid 端点。按提示词用途区分，给 G6 的思考和正文共留足空间。
 _OUTPUT_LIMITS = {
-    "M12a/blind": 2048,
-    "M12a/interactables": 4096,
-    "M12a/spoiler": 4096,
-    "M9/critic": 16384,
-    "G6/joint": 32768,
-    "G6/render": 32768,
+    "M12a/blind": (2048, 4096),
+    "M12a/interactables": (4096,),
+    "M12a/spoiler": (4096,),
+    "M9/critic": (16384, 24576, 32768),
+    "G6/joint": (32768,),
+    "G6/render": (32768,),
 }
 
 
@@ -36,12 +36,13 @@ def resolve_output_limit(
     if output_limit is not None and (type(output_limit) is not int or output_limit <= 0):
         raise ValueError("output_limit 必须是正整数")
     purpose = re.sub(r"\.v[1-9][0-9]*\Z", "", prompt_version)
-    purpose_limit = _OUTPUT_LIMITS.get(purpose)
+    # 仅明确的 length/max_tokens 计数，普通格式纠错沿用原档。
+    steps = _OUTPUT_LIMITS.get(purpose)
     if purpose == "S1/intent" and endpoint.max_tokens is None:
-        purpose_limit = 32768
+        steps = (32768,)
     elif prompt_version == "M8/patch.v2":
-        # 仅文本补丁按本次调用的明确截断次数升档，结构补丁独立走 M8/structural。
-        purpose_limit = (4096, 8192, 16384)[min(truncations, 2)]
+        steps = (4096, 8192, 16384)
+    purpose_limit = steps[min(truncations, len(steps) - 1)] if steps else None
     limits = (purpose_limit, endpoint.max_tokens, output_limit)
     return min((value for value in limits if value is not None), default=DEFAULT_MAX_TOKENS)
 

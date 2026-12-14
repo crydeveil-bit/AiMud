@@ -12,6 +12,7 @@ from aimud.compiler.planner.fixtures import four_acts
 from aimud.compiler.planner.lowering import materialize
 from aimud.contracts.config import SMALL_SCALE, release_metrics_config
 from aimud.contracts.constants import CONTRACTS_VERSION
+from aimud.contracts.enums import ScaleTier
 from aimud.contracts.freeze import freeze, load_frozen, scenario_sha256
 from aimud.contracts.llm import LLMConfig, ProviderEndpoint
 from aimud.contracts.meta import DEFAULT_META_CONFIG as CONFIG
@@ -27,6 +28,7 @@ from aimud.contracts.play import project_for_play
 from aimud.contracts.scenario import Provenance, Scenario
 from aimud.contracts.state import build_index
 from aimud.critic import review_with_stats
+from aimud.critic.reviewer import _restore_review_input, _review_input
 from aimud.llm import DefaultLLMClient, FakeLLMClient, StructuredOutputError, load_prompt
 from aimud.meta import create_profile
 from aimud.runtime.loader import load_scenario
@@ -38,6 +40,7 @@ from aimud.validator import check_menu_plan, validate
 
 ROOT = Path(__file__).resolve().parents[2]
 LIVE = ROOT / "docs/reports/live-compile-2026-12-14/v2-live-small-s1"
+FROZEN = LIVE.with_name("v2-live-small-s1-frozen")
 NOW = "2026-12-14T00:00:00Z"
 
 
@@ -60,12 +63,14 @@ def _issue(*refs: str) -> dict:
     )
 
 
-def _sse(response: dict) -> tuple[int, bytes]:
+def _sse(response: dict, finish: str = "stop") -> tuple[int, bytes]:
     chunk = {
         "choices": [
             {
-                "delta": {"content": json.dumps(response, ensure_ascii=False)},
-                "finish_reason": "stop",
+                "delta": {
+                    "content": json.dumps(response, ensure_ascii=False) if finish == "stop" else ""
+                },
+                "finish_reason": finish,
             }
         ],
         "usage": {"prompt_tokens": 100, "completion_tokens": 100},
@@ -73,10 +78,7 @@ def _sse(response: dict) -> tuple[int, bytes]:
     return 200, ("data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n").encode()
 
 
-@pytest.mark.parametrize("name", ["original", "latest", "three", "four"])
-def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, monkeypatch, tmp_path):
-    sc = _story(name)
-    before = scenario_sha256(sc)
+def _offline_client(monkeypatch, tmp_path, transport):
     endpoint = ProviderEndpoint(
         adapter="openai_compatible",
         base_url="https://offline.invalid/v1",
@@ -89,11 +91,19 @@ def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, mon
         thinking="enabled",
         reasoning_effort="high",
         max_tokens=32768,
+        stream_deadline_sec=480,
     )
     monkeypatch.setenv(endpoint.api_key_env, uuid4().hex)
     config = LLMConfig(
         tiers={"strong": endpoint}, log_dir=str(tmp_path), run_budget_usd=1, batch_budget_usd=1
     )
+    return DefaultLLMClient(config, transport=transport)
+
+
+@pytest.mark.parametrize("name", ["original", "latest", "three", "four"])
+def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, monkeypatch, tmp_path):
+    sc = _story(name)
+    before = scenario_sha256(sc)
     cp = sc.structure.archetype_data.choice_points[-1]
     action = cp.candidates[0].action
     note = sc.qualities.knowledge[-1].id
@@ -106,7 +116,7 @@ def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, mon
         summary=summary,
     )
     transport = Mock(return_value=_sse(reply))
-    client = DefaultLLMClient(config, transport=transport)
+    client = _offline_client(monkeypatch, tmp_path, transport)
     report, dropped = review_with_stats(sc, llm_client=client, run_id="offline")
     assert dropped == 1 and report.summary == summary
     (issue,) = report.issues
@@ -122,9 +132,64 @@ def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, mon
     assert (
         json.loads(system.removeprefix(prompt).split("\n")[-1]) == CriticReport.model_json_schema()
     )
-    assert Scenario.model_validate_json(user) == sc and scenario_sha256(sc) == before
+    assert _restore_review_input(user) == sc and scenario_sha256(sc) == before
     if name in ("three", "four"):
-        assert len(user.encode()) < len(sc.model_dump_json(by_alias=True).encode())
+        previous = sc.model_dump_json(by_alias=True, exclude_defaults=True)
+        assert len(user.encode()) < 0.75 * len(previous.encode())
+    else:
+        assert Scenario.model_validate_json(user) == sc
+
+
+def test_medium_view_preserves_checks_variants_and_distinct_authors_notes():
+    # 三幕压力样本的动作都是单结果。再用含检定的三幕夹具测同一套中档简写。
+    source = Scenario.model_validate_json((ROOT / "fixtures/acts/positive_3acts.json").read_bytes())
+    sc = source.model_copy(
+        update={"meta": source.meta.model_copy(update={"scale": ScaleTier.medium})}
+    )
+    action = next(a for scene in sc.scenes for a in scene.actions if len(a.outcomes) > 1)
+    message = _review_input(sc)
+    wire = json.loads(message)
+    row = next(a for s in wire["scenes"] for a in s["actions"] if a["id"] == action.id)
+    assert "success" not in row and len(row["outcomes"]) == len(action.outcomes)
+    assert row["check"] == action.check.model_dump(mode="json")
+    assert _restore_review_input(message).model_dump_json(by_alias=True) == sc.model_dump_json(
+        by_alias=True
+    )
+
+
+def test_first_frozen_review_raises_limit_and_keeps_all_ten_findings(monkeypatch, tmp_path):
+    catalog = Catalog.model_validate_json((ROOT / "fixtures/catalog/v1.frozen.json").read_bytes())
+    frozen = load_frozen((FROZEN / "frozen.json").read_text(encoding="utf-8"), catalog=catalog)
+    actual = json.loads(next((FROZEN / "G7").glob("09-*.json")).read_bytes())["content"]
+    report = CriticReport.model_validate(actual["critic"])
+    # 归档只有一次逻辑请求，但实际流式输出两次耗尽限制，第三次才有正文。
+    events = [json.loads(row) for row in (FROZEN / "events.jsonl").read_bytes().splitlines()]
+    (key,) = [e["request"] for e in events if e.get("prompt") == "M9/critic.v1"]
+    attempts = [e for e in events if e.get("request") == key and e.get("phase") == "attempt"]
+    assert [e["finish_reason"] for e in attempts] == ["length", "length", "stop"]
+    assert all(e["output_limit"] == 16384 and not e["output_length"] for e in attempts[:2])
+    transport = Mock(side_effect=[_sse(actual["critic"], e["finish_reason"]) for e in attempts])
+    client = _offline_client(monkeypatch, tmp_path, transport)
+    kept, dropped = review_with_stats(frozen.scenario, llm_client=client, run_id="frozen")
+    assert kept == report and dropped == actual["dropped_issues"] == 0
+    assert len(kept.issues) == 10 and sum(i.severity == "error" for i in kept.issues) == 5
+    wires = [json.loads(call.args[0].data) for call in transport.call_args_list]
+    assert [w["max_tokens"] for w in wires] == [16384, 24576, 32768]
+    assert all(log.tier == "strong" for log in client.logs)
+    system, user = [m["content"] for m in wires[0]["messages"]]
+    assert Scenario.model_validate_json(user) == frozen.scenario
+    assert all(
+        term in system
+        for term in ("最早可达行动", "所有入口", "尚未出场", "至多 10 条", "禁止建议用知识")
+    )
+    # 真实脚本含标签条件变体和独立的叙事种子，强制走中档编码再还原。
+    sc = frozen.scenario
+    medium = sc.model_copy(update={"meta": sc.meta.model_copy(update={"scale": ScaleTier.medium})})
+    compact = _review_input(medium)
+    assert _restore_review_input(compact) == medium
+    stamp = json.loads(compact)["scenes"][0]["actions"][0]
+    assert len(stamp["label"]) == 2 and stamp["label"][0]["when"]
+    assert stamp["success"]["narration_seed"] != stamp["success"]["text"]
 
 
 def test_invalid_critic_cannot_silently_become_a_clean_report():

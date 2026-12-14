@@ -149,6 +149,29 @@ def test_only_explicit_truncation_upgrades_text_patch(tmp_path):
     assert limits == [4096, 4096, 8192, 8192]
 
 
+@pytest.mark.parametrize(
+    "prompt,ceiling,requested,limits",
+    [
+        ("M12a/blind.v1", 32768, None, [2048, 4096, 4096]),
+        ("M12a/blind.v1", 3000, None, [2048, 3000, 3000]),
+        ("M9/critic.v1", 32768, 26000, [16384, 24576, 26000]),
+        ("M9/critic.v1", 18000, None, [16384, 18000, 18000]),
+    ],
+)
+def test_review_truncation_stays_in_budget_and_resets(tmp_path, prompt, ceiling, requested, limits):
+    cfg = config(tmp_path, max_tokens=ceiling, output_usd_per_mtok=2)
+    transport = Mock(side_effect=[ok(finish="length"), ok(finish="max_tokens"), ok(), ok()])
+    client = DefaultLLMClient(cfg, transport=transport)
+    call(client, retries=2, prompt=prompt, output_limit=requested)
+    call(client, prompt=prompt)
+    held = [r for r in read_audit(tmp_path) if r["event"] == "reserved"]
+    assert [r["output_limit"] for r in held] == [*limits, limits[0]]
+    for reservation, sent in zip(held, transport.call_args_list, strict=True):
+        limit = json.loads(sent.args[0].data)["max_tokens"]
+        assert limit == reservation["output_limit"]
+        assert reservation["estimate_usd"] == limit * 2 / 1e6
+
+
 def test_text_patch_rechecks_budget_before_sending_larger_retry(tmp_path):
     cfg = config(tmp_path, run=0.01, max_tokens=32768, output_usd_per_mtok=2)
     transport = Mock(return_value=ok(finish="length"))

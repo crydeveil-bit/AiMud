@@ -1,11 +1,60 @@
 """G7 只读审校。以剧本中实际声明的 ID 核实模型引用。"""
 
+import json
+
 from aimud.contracts.enums import ScaleTier
 from aimud.contracts.llm import LLMClient
 from aimud.contracts.pipeline import CriticReport
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.validator.static import _all_defined_ids
+
+# 仅供 M9 阅读的中档简写，和 critic.v1 的说明一致。不能作为 Scenario 或游玩包落盘。
+_ACTION_DEFAULTS = {"visible_when": {"op": "true"}, "repeat": "repeatable", "time_cost": 1}
+
+
+def _review_input(sc: Scenario) -> str:
+    """保留同场的动作、结果和效果。只合并重复值，条件变体不展平。"""
+    if sc.meta.scale != ScaleTier.medium:
+        return sc.model_dump_json(by_alias=True)
+    story = sc.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    for scene in story["scenes"]:
+        for action in scene["actions"]:
+            for key, value in _ACTION_DEFAULTS.items():
+                if action[key] == value:
+                    del action[key]
+            label = action["label"]
+            if len(label) == 1 and label[0].keys() == {"text"}:
+                action["label"] = label[0]["text"]
+            for _, block in action["outcomes"]:
+                variants = block["text"]
+                if len(variants) == 1 and variants[0].keys() == {"text"}:
+                    block["text"] = variants[0]["text"]
+                    if block["narration_seed"] == block["text"]:
+                        del block["narration_seed"]
+            if len(action["outcomes"]) == 1 and action["outcomes"][0][0] == "success":
+                action["success"] = action.pop("outcomes")[0][1]
+    return json.dumps(story, ensure_ascii=False, separators=(",", ":"))
+
+
+def _restore_review_input(message: str) -> Scenario:
+    """审计用逆变换。补回压缩项后仍须通过正式契约。"""
+    story = json.loads(message)
+    if story["meta"]["scale"] != ScaleTier.medium:
+        return Scenario.model_validate(story)
+    for scene in story["scenes"]:
+        for action in scene["actions"]:
+            for key, value in _ACTION_DEFAULTS.items():
+                action.setdefault(key, value)
+            if isinstance(action["label"], str):
+                action["label"] = [{"text": action["label"]}]
+            if "success" in action:
+                action["outcomes"] = [["success", action.pop("success")]]
+            for _, block in action["outcomes"]:
+                if isinstance(block["text"], str):
+                    block.setdefault("narration_seed", block["text"])
+                    block["text"] = [{"text": block["text"]}]
+    return Scenario.model_validate(story)
 
 
 def review_with_stats(
@@ -19,10 +68,7 @@ def review_with_stats(
         layer="G7",
         tier="strong",
         system_prompt=prompt,
-        # 中档保留整剧与全部跨幕引用，只省略能由 Scenario 无损恢复的默认字段。
-        user_prompt=sc.model_dump_json(
-            by_alias=True, exclude_defaults=sc.meta.scale == ScaleTier.medium
-        ),
+        user_prompt=_review_input(sc),
         prompt_version=version,
     ).parsed
     known = frozenset(_all_defined_ids(sc))
