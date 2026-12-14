@@ -1,0 +1,55 @@
+{
+  "run_id": "live_v2_medium_s1_v4",
+  "commit": "241ec1c",
+  "status": "frozen",
+  "totals": {
+    "attempts": 167,
+    "ok": 165,
+    "schema_retry": 2,
+    "other_fail": 0,
+    "input_tokens": 466006,
+    "output_tokens": 284947,
+    "cache_read_tokens": 262272,
+    "cost_usd": 0.40463,
+    "latency_ms": 1268279,
+    "cache_hit_rate": 0.5628
+  },
+  "by_layer": {
+    "G1": {
+      "attempts": 2,
+      "ok": 1,
+      "schema_retry": 1,
+      "other_fail": 0,
+      "input_tokens": 9083,
+      "output_tokens": 53439,
+      "cache_read_tokens": 4608,
+      "cost_usd": 0.065497,
+      "latency_ms": 227578,
+      "cache_hit_rate": 0.5073
+    },
+    "G6": {
+      "attempts": 32,
+      "ok": 32,
+      "schema_retry": 0,
+      "other_fail": 0,
+      "input_tokens": 276603,
+      "output_tokens": 171140,
+      "cache_read_tokens": 171392,
+      "cost_usd": 0.23796,
+      "latency_ms": 684973,
+      "cache_hit_rate": 0.6196
+    },
+    "G7": {
+      "attempts": 133,
+      "ok": 132,
+      "schema_retry": 1,
+      "other_fail": 0,
+      "input_tokens": 180320,
+      "output_tokens": 60368,
+      "cache_read_tokens": 86272,
+      "cost_usd": 0.101174,
+      "latency_ms": 355728,
+      "cache_hit_rate": 0.4784
+    }
+  }
+}
