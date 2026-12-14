@@ -194,3 +194,57 @@ def test_budget_tracks_actual_render_turn_combinations(case):
     rows = overlong_turns(assemble_scenario(draft.content, combine_parts(parts)), analysis)
     assert rows[0]["count"] == 500 and rows[0]["chars"] == 440
     assert [(s["slot"], s["variant_index"]) for s in rows[0]["slots"]] == list(refs)
+
+
+def test_fixed_journal_ids_in_joint_and_global_payloads(case):
+    original, graph, _, _ = case
+    data = original.content.model_copy(deep=True)
+    data.qualities.knowledge.append(
+        data.qualities.knowledge[0].model_copy(update={"id": "KN_extra"})
+    )
+    draft = original.model_copy(update={"content": data, "content_hash": content_digest(data)})
+    analysis = analyzed(materialize_structural_preview(data))
+    jobs = render_jobs(draft, graph, analysis, catalog=CATALOG)
+    for job, expected in [(jobs[0], "KN_mark"), (jobs[-1], "KN_extra")]:
+        output = render(to_jsonable_python(job.payload))
+        client = FakeLLMClient([output])
+        reply = render_part(job, llm_client=client, run_id="offline")
+        payload = json.loads(client.calls[0].user_prompt)
+        rows = payload["fixed_slots"]
+        keys = [row["knowledge"] for row in rows if row["slot"].endswith("/journal")]
+        assert keys == [expected] == list(reply.parsed.journals)
+        assert all(
+            row["slot"] == row["knowledge"] + "/journal" for row in rows if "knowledge" in row
+        )
+
+
+@pytest.mark.parametrize(
+    ("layer", "name", "version"), [("G6", "joint", 1), ("G6", "render", 2), ("M8", "patch", 2)]
+)
+def test_prompt_examples_are_valid_and_use_raw_knowledge_ids(layer, name, version):
+    from pydantic import ValidationError
+
+    from aimud.contracts.patch import PatchSet, SetJournal
+    from aimud.llm import load_prompt
+
+    _, prompt = load_prompt(layer, name, version)
+    examples = [json.loads(line) for line in prompt.splitlines() if line.startswith("{")]
+    assert "禁止" in prompt and "/journal 后缀" in prompt
+    if layer == "M8":
+        patches = [PatchSet.model_validate(example) for example in examples]
+        notes = [op for p in patches for op in p.ops if isinstance(op, SetJournal)]
+        assert notes and all("/" not in op.knowledge for op in notes)
+        return
+    bundles = [TextRenderBundle.model_validate(example) for example in examples]
+    assert any(b.journals for b in bundles)
+    if name == "joint":
+        assert all(b.variants and b.journals and not b.codex and not b.act_goals for b in bundles)
+    else:
+        assert any(b.act_goals and b.codex for b in bundles)
+    for bundle in bundles:
+        for key in bundle.journals:
+            assert "/" not in key and key.startswith("KN_")
+            bad = bundle.model_dump()
+            bad["journals"][key + "/journal"] = bad["journals"].pop(key)
+            with pytest.raises(ValidationError):
+                TextRenderBundle.model_validate(bad)

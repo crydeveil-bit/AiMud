@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from aimud.contracts import issues
 from aimud.contracts.llm import (
     BudgetLimitExceeded,
     LLMCallLog,
@@ -14,7 +15,7 @@ from aimud.contracts.llm import (
     LLMConfig,
     ProviderEndpoint,
 )
-from aimud.contracts.pipeline import TickPlan
+from aimud.contracts.pipeline import TextRenderBundle, TickPlan
 from aimud.llm import (
     AdapterError,
     BatchBudget,
@@ -174,6 +175,40 @@ def test_extra_field_does_not_leak_into_feedback_or_logs(tmp_path, monkeypatch):
     assert "extra_forbidden" in feedback
     for text in (feedback, response.model_dump_json(), _persisted(tmp_path)[0].error_summary):
         assert marker not in text and "Authorization" not in text
+
+
+@pytest.mark.parametrize("prompt", ["G6/joint.v1", "G6/render.v2"])
+def test_journals_key_failure_retries_with_bare_id_instructions(tmp_path, prompt):
+    # 离线复现将 fixed_slots 路径直接用作 journals 键。非法键必须拒收且不得回显。
+    marker = uuid4().hex
+    text = "来访登记簿的骑缝章少了右半边。"
+    invalid = {f"KN_{marker}_{i}/journal": text for i in range(6)}
+    bundle = {"variants": [], "act_goals": {}}
+    fixed = {"KN_hall__stamp": text}
+    client = FakeLLMClient(
+        [bundle | {"journals": invalid}, bundle | {"journals": fixed}], log_dir=tmp_path
+    )
+    response = client.generate_structured(
+        TextRenderBundle,
+        run_id="g6-offline",
+        layer="G6",
+        tier="mid",
+        prompt_version=prompt,
+        system_prompt="按范围渲染。",
+        user_prompt=(
+            '{"fixed_slots":[{"slot":"KN_hall__stamp/journal","knowledge":"KN_hall__stamp"}]}'
+        ),
+        max_retries=1,
+    )
+    assert response.attempts == 2 and response.parsed.journals == fixed
+    first, second = response.logs
+    assert (first.status, second.status) == ("schema_retry", "ok")
+    hint = first.error_summary
+    assert hint.count(f"$.journals:{issues.E_ID_FORMAT}") == 1
+    assert "去掉 /journal" in hint and '{"KN_x":"笔记"}' in hint
+    assert hint in client.calls[1].user_prompt
+    assert marker not in client.calls[1].user_prompt
+    assert all(marker not in path.read_text() for path in tmp_path.iterdir())
 
 
 def test_run_budget_checked_before_retry_and_isolated_per_run(tmp_path):

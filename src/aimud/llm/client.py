@@ -31,7 +31,14 @@ from aimud.llm.adapters import (
     Transport,
     _schema_nodes,
 )
-from aimud.llm.budget import Attempt, BatchBudget, _usd, recover_balances
+from aimud.llm.budget import (
+    DEFAULT_MAX_TOKENS,
+    Attempt,
+    BatchBudget,
+    _usd,
+    recover_balances,
+    resolve_output_limit,
+)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -52,6 +59,7 @@ class Request:
     temperature: float | None
     attempt: int = 1
     prefer_json: bool = False
+    output_limit: int = DEFAULT_MAX_TOKENS
 
 
 class StructuredOutputError(ValueError):
@@ -136,6 +144,10 @@ _JSON_HINT = (
     "$:json_invalid 只输出一个严格合法的 JSON 对象。字符串内对白用「」或“”，"
     '不要使用未转义的英文双引号 "。不要附加说明或 Markdown。'
 )
+_JOURNAL_KEY_HINT = (
+    f"$.journals:{issues.E_ID_FORMAT} 键只抄本批 fixed_slots 笔记项的 knowledge 纯编号。"
+    '槽位 KN_x/journal 应写成 {"KN_x":"笔记"}，去掉 /journal，不加 #0。'
+)
 
 
 def _parse[T: BaseModel](
@@ -172,10 +184,17 @@ def _parse[T: BaseModel](
         def safe_key(key: str | int) -> str:
             return str(key) if isinstance(key, int) or key in names else "*"
 
-        summaries = []
-        for error in errors[:12]:
-            path = ".".join(["$", *map(safe_key, error["loc"])])
+        summaries: list[str] = []
+        for error in errors:
+            if len(summaries) >= 12:
+                break
+            loc = error["loc"]
             code = error["type"]
+            if code == issues.E_ID_FORMAT and loc[:1] == ("journals",) and loc[-1] == "[key]":
+                if _JOURNAL_KEY_HINT not in summaries:
+                    summaries.append(_JOURNAL_KEY_HINT)
+                continue
+            path = ".".join(["$", *map(safe_key, loc)])
             message = _safe_message(code, error["msg"])
             summaries.append(f"{path}:{code} {message}".rstrip())
         return None, " | ".join(summaries)[:1000]
@@ -321,6 +340,7 @@ class DefaultLLMClient:
         prompt_version: str,
         max_retries: int = 3,
         temperature: float | None = None,
+        output_limit: int | None = None,
     ) -> LLMResponse[T]:
         logs: list[LLMCallLog] = []
         self._local.logs = logs
@@ -328,9 +348,20 @@ class DefaultLLMClient:
         if max_retries < 0:
             raise ValueError("max_retries 不得为负")
         endpoint = self.config.tiers[tier]
+        limit = resolve_output_limit(endpoint, prompt_version, output_limit)
+        # 仅替换本次调用的端点副本，重试和协议降级均沿用同一上限，避免并发串改。
+        endpoint = endpoint.model_copy(update={"max_tokens": limit})
         call_id = uuid4().hex
         req = Request(
-            schema, run_id, layer, tier, system_prompt, user_prompt, prompt_version, temperature
+            schema,
+            run_id,
+            layer,
+            tier,
+            system_prompt,
+            user_prompt,
+            prompt_version,
+            temperature,
+            output_limit=limit,
         )
         tried_json = False
         for attempt in range(1, min(3, max_retries) + 2):

@@ -8,7 +8,7 @@ from typing import Any
 
 from aimud.contracts.llm import LLMConfig, ModelTier, ProviderEndpoint
 from aimud.llm.adapters import Completion
-from aimud.llm.budget import DEFAULT_MAX_TOKENS, Attempt, BatchBudget
+from aimud.llm.budget import Attempt, BatchBudget
 from aimud.llm.client import DefaultLLMClient, Request
 
 type Responses = (
@@ -59,10 +59,10 @@ class FakeLLMClient(DefaultLLMClient):
         )
 
     def _send(self, endpoint: ProviderEndpoint, req: Request) -> Completion:
-        # 离线桩没有 HTTP 载荷，仍按配置模拟保守预占。回调在锁外运行。
+        # 离线桩没有 HTTP 载荷，按本次请求的实际输出上限预占。回调在锁外运行。
         audit: Attempt = self._local.audit
         size = len(req.user_prompt.encode()) + len(req.system_prompt.encode())
-        audit.begin("offline", size, endpoint.max_tokens or DEFAULT_MAX_TOKENS)
+        audit.begin("offline", size, req.output_limit)
         with self.batch.lock:
             self.calls.append(req)
             result: Any = self._callback

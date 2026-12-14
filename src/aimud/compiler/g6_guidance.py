@@ -167,6 +167,10 @@ def render_jobs(
         fixed = [
             row for key, row in rules.items() if key not in expected and writer(key[0]) == scope
         ]
+        # 保留 slot 供定位和本地门禁使用。模型可直接复制与 M8 一致的纯知识编号。
+        for row in fixed:
+            if row["slot"].endswith("/journal"):
+                row["knowledge"] = row["slot"].removesuffix("/journal")
         journals = [k for k in sc.qualities.knowledge if journal_owner.get(k.id, "global") == scope]
         rows = [rules[key] for key in slots]
         permitted = {f for row in [*rows, *fixed] for f in row["allowed_facts"] or []}

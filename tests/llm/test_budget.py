@@ -14,6 +14,7 @@ from aimud.llm import (
     AdapterError,
     BatchBudget,
     DefaultLLMClient,
+    FakeLLMClient,
     OpenAICompatibleAdapter,
     StructuredOutputError,
 )
@@ -44,16 +45,17 @@ def config(path, *, run=100, batch=100, **overrides):
     )
 
 
-def call(client, run="a", retries=0):
+def call(client, run="a", retries=0, *, prompt="G6/render.v1", output_limit=None):
     return client.generate_structured(
         TickPlan,
         run_id=run,
-        layer="G6",
+        layer="G7" if prompt.startswith("M12a/") else "G6",
         tier="mid",
         max_retries=retries,
-        prompt_version="G6/render.v1",
+        prompt_version=prompt,
         system_prompt="system " + SECRET,
         user_prompt="test " + SECRET,
+        output_limit=output_limit,
     )
 
 
@@ -72,6 +74,116 @@ def read_audit(directory):
         for path in directory.glob("*.audit")
         for line in path.read_text().splitlines()
     ]
+
+
+@pytest.mark.parametrize(
+    "prompt,ceiling,requested,expected",
+    [
+        ("M12a/blind.v1", 65536, None, 2048),
+        ("M12a/blind.v2", None, 8192, 2048),
+        ("M12a/blind.v1", 1024, None, 1024),
+        ("M12a/interactables.v1", 65536, None, 4096),
+        ("M12a/spoiler.v1", None, None, 4096),
+        ("G6/joint.v1", 16384, 32768, 16384),
+        ("G6/render.v2", 65536, None, 32768),
+        ("G6/render.v2", None, 16384, 16384),
+        ("G6/joint.v1", 8192, None, 8192),
+        ("S1/intent.v1", 65536, None, 65536),
+        ("M12a/blindness.v1", None, None, 8192),
+    ],
+)
+def test_fake_reserves_actual_limit_across_l0(tmp_path, prompt, ceiling, requested, expected):
+    cfg = config(tmp_path, max_tokens=ceiling, output_usd_per_mtok=2)
+    client = FakeLLMClient([{}, VALID], config=cfg)
+    assert call(client, retries=1, prompt=prompt, output_limit=requested).attempts == 2
+    assert [req.output_limit for req in client.calls] == [expected, expected]
+    events = client.last_call_events()
+    assert [row["event"] for row in events] == ["reserved", "attempt"] * 2
+    assert {row["output_limit"] for row in events} == {expected}
+    assert {row["estimate_usd"] for row in events} == {expected * 2 / 1e6}
+    assert cfg.tiers["mid"].max_tokens == ceiling
+
+
+@pytest.mark.parametrize("limit", [True, False, -1, 0, 0.5, "2048"])
+def test_invalid_limit_rejected_before_reservation(tmp_path, limit):
+    transport = Mock()
+    client = DefaultLLMClient(config(tmp_path), transport=transport)
+    with pytest.raises(ValueError, match="output_limit"):
+        call(client, output_limit=limit)
+    transport.assert_not_called()
+    assert not client.last_call_events() and not client.batch.reserved
+
+
+def test_g6_limit_applies_to_thinking_and_all_wire_modes(tmp_path):
+    cfg = config(
+        tmp_path,
+        max_tokens=65536,
+        input_usd_per_mtok=1,
+        output_usd_per_mtok=2,
+        thinking="enabled",
+        reasoning_effort="high",
+        stream=True,
+    )
+    transport = Mock(side_effect=[(400, b""), (400, b""), ok()])
+    client = DefaultLLMClient(cfg, transport=transport)
+    call(client, prompt="G6/joint.v1")
+    wires = [r for r in client.last_call_events() if r["event"] == "reserved"]
+    assert [r["mode"] for r in wires] == ["tools_raw", "tools_simplified", "json_object"]
+    for row, sent in zip(wires, transport.call_args_list, strict=True):
+        data = sent.args[0].data
+        payload = json.loads(data)
+        assert payload["thinking"] == {"type": "enabled"}
+        assert payload["reasoning_effort"] == "high" and payload["stream"] is True
+        assert payload["max_tokens"] == row["output_limit"] == 32768
+        assert row["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(data), 32768)
+    assert cfg.tiers["mid"].max_tokens == 65536
+
+
+def test_anthropic_uses_single_call_limit_for_wire_and_reservation(tmp_path):
+    cfg = config(tmp_path, adapter="anthropic", max_tokens=32768, output_usd_per_mtok=2)
+    response = {
+        "content": [{"type": "tool_use", "input": json.loads(VALID)}],
+        "usage": {"input_tokens": 3, "output_tokens": 2},
+        "stop_reason": "tool_use",
+    }
+    transport = Mock(return_value=(200, json.dumps(response).encode()))
+    client = DefaultLLMClient(cfg, transport=transport)
+    call(client, prompt="M12a/spoiler.v1", output_limit=3072)
+    data = transport.call_args.args[0].data
+    wire = client.last_call_events()[0]
+    assert json.loads(data)["max_tokens"] == wire["output_limit"] == 3072
+    assert wire["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(data), 3072)
+
+
+def test_four_blind_calls_fit_shared_budget_and_fifth_cannot_send(tmp_path):
+    barrier = Barrier(5, timeout=5)
+    release = Event()
+
+    def transport(req, timeout):
+        assert json.loads(req.data)["max_tokens"] == 2048
+        barrier.wait()
+        assert release.wait(5)
+        return ok()
+
+    budget = 4 * 2048 * 2 / 1e6
+    cfg = config(tmp_path, run=budget, batch=budget, max_tokens=65536, output_usd_per_mtok=2)
+    client = DefaultLLMClient(cfg, transport=transport)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        tasks = [pool.submit(call, client, prompt="M12a/blind.v1") for _ in range(4)]
+        try:
+            barrier.wait()
+            assert client.batch.reserved["a"] == budget
+            assert client.batch.remaining(cfg, "a") == (0, 0)
+            with pytest.raises(BudgetLimitExceeded):
+                call(client, prompt="M12a/blind.v1")
+        finally:
+            release.set()
+        assert all(t.result().attempts == 1 for t in tasks)
+    assert cfg.tiers["mid"].max_tokens == 65536
+    assert client.batch.reserved["a"] == client.pending_usd("a") == 0
+    assert client.batch.total_usd == 4 * 3 * 2 / 1e6
+    held = [e for e in read_audit(tmp_path) if e["event"] == "reserved"]
+    assert [r["output_limit"] for r in held] == [2048] * 4
 
 
 def test_transport_does_not_hold_batch_lock_and_exceptions_belong_to_caller(tmp_path):
@@ -256,8 +368,8 @@ def test_crash_after_sending_keeps_reservation_and_actual_wire_bound(tmp_path):
     client = DefaultLLMClient(cfg, transport=send)
     call(client)
     wire = read_audit(tmp_path)[0]
-    assert json.loads(sent[0])["max_tokens"] == wire["output_limit"] == 8192
-    assert wire["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(sent[0]), 8192)
+    assert json.loads(sent[0])["max_tokens"] == wire["output_limit"] == 32768
+    assert wire["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(sent[0]), 32768)
     assert wire["estimate_usd"] > len(sent[0]) * 5 / 1e6
     # 仅保留发送前落盘的预占，模拟进程丢失。
     next(tmp_path.glob("*.audit")).write_text(json.dumps(wire) + "\n")
