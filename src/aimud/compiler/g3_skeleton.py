@@ -205,7 +205,15 @@ def _contracts(
         + max(Counter(d.target_id for d in duties[s]).values(), default=0)
         for s in graph
     ]
-    budgets = _fit([(n, actions[1]) for n in floors], actions)
+    # 7 是同时可选数的目标上界，不是行为定义数的硬限制。先保留结构刚需。
+    caps = [max(n, 7) for n in floors]
+    if sum(caps) < actions[0]:
+        # 总量不得削减。优先让消费后会消失的候选承接超额，且只分配必需的总量。
+        caps = [max(n, 7 + counts[s]) for n, s in zip(floors, graph, strict=True)]
+        if sum(caps) < actions[0]:
+            caps = [actions[0]] * len(graph)
+        actions = (actions[0], actions[0])
+    budgets = _fit(list(zip(floors, caps, strict=True)), actions)
     contracts = []
     q = plan.global_qualities
     irr_left = max(
@@ -265,8 +273,10 @@ def build_topology_skeleton(
     normal: dict[str, list[str]] = {}
     graphs: dict[str, dict[str, list[ExitSpec]]] = {}
     owners: dict[str, str] = {}
-    for act, (lo, hi) in zip(acts, scenes, strict=True):
-        n = rng.randint(lo, hi)
+    for act, (lo, hi), (minimum, _) in zip(acts, scenes, actions, strict=True):
+        # 用全剧配平后的行为下限选场景，尽量每场 6 项，给 G4 留一项余量。
+        preferred = min(hi, (minimum + 5) // 6)
+        n = max(preferred, rng.randint(lo, hi))
         interrupt = f"SC_a{act.order}_i" if n > len(act.entry_slots) else None
         names = [f"SC_a{act.order}_n{i}" for i in range(n - int(interrupt is not None))]
         normal[act.id] = names

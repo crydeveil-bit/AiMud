@@ -343,3 +343,10 @@ def test_global_refs_fail_before_scene_generation(case, code):
         events.append(dict(events[0], id="EV_extra", kind="tier_cross", act=None))
     with pytest.raises(GateError, match=code):
         _generate(plan)
+
+
+def test_dense_action_budget_is_advisory():
+    plan = macro()
+    plan["acts"][0].update(scene_budget=[8, 8], action_budget=[60, 78])
+    with pytest.warns(RuntimeWarning, match="option_density"):
+        assert _generate(plan).title

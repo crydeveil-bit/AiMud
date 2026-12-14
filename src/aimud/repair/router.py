@@ -56,6 +56,7 @@ _MACRO = {
     codes.E_HOOK_DEF,
     codes.E_HOOK_NO_WITNESS,
     codes.metric_code("clock_pressure", True),
+    codes.metric_code("option_density", True),
 }
 _CROSS = {
     codes.E_REDUNDANCY,

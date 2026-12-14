@@ -10,6 +10,8 @@
 提交前逐项核对：
 - 所有定义 ID 按类别唯一，全局 ID 禁用局部双下划线。知识、结论、档案的 fact_refs 只用 truth 已声明事实，列表内不重复。档案 unlock_on 非空且只含真结局，world_anchors 只取 spec.world_anchors，各列表内部去重。
 - scene_budget、action_budget 均为 [下限,上限]，下限不大于上限。各幕区间之和须能满足 scale.scenes 和 scale.actions。场景数覆盖本幕入口数，入口占位不得互相冲突或撞用其他场景编号。G3 为每场预留至少 max(1,出口数) 个行为，再加全部候选数和单条知识最多的独立供给次数。按 redundancy_key、redundancy_final 给关键证据及摘要材料留足独立途径。
+- option_density 硬范围 3–7（基线 greedy 与 informed 各回合可选非展示项合并求中位数）。小档优先 9–11 场，60 个行为宜分 10 场。普通场景同时可选 5–7 项，抉择场景减少常驻非候选项，避免 8 项以上同时可选。
+- 把可推导整条证据链的途径安排在作答前，真结局保留少依赖随机结果的路线。D1–D4 的 luck_dependency 上限依次为 2/3/3/4，基线 informed 真结局率下限依次为 70%/60%/50%/40%，弱角色至少 30%。informed 比 greedy 的真结局率优势，基线至少 40 个百分点、强角色至少 25 个百分点。
 - 按 scale 检查 acts、ticks_per_act、max_steps_per_act（格数×每格步数）、max_interface_vars（接口去重）、max_knowledge、max_knowledge_per_act（含传入）、每幕可逆与不可逆标记各自上限、max_tiered_vars、max_entry_bindings 和 max_hooks。progress_spines 只引用已定义进度且不重复。进度 min≤initial≤max，物品 0≤initial≤max≤99，exportable 非空时 initial 必须为 0。每个钩子独占一个物品。
 - acts[].ticks 的 tick 从 1 到 time.ticks 连续有序，每格 events 非空，只列本幕 tick 事件 ID，所有 tick 事件各出现一次。末格唯一终止效果须在最后一个事件末尾。超时失败时，倒数第二格和末格各至少一个 is_doom_omen=true。advance_act 只指向下一幕已声明入口。EndingPlan 与 GlobalEventDraft 的 text_variants 各有且仅有一个默认项，必须置末。
 - 抉择总数 ≥ scale.min_choice_points，mid、final 都要有。consume_flag 专属且本幕可见，不可逆标记 initial=false。只有本题候选可写 true，所有全局事件（tick、conditional、tier_cross）均严禁写任何消费标记，包括写 false。infer_from 只列已声明结论 ID，展开后的知识均在该幕可见。candidates 每项仅 value、is_correct、consequence_note 三字段，value 互异，禁止 action、effects 等额外字段。

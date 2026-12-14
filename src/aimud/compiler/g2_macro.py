@@ -446,6 +446,13 @@ def _budget_hints(plan: MacroPlan, visible: dict[str, set[str]], scale: ScaleCon
     # 独立供给途径数仅为全部采用 once 时的假设值。
     duties = required_redundancy(plan, scale)
     for act in plan.acts:
+        if act.action_budget[0] > 7 * act.scene_budget[1]:
+            warnings.warn(
+                f"{act.id} 最少 {act.action_budget[0]} 个行为，最多 {act.scene_budget[1]} 个场景，"
+                "平均每场超过 7 项。注意用有实际作用的条件错开选项，控制 option_density",
+                RuntimeWarning,
+                stacklevel=3,
+            )
         bits = sum(k.id in visible[act.id] for k in plan.global_qualities.knowledge)
         paths = sum(duties.get(k.id, 0) for k in plan.global_qualities.knowledge if k.act == act.id)
         if bits > 10 or paths > 6:

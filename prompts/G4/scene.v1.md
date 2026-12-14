@@ -6,6 +6,9 @@
 - 候选的 visible_when 和 enabled_when 不可用推理证据或其摘要材料门控。若其他动作（所有结果合并）或事件授予该证据，也不能在其中写入候选门控所用的 FL_、PG_、IT_。
 - `scene_slug` 是场景 ID 去掉 `SC_` 后的完整字符串，**必须原样保留其中的下划线**。例如 `SC_a0_n0` 的局部编号必须写作 `AC_a0_n0__xxx` / `KN_a0_n0__xxx` / `PG_a0_n0__xxx` / `FL_a0_n0__xxx` / `EV_a0_n0__xxx`（G5 叠加段为 `OV_a0_n0__xxx`），严禁写成 `AC_a0n0__xxx`。
 - 对 exits 逐一提供移动行为。按 targets 中的目标种类使用 move_to 或 enter_interrupt，指定 advances_act 的出口只用 advance_act 进入该目标场景。保留出口门槛与 must_gate，不新增出口。普通场景至少一个可重复、恒可见、无启用条件、耗时且不触发打断的行为。打断场景的所有结果都须以退出、合法移动、换幕或结局收尾，至少一个恒可用行为全部结果以 exit_interrupt 结束。
+- option_density 硬范围 3–7（基线 greedy 与 informed 各回合可选非展示项的合并中位数，灰色项不计）。遵守合同，不必凑满 max_actions。普通场景同时可选 5–7 项，抉择场景为候选腾出位置，减少常驻非候选项，避免 8 项以上同时可选。
+- 全剧 display_ratio ≤ 10%（纯展示占全部行为），meaningful_ratio ≥ 35%（非展示行为中，基线可达时至少一次由行为本身改变知识、进度、物品、标记或档位）。仅移动、耗时或后续事件变化不算。
+- 让玩家在作答前有机会查齐证据。基线 greedy 每局最长连续无新信息回合数的 P90 ≤ 5，沿路安排新知识、首次到访或条件及跨档事件，单纯 tick 提示不算。
 - 逐项履行 must_provide。不同 independent_group 须用不同来源，且不共享前置变量。survival_safe 要求无检定或每个结果均授予。禁止授予钩子物品。按 budgets 控制行为数、有效果的 once、局部变量与耗时。
 - 按合同中抉择点的顺序拼接 choice_candidates。每个候选匹配一个不同的本地行为，照录计划的 value 与正确标记。候选门槛、耗时、重复方式及检定统一，visible_when 使用 all 并直接含本题消费标记为假，每个结果均置该标记为真或结束剧本。不要用推理材料限制候选出现。
 - stage=mid：各候选 visible_when、enabled_when、time_cost、repeat、check 完全一致，但正误项 effects 必须真正分化。禁止全部只写 set_flag(消费标记,true)。按 consequence_note 设置能触发 conditional_events 的分支标记，或通过合同内不同 move_to 改变可达范围。须使至少一个全候选可用状态下，后续可达场景集合或事件集合（含当次触发）不同。仅改文案或最终仍可遍历同一集合不算。

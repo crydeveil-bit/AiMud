@@ -518,6 +518,18 @@ def test_rollback_resets_local_retries_preserving_total_and_cap(tmp_path):
         run._rollback(directive, [error])
 
 
+def test_density_feedback_includes_only_safe_value():
+    issue = pipeline.Issue(
+        code=issues.metric_code("option_density", True),
+        severity="error",
+        layer="V4",
+        refs=["option_density"],
+        message="指标 option_density = 15/2，secret-provider",
+    )
+    hint = pipeline._scene_hint(issue)
+    assert "15/2" in hint and "3–7" in hint and "secret" not in hint
+
+
 def test_pressure_rollback_survives_macro_retry_and_reaches_g4_only(tmp_path, monkeypatch, caplog):
     gates = pipeline._Run._gates
     failed = False

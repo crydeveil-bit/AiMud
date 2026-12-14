@@ -37,6 +37,7 @@ def decide(target, issue, client, retries=0):
         (codes.M_BLIND_INFERENCE_FAIL, "L2", "G3", 0),
         (codes.E_NO_MENU_PLAN, "L2", "G3", 0),
         (codes.metric_code("clock_pressure", True), "L3", "G2", 0),
+        (codes.metric_code("option_density", True), "L3", "G2", 0),
         (codes.E_STATE_BUDGET, "L3", "G2", 0),
         (codes.E_NO_SAFE_ENDING, "L3", "G2", 0),
         (codes.E_FACT_CONFLICT, "L4", "G1", 0),

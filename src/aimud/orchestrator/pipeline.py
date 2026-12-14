@@ -98,7 +98,9 @@ def _errors(items: list[Issue]) -> list[Issue]:
 
 
 _PRESSURE = codes.metric_code("clock_pressure", True)
+_DENSITY = codes.metric_code("option_density", True)
 _SCENE_HINTS = {
+    _DENSITY: "可选非展示项中位数须为 3–7。过密时增加场景、减少常驻项，过稀时减少门槛。",
     codes.E_DEAD_EVENT: "检查变量写入和跨档方向标签，终止后不再触发监听消费标记的事件。",
     codes.E_DEAD_ENDING: "确保每个结局有可达的交付动作或事件，真结局交给终局正确候选。",
     codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
@@ -121,8 +123,10 @@ def _scene_hint(issue: Issue) -> str:
     hint = _SCENE_HINTS.get(issue.code)
     if not hint:
         return ""
-    if issue.code == _PRESSURE:
-        match = re.match(r"指标 clock_pressure = (\d{1,10}(?:/\d{1,10})?)，", issue.message)
+    if issue.code in {_PRESSURE, _DENSITY}:
+        match = re.match(
+            r"指标 (?:clock_pressure|option_density) = (\d{1,10}(?:/\d{1,10})?)，", issue.message
+        )
         if match:
             hint = f"上轮为 {match[1]}。" + hint
     return f"{issue.code} {hint}"

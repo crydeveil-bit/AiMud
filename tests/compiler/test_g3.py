@@ -173,6 +173,38 @@ def test_repeatable_connected_and_independent(space, medium):
         )
 
 
+@pytest.mark.parametrize("seed", [0, 1, 2, 42])
+@pytest.mark.parametrize("minimum", [48, 60])
+def test_scene_count_uses_fitted_action_minimum(seed, minimum):
+    data = macro()
+    data["acts"][0].update(scene_budget=[8, 10], action_budget=[minimum, 78])
+    contracts = _build(data, seed=seed).contracts
+    assert len(contracts) == 10
+    assert all(c.budgets.min_actions == 6 and c.budgets.max_actions == 7 for c in contracts)
+
+
+@pytest.mark.parametrize("minimum", [60, 70])
+def test_tight_scene_limit_still_honors_action_total(minimum):
+    data = macro()
+    data["acts"][0].update(scene_budget=[8, 8], action_budget=[minimum, 78])
+    contracts = _build(data).contracts
+    assert len(contracts) == 8
+    assert sum(c.budgets.min_actions for c in contracts) == minimum
+    assert sum(c.budgets.max_actions for c in contracts) == minimum
+    if minimum == 60:
+        assert all(c.budgets.max_actions <= 7 for c in contracts if not c.choice_points)
+
+
+def test_high_degree_hub_keeps_required_capacity():
+    data = macro()
+    data["acts"][0].update(scene_budget=[8, 10], action_budget=[60, 78])
+    contracts = _build(data, space="hub_spoke").contracts
+    hub = contracts[0]
+    assert hub.budgets.min_actions >= len(hub.exits) > 7
+    assert all(c.budgets.max_actions <= 7 for c in contracts[1:])
+    assert sum(c.budgets.max_actions for c in contracts) <= 78
+
+
 def test_ring_checkpoint_for_offline_compile():
     g3 = _build(macro())
     assert len(g3.contracts) == 11
