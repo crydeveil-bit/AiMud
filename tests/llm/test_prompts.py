@@ -27,6 +27,12 @@ def test_v2_json_object_prompts(layer, name, version):
     if name == "render":
         assert "locked_terms.journals" in prompt and "locked_terms.labels" in prompt
         assert '"journals":{}、"codex":[]、"act_goals":{}' in prompt
+    if name == "interactables":
+        assert "interactables 为空数组 []" in prompt and "仅对照 menu 检查" in prompt
+        assert "menu 中完全没有语义对应的选项" in prompt
+        assert "只要对象未声明" not in prompt
+        assert '{"undeclared":[]}' in prompt and "连续非空原文片段" in prompt
+        assert "最多 32 个字符" in prompt and "禁止回传输入字段" in prompt
     if name == "critic":
         from aimud.contracts.pipeline import CriticReport
 

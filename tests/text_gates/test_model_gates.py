@@ -114,6 +114,7 @@ def test_light_reviews_and_issue_locations(acts, reject):
     assert "拉动钟绳" in deck["menu"] and "抓住湿手" not in deck["menu"]
     assert "钟座里刻着一排潮汐线。" in deck["outcomes"]
     assert scenes[0]["overlays"] == [] and scenes[0]["interactables"] == []
+    assert "查看缆柱" in scenes[0]["menu"]
 
     # 结果在授予 KN_a 之后取样，选项文字则取行动前知识。
     all_facts = [f.statement for f in sc.truth.facts]
@@ -126,6 +127,36 @@ def test_light_reviews_and_issue_locations(acts, reject):
     assert all(v.text not in forbidden for ending in sc.endings for v in ending.text)
     assert all(k.journal not in forbidden for k in sc.qualities.knowledge)
     assert forbidden["缆柱上有未干的盐渍。"] == all_facts
+
+
+def test_empty_interactables_still_checks_menu_and_blocks_unmet_promises(acts):
+    original, idx, graph = acts
+    sc = original.model_copy(deep=True)
+    first = sc.scenes[idx.scene_ids.index("SC_b")].text.first_visit
+    first[0] = first[0].model_copy(update={"text": "请打开桌上带密码锁的铁盒。"})
+    contract = _deck_contract().model_copy(update={"interactables": []})
+
+    def respond(request):
+        if request.prompt_version == "M12a/spoiler.v1":
+            return {"flagged": []}
+        data = json.loads(request.user_prompt)
+        if "请打开桌上带密码锁的铁盒。" in data["first_visit"]:
+            assert data["interactables"] == [] and "拉动钟绳" in data["menu"]
+            assert "仅对照 menu 检查" in request.system_prompt
+            return {"undeclared": ["铁盒"]}
+        return {"undeclared": []}
+
+    found = run_model_gates(
+        sc,
+        build_index(sc),
+        graph,
+        contracts=[contract],
+        llm_client=FakeLLMClient(respond),
+        run_id="empty",
+    )
+    (issue,) = found
+    assert issue.code == issues.M_UNDECLARED_INTERACTABLE
+    assert issue.severity == Severity.error and issue.refs == ["SC_b"]
 
 
 def test_spoiler_requires_both_minimum_and_visibility(acts):
