@@ -1,0 +1,92 @@
+{
+  "total_attempts": 371,
+  "total_cost_usd": 0.782479,
+  "truncations_by_prompt": {
+    "M8/patch.v2": 7,
+    "M12a/blind.v1": 10
+  },
+  "by_prompt": {
+    "S1/intent.v1": {
+      "logical": 1,
+      "disk_hits": 0,
+      "attempts": 2,
+      "input_tokens": 8447,
+      "cache_read_tokens": 3968,
+      "output_tokens": 47946,
+      "cost_usd": 0.058903
+    },
+    "G6/joint.v1": {
+      "logical": 1,
+      "disk_hits": 0,
+      "attempts": 1,
+      "input_tokens": 12890,
+      "cache_read_tokens": 128,
+      "output_tokens": 6718,
+      "cost_usd": 0.011891
+    },
+    "G6/render.v2": {
+      "logical": 31,
+      "disk_hits": 0,
+      "attempts": 31,
+      "input_tokens": 285699,
+      "cache_read_tokens": 141312,
+      "output_tokens": 174949,
+      "cost_usd": 0.254103
+    },
+    "M12a/interactables.v1": {
+      "logical": 210,
+      "disk_hits": 163,
+      "attempts": 47,
+      "input_tokens": 60908,
+      "cache_read_tokens": 32256,
+      "output_tokens": 329,
+      "cost_usd": 0.009184
+    },
+    "M12a/spoiler.v1": {
+      "logical": 329,
+      "disk_hits": 278,
+      "attempts": 51,
+      "input_tokens": 67523,
+      "cache_read_tokens": 32896,
+      "output_tokens": 281,
+      "cost_usd": 0.010924
+    },
+    "M8/patch.v2": {
+      "logical": 6,
+      "disk_hits": 0,
+      "attempts": 13,
+      "input_tokens": 183592,
+      "cache_read_tokens": 147840,
+      "output_tokens": 130243,
+      "cost_usd": 0.167904
+    },
+    "M12a/blind.v1": {
+      "logical": 216,
+      "disk_hits": 0,
+      "attempts": 226,
+      "input_tokens": 87551,
+      "cache_read_tokens": 43648,
+      "output_tokens": 213449,
+      "cost_usd": 0.269565
+    }
+  },
+  "g6_bundles": [
+    "G6-95c5877230d4.json",
+    "G6-80f0aef688bf.json",
+    "G6-8e74cdab03df.json",
+    "G6-6d45e680e0ea.json",
+    "G6-99829bcd501a.json",
+    "G6-54ac78af575c.json",
+    "G6-ce3493586dce.json"
+  ],
+  "g7_snapshots": [
+    "G7-b38b11046143.json",
+    "G7-f72fe7bb89fd.json",
+    "G7-f72fe7bb89fd-7a780f751a7df76e9970848d8a464689f9013bd12cecb05ad590eef77c9c7afc.json",
+    "G7-f53a83681958.json",
+    "G7-ae41235985b6.json",
+    "G7-e835743e2d50.json",
+    "G7-b41d68bb1114.json"
+  ],
+  "patches_committed": 6
+}
