@@ -78,7 +78,9 @@ def register(task):
         draft = build(program, req, Layout(family, hook, seed, density))
         certificate = certify(draft, req, CAT, family)
         row.update(digest=certificate.digest, signature=certificate.signature)
-        (store / (certificate.digest + ".json")).write_text(draft.model_dump_json(by_alias=True))
+        (store / (certificate.digest + ".json")).write_text(
+            draft.model_dump_json(by_alias=True), encoding="utf-8", newline="\n"
+        )
     except GateError as err:
         row.update(rejected=sorted({issue.code for issue in err.issues}))
     row["seconds"] = perf_counter() - start
@@ -122,7 +124,7 @@ def measure(task):
         if original.codes:
             key = content_digest(original.evidence)
             (store / ("diagnostic-" + key + ".json")).write_text(
-                json.dumps(original.evidence, ensure_ascii=False)
+                json.dumps(original.evidence, ensure_ascii=False), encoding="utf-8", newline="\n"
             )
             item["diagnostic"] = key
         item.pop("evidence")
@@ -181,7 +183,9 @@ def reconstruction(acts):
 
 def write(path, rows):
     path.write_text(
-        "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in rows)
+        "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in rows),
+        encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -232,7 +236,10 @@ def main():
                 flush=True,
             )
         if args.step in ("ab", "all"):
-            bank = [json.loads(line) for line in (out / "library.jsonl").read_text().splitlines()]
+            bank = [
+                json.loads(line)
+                for line in (out / "library.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
             write(
                 out / "plan.jsonl",
                 [

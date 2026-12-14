@@ -9,7 +9,10 @@ from statistics import mean, median
 
 
 def read(folder, name):
-    return [json.loads(line) for line in (folder / (name + ".jsonl")).read_text().splitlines()]
+    return [
+        json.loads(line)
+        for line in (folder / (name + ".jsonl")).read_text(encoding="utf-8").splitlines()
+    ]
 
 
 def summary(rows):
@@ -52,7 +55,9 @@ def summary(rows):
         max_seconds=max(times),
         total_seconds=sum(times),
         seconds_per_retained=sum(times) / retained if retained else None,
-        max_peak_rss=max((m["peak_rss"] for m in records), default=None),
+        max_peak_rss=max(
+            (m["peak_rss"] for m in records if m["peak_rss"] is not None), default=None
+        ),
         max_act_seconds=max((a["seconds"] for a in observations), default=None),
         by_act=by_act,
     )
@@ -128,6 +133,8 @@ if __name__ == "__main__":
     )
     path = parser.parse_args().folder
     report = compute(path)
-    (path / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    (path / "summary.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     for name, group in report["groups"].items():
         print(name, group["first"], group["passed"], group["retained"], group["rejected"])

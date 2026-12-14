@@ -2,7 +2,6 @@
 
 import ctypes
 import os
-import resource
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -37,14 +36,55 @@ class Measurement:
     acts: tuple[dict[str, Any], ...]
     m2_seconds: float
     m3_seconds: float
-    peak_rss: int
+    peak_rss: int | None
     semantic: bool
     diagnostics: dict[str, Any]
+
+
+class _ProcessMemoryCounters(ctypes.Structure):
+    """PSAPI 的 PROCESS_MEMORY_COUNTERS。DWORD 固定 32 位，SIZE_T 跟随指针宽度。"""
+
+    _fields_ = [
+        ("cb", ctypes.c_uint32),
+        ("PageFaultCount", ctypes.c_uint32),
+        ("PeakWorkingSetSize", ctypes.c_size_t),
+        ("WorkingSetSize", ctypes.c_size_t),
+        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+        ("PagefileUsage", ctypes.c_size_t),
+        ("PeakPagefileUsage", ctypes.c_size_t),
+    ]
+
+
+def _windows_memory() -> tuple[int | None, int | None]:
+    """读取当前与峰值工作集，两者的原始单位均为字节。"""
+    if sys.platform != "win32":
+        return None, None
+    try:
+        current = ctypes.WinDLL("kernel32").GetCurrentProcess
+        current.argtypes = []
+        current.restype = ctypes.c_void_p
+        query = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        query.argtypes = [ctypes.c_void_p, ctypes.POINTER(_ProcessMemoryCounters), ctypes.c_uint32]
+        query.restype = ctypes.c_int32
+        counters = _ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        # GetCurrentProcess 返回伪句柄，无需 CloseHandle。
+        handle = current()
+        if handle and query(handle, ctypes.byref(counters), counters.cb):
+            return counters.WorkingSetSize or None, counters.PeakWorkingSetSize or None
+    except (AttributeError, OSError):
+        pass
+    return None, None
 
 
 def _rss() -> int | None:
     # 同 bench/process_memory.py 的进程 RSS 字节口径。未取到样本时不假报 0。
     try:
+        if sys.platform == "win32":
+            return _windows_memory()[0]
         if sys.platform == "darwin":
             buf = (ctypes.c_uint64 * 64)()
             if ctypes.CDLL(None).proc_pid_rusage(os.getpid(), 0, buf):
@@ -52,14 +92,21 @@ def _rss() -> int | None:
             return int(buf[8])
         if sys.platform.startswith("linux"):
             return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-    except OSError:
+    except (AttributeError, OSError, ValueError, IndexError):
         return None
     return None
 
 
-def _peak() -> int:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak if sys.platform == "darwin" else peak * 1024
+def _peak() -> int | None:
+    if sys.platform == "win32":
+        return _windows_memory()[1]
+    try:
+        import resource
+
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return (peak if sys.platform == "darwin" else peak * 1024) or None
+    except (ImportError, OSError):
+        return None
 
 
 def _active(thread_id: int) -> int | None:
