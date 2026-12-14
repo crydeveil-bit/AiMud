@@ -1,0 +1,328 @@
+{
+  "platform": "darwin",
+  "stress": true,
+  "elapsed": 33.967236959026195,
+  "peak_rss_bytes": 304103424,
+  "m2": {
+    "seconds": 2.049947708961554,
+    "states": 30860.0,
+    "edges": 151918.0,
+    "acts": {
+      "AT_counter": {
+        "states": 6590.0,
+        "edges": 32092.0,
+        "seconds": 0.406192748923786
+      },
+      "AT_darkroom": {
+        "states": 8406.0,
+        "edges": 46140.0,
+        "seconds": 0.5504254210973158
+      },
+      "AT_hall": {
+        "states": 15864.0,
+        "edges": 73686.0,
+        "seconds": 0.8783062612637877
+      }
+    }
+  },
+  "scenario_bytes": 137644,
+  "previous_critic_bytes": 108316,
+  "blind_positions": {
+    "CP_bag": {
+      "correct": [
+        1,
+        3,
+        5
+      ],
+      "notes": [
+        1,
+        3,
+        5
+      ],
+      "options": [
+        9,
+        0,
+        0
+      ]
+    },
+    "CP_crop": {
+      "correct": [
+        3,
+        3,
+        3
+      ],
+      "notes": [
+        3,
+        3,
+        3
+      ],
+      "options": [
+        9,
+        0,
+        0
+      ]
+    },
+    "CP_role": {
+      "correct": [
+        2,
+        3,
+        4
+      ],
+      "notes": [
+        2,
+        3,
+        4
+      ],
+      "options": [
+        9,
+        0,
+        0
+      ]
+    }
+  },
+  "global_journal_sources": {
+    "KN_missing": 5,
+    "KN_future": 5,
+    "KN_worker": 5,
+    "KN_quota": 5,
+    "KN_outside": 5,
+    "KN_rule": 4
+  },
+  "p95": 99.0,
+  "release_eligible": 1.0,
+  "acts": [
+    "AT_counter",
+    "AT_darkroom",
+    "AT_hall"
+  ],
+  "scenes": {
+    "normal": 30
+  },
+  "codex": 1,
+  "overlays": 3,
+  "knowledge": 13,
+  "advance_act": 4,
+  "questions": [
+    {
+      "id": "CP_bag",
+      "stage": "mid",
+      "act": "AT_counter",
+      "notes": [
+        "KN_holes",
+        "KN_seam",
+        "KN_index"
+      ],
+      "evidence": [
+        "KN_holes",
+        "KN_seam",
+        "KN_index"
+      ]
+    },
+    {
+      "id": "CP_crop",
+      "stage": "mid",
+      "act": "AT_darkroom",
+      "notes": [
+        "KN_holes",
+        "KN_seam",
+        "KN_index",
+        "KN_cuff",
+        "KN_mirror"
+      ],
+      "evidence": [
+        "KN_cuff",
+        "KN_mirror"
+      ]
+    },
+    {
+      "id": "CP_role",
+      "stage": "final",
+      "act": "AT_hall",
+      "notes": [
+        "KN_holes",
+        "KN_seam",
+        "KN_index",
+        "KN_hand",
+        "KN_duties"
+      ],
+      "evidence": [
+        "KN_hand",
+        "KN_duties"
+      ]
+    }
+  ],
+  "projection": {
+    "S1/intent.v1": {
+      "input_tokens": 3839,
+      "output_tokens": 16801,
+      "per_success_tokens": 16801,
+      "cold_usd": 0.021312900000000003,
+      "cached_usd": 0.021312900000000003
+    },
+    "G6/joint.v1": {
+      "input_tokens": 11240,
+      "output_tokens": 8334,
+      "per_success_tokens": 8334,
+      "cold_usd": 0.013372799999999999,
+      "cached_usd": 0.013235795999999998
+    },
+    "G6/render.v2": {
+      "input_tokens": 256222,
+      "output_tokens": 97185,
+      "per_success_tokens": 3135,
+      "cold_usd": 0.19348859999999998,
+      "cached_usd": 0.18276965399999998
+    },
+    "M12a/interactables.v1": {
+      "input_tokens": 39366,
+      "output_tokens": 231,
+      "per_success_tokens": 7,
+      "cold_usd": 0.012087,
+      "cached_usd": 0.006630947999999999
+    },
+    "M12a/spoiler.v1": {
+      "input_tokens": 55954,
+      "output_tokens": 300,
+      "per_success_tokens": 6,
+      "cold_usd": 0.0171462,
+      "cached_usd": 0.013439447999999998
+    },
+    "M12a/blind.v1": {
+      "input_tokens": 31374,
+      "output_tokens": 29160,
+      "per_success_tokens": 270,
+      "cold_usd": 0.0444042,
+      "cached_usd": 0.042440868
+    },
+    "M8/patch.v2": {
+      "input_tokens": 37451,
+      "output_tokens": 17769,
+      "per_success_tokens": 5481,
+      "cold_usd": 0.0325581,
+      "cached_usd": 0.02498172
+    },
+    "M9/critic.v1": {
+      "input_tokens": 82691,
+      "output_tokens": 56682,
+      "per_success_tokens": 15722,
+      "cold_usd": 0.0928257,
+      "cached_usd": 0.076832688
+    }
+  },
+  "cold_usd": 0.4271955,
+  "cold_cny": 3.09289542,
+  "cached_usd": 0.38164402199999997,
+  "cached_cny": 2.76310271928,
+  "render_p75_cold_usd": 0.4509477,
+  "render_p75_cold_cny": 3.264861348,
+  "budget_with_inflight_usd": 0.47023229999999994,
+  "m9_half_speed_sec": 226.3163750159013,
+  "billed_usd": 0.0,
+  "peak_reserve_usd": 0.1453977,
+  "by_prompt": {
+    "G6/joint.v1": {
+      "requests": 1,
+      "logical_calls": 1,
+      "max_reserve_usd": 0.0516117,
+      "limits": 32768,
+      "max_user_bytes": 32284,
+      "max_http_bytes": 40711,
+      "max_output_bytes": 1166,
+      "total_http_bytes": 40711,
+      "max_slots": 16,
+      "largest": "questions-CP_bag"
+    },
+    "G6/render.v2": {
+      "requests": 31,
+      "logical_calls": 31,
+      "max_reserve_usd": 0.0550089,
+      "limits": 32768,
+      "max_user_bytes": 40668,
+      "max_http_bytes": 52035,
+      "max_output_bytes": 3634,
+      "total_http_bytes": 950711,
+      "max_slots": 30,
+      "largest": "global"
+    },
+    "M12a/blind.v1": {
+      "requests": 108,
+      "logical_calls": 108,
+      "max_reserve_usd": 0.0029907,
+      "limits": 2048,
+      "max_user_bytes": 387,
+      "max_http_bytes": 1521,
+      "max_output_bytes": 10,
+      "total_http_bytes": 143748,
+      "max_slots": 0,
+      "largest": ""
+    },
+    "M12a/interactables.v1": {
+      "requests": 33,
+      "logical_calls": 33,
+      "max_reserve_usd": 0.006537,
+      "limits": 4096,
+      "max_user_bytes": 1596,
+      "max_http_bytes": 5150,
+      "max_output_bytes": 17,
+      "total_http_bytes": 165664,
+      "max_slots": 0,
+      "largest": ""
+    },
+    "M12a/spoiler.v1": {
+      "requests": 50,
+      "logical_calls": 50,
+      "max_reserve_usd": 0.0064656,
+      "limits": 4096,
+      "max_user_bytes": 2025,
+      "max_http_bytes": 4912,
+      "max_output_bytes": 14,
+      "total_http_bytes": 230096,
+      "max_slots": 0,
+      "largest": ""
+    },
+    "M8/patch.v2": {
+      "requests": 3,
+      "logical_calls": 1,
+      "max_reserve_usd": 0.0337659,
+      "limits": [
+        4096,
+        8192,
+        16384
+      ],
+      "max_user_bytes": 36855,
+      "max_http_bytes": 46761,
+      "max_output_bytes": 901,
+      "total_http_bytes": 140221,
+      "max_slots": 34,
+      "largest": "global"
+    },
+    "M9/critic.v1": {
+      "requests": 3,
+      "logical_calls": 1,
+      "max_reserve_usd": 0.0701739,
+      "limits": [
+        16384,
+        24576,
+        32768
+      ],
+      "max_user_bytes": 87901,
+      "max_http_bytes": 102585,
+      "max_output_bytes": 59,
+      "total_http_bytes": 307695,
+      "max_slots": 0,
+      "largest": ""
+    },
+    "S1/intent.v1": {
+      "requests": 1,
+      "logical_calls": 1,
+      "max_reserve_usd": 0.0438201,
+      "limits": 32768,
+      "max_user_bytes": 1263,
+      "max_http_bytes": 14739,
+      "max_output_bytes": 11526,
+      "total_http_bytes": 14739,
+      "max_slots": 0,
+      "largest": ""
+    }
+  }
+}
