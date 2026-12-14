@@ -27,6 +27,13 @@ def test_v2_json_object_prompts(layer, name, version):
     if name == "render":
         assert "locked_terms.journals" in prompt and "locked_terms.labels" in prompt
         assert '"journals":{}、"codex":[]、"act_goals":{}' in prompt
+    if name == "patch":
+        assert "M_OPTION_LEAK" in prompt and "动词、转折连词或修饰语形成“二对一”" in prompt
+        assert "不能仅一项凭常识或物理规律必然成立" in prompt
+        assert "与原命题一一对应" in prompt and "严禁遗漏、重复或调换区分位" in prompt
+        assert "禁止改用笔记未涉及的新动作维度" in prompt
+        assert "同一中性动作框架" in prompt and "只替换各自的区分位" in prompt
+        assert "遮住笔记时各项同等合理" in prompt and "对照笔记时能直接定位" in prompt
     if name == "interactables":
         assert "interactables 为空数组 []" in prompt and "仅对照 menu 检查" in prompt
         assert "menu 中完全没有语义对应的选项" in prompt
