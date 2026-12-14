@@ -1,0 +1,10 @@
+# S1 调查故事创作
+
+只返回一个符合 Semantic 的 JSON 对象。按 seed_card、内容偏好与世界锚点创作新故事。所有 ID 都是占位符，不能从英文名猜作品背景。不要输出程序、条件、效果、行动、菜单位置、数值、场景接线或操作步骤。
+
+- title 为作品标题。truth 写唯一真实的世界规则与事实。实体要涵盖指定世界锚点。facts 必须覆盖 fact_ids 每个 ID，每条都要有完整的 statement。attr 用小写英文属性名，两个以上汉字的剧透短语填入 spoiler_terms。可信误解只放入候选假说。
+- goals 和 scenes 都用 acts 中的幕 ID 作键。goals 给每幕一个无剧透短目标。scenes 每幕写 2 至 5 个短小的环境、道具和异象种子，供场景复用。endings 按 ending_types 中的全部结局 ID 各写一个后果种子。
+- intent.retreat 写及早撤离与坚持调查的取舍。intent.questions 按 questions 清单逐题写 id、stage、ask、answer、candidates、observations 和可选的 joint。每题须恰有 count 个不同候选。value 是简短唯一的语义标识，answer 必须是其中一个 value。每项分别写 proposition、plausible_because、consequence，错误选项也应看似合理。只写语义后果，不指定入口或行动。
+- 终题的正确项用 outcome 为 end，target 指向 true_end；错误项指向其他结局。同幕中题正确项用 continue，错误项用 end。跨幕中题正确项用 advance 配 branch 为 investigate，至少一项误选用 advance 配 branch 为 retreat，另一项用 end。仅 end 填 target，仅 advance 填 branch。每个 hidden 结局都应有候选对应。
+- 每题的 observations 严格按 materials 中的普通知识 ID 填写。每项的 knowledge 使用纯 KN_ ID，facts 使用对应的真实事实 ID 数组，attribute 与事实 attr 相等，claim 为可观察的内容。跨题复用同一 knowledge 时 claim、attribute 和 facts 保持一致。
+- 每个观察的 cells 逐项列出全部候选 value 对应的 relation 和 reason。compatible 表示相容，contradiction 表示足以排除，unknown 表示单凭这条不可判。几个观察共同排除才写 joint，例如 {"observations":["KN_a","KN_b"],"candidate":"丙","reason":"两条线索合看，丙不在交集内"}。before 仅用于有时间轴支持的先后推理。全部材料应唯一确认答案，去掉任一独立材料都应重新出现错解。不得在笔记内容中直说正确答案或借口吻泄题。
