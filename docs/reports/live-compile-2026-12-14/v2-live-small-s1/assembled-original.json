@@ -1,0 +1,3659 @@
+{
+  "meta": {
+    "id": "gen_1_c38ec9921c56",
+    "title": "第七道刻痕",
+    "schema_version": "2.0",
+    "seed": 1,
+    "archetype": "investigation",
+    "genre_shell": "规则怪谈",
+    "scale": "small",
+    "style_profile": "v1.0",
+    "difficulty": "D2",
+    "world_anchors": []
+  },
+  "truth": {
+    "entities": [
+      {
+        "id": "EN_hall",
+        "name": "环厅",
+        "aliases": [
+          "环形前厅",
+          "门厅"
+        ],
+        "anchors": [
+          "七盏壁灯",
+          "环形回廊",
+          "门厅"
+        ]
+      },
+      {
+        "id": "EN_rail",
+        "name": "铜扶手",
+        "aliases": [
+          "内侧扶手"
+        ],
+        "anchors": [
+          "七道刻痕",
+          "铜扶手内侧",
+          "门厅中央"
+        ]
+      },
+      {
+        "id": "EN_guide",
+        "name": "守门人",
+        "aliases": [
+          "引导者",
+          "第七持灯者"
+        ],
+        "anchors": [
+          "持灯",
+          "登记册旁",
+          "镜屏前"
+        ]
+      },
+      {
+        "id": "EN_register",
+        "name": "登记册",
+        "aliases": [
+          "名册"
+        ],
+        "anchors": [
+          "第六行涂痕",
+          "门厅桌案"
+        ]
+      },
+      {
+        "id": "EN_mirror",
+        "name": "镜屏",
+        "aliases": [
+          "门厅镜"
+        ],
+        "anchors": [
+          "七名持灯者",
+          "环厅尽头"
+        ]
+      }
+    ],
+    "timeline": {
+      "points": [
+        {
+          "id": "TM_arrival",
+          "label": "来客踏入环厅之前"
+        },
+        {
+          "id": "TM_sixth",
+          "label": "第六个名字被涂去时"
+        },
+        {
+          "id": "TM_now",
+          "label": "第七道刻痕仍温热时"
+        }
+      ],
+      "before": [
+        [
+          "TM_arrival",
+          "TM_sixth"
+        ],
+        [
+          "TM_sixth",
+          "TM_now"
+        ]
+      ]
+    },
+    "facts": [
+      {
+        "id": "FC_mark",
+        "entity": "EN_rail",
+        "attr": "mark_meaning",
+        "value": "seven_identity_substitutions",
+        "time": "TM_now",
+        "statement": "门厅铜扶手内侧的七道刻痕记录的是七次身份替换，而非出口计数；最新一道属于被误认作守门人的引导者，其原名仍藏在登记册第六行的涂痕之下。",
+        "spoiler_terms": [
+          "原名",
+          "守门人",
+          "第七道刻痕",
+          "身份替换"
+        ]
+      }
+    ],
+    "laws": [
+      {
+        "id": "LW_ring_identity",
+        "statement": "环厅只承认环形方向：每绕过起点一次，门厅便用一名来客的身份覆盖另一人的原名；刻痕记录替换次数，不记录出口。",
+        "cost": "被覆盖者仍会行走说话，但记忆中的自己会逐渐变成门厅分配的称呼；每唤回一个原名，呼唤者会暂时失去自己的名字。",
+        "exploit_hint": "镜屏映出的持灯手不会说谎，最新刻痕的温度与仍被误称守门人的引导者相同，二者共享同一个未涂尽的原名。"
+      }
+    ],
+    "agenda": "门厅在等第七个名字被自愿写进登记册，以完成对引导者的最后一次替换；它让来客把刻痕误读为出口计数或修补旧伤。",
+    "twists": [
+      {
+        "id": "TW_mark",
+        "statement": "七道刻痕不是离开的人数，而是七次身份替换的签痕；守门人正是尚未被替换、等待原名被唤回的引导者。",
+        "reinterprets": [
+          "FC_mark"
+        ]
+      }
+    ]
+  },
+  "qualities": {
+    "knowledge": [
+      {
+        "id": "KN_mark",
+        "act": "AT_hall",
+        "journal": "铜扶手内侧有七道刻痕，深浅各异，最新一道还带体温；镜中映出七名持灯者，登记册摊开页上只数得出六个名字。",
+        "summary_of": [],
+        "fact_refs": [
+          "FC_mark"
+        ],
+        "note": "铜扶手内侧的七道刻痕深浅各异，最新一道仍带体温；门厅镜中映出七名持灯者，而登记册摊开页上只能数出六个名字。"
+      }
+    ],
+    "progress": [
+      {
+        "id": "PG_lamp",
+        "act": "AT_hall",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "note": "已查验现场"
+      }
+    ],
+    "items": [],
+    "flags": [
+      {
+        "id": "FL_mid",
+        "act": "AT_hall",
+        "reversible": false,
+        "initial": false,
+        "note": "已经作答"
+      },
+      {
+        "id": "FL_final",
+        "act": "AT_hall",
+        "reversible": false,
+        "initial": false,
+        "note": "已经作答"
+      }
+    ],
+    "tiered": []
+  },
+  "structure": {
+    "start_scene": "SC_a0_n0",
+    "acts": [
+      {
+        "id": "AT_hall",
+        "order": 0,
+        "interface_vars": [],
+        "time": {
+          "ticks": 5,
+          "steps_per_tick": 2
+        },
+        "clock": {
+          "ticks": [
+            {
+              "tick": 1,
+              "events": [
+                "EV_t1"
+              ]
+            },
+            {
+              "tick": 2,
+              "events": [
+                "EV_t2"
+              ]
+            },
+            {
+              "tick": 3,
+              "events": [
+                "EV_t3"
+              ]
+            },
+            {
+              "tick": 4,
+              "events": [
+                "EV_t4"
+              ]
+            },
+            {
+              "tick": 5,
+              "events": [
+                "EV_t5"
+              ]
+            }
+          ]
+        },
+        "entry_scenes": [
+          "SC_a0_n0"
+        ],
+        "entry_offset": null,
+        "goal_text": "在七盏灯熄灭前，辨清铜扶手内侧的刻痕指向谁，再决定走还是留。"
+      }
+    ],
+    "progress_spines": [],
+    "entry_hooks": [],
+    "archetype_data": {
+      "archetype": "investigation",
+      "conclusions": [
+        {
+          "id": "CN_stamp",
+          "statement": "刻痕是历次身份替换留下的签痕，最新一道指向仍被误认作守门人的引导者。 把刻痕当作七次替换的签痕，在镜中辨出守门人未被覆盖的原名，让门厅停止替换。",
+          "fact_refs": [
+            "FC_mark"
+          ],
+          "support_sets": [
+            [
+              "KN_mark"
+            ]
+          ]
+        }
+      ],
+      "choice_points": [
+        {
+          "id": "CP_mid",
+          "scene": "SC_a0_n1",
+          "stage": "mid",
+          "infer_from": [
+            "CN_stamp"
+          ],
+          "candidates": [
+            {
+              "action": "AC_a0_n1__east",
+              "value": "exit_count",
+              "is_correct": false
+            },
+            {
+              "action": "AC_a0_n1__west",
+              "value": "identity_tally",
+              "is_correct": true
+            },
+            {
+              "action": "AC_a0_n1__north",
+              "value": "repair_scar",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_mid"
+        },
+        {
+          "id": "CP_final",
+          "scene": "SC_a0_n4",
+          "stage": "final",
+          "infer_from": [
+            "CN_stamp"
+          ],
+          "candidates": [
+            {
+              "action": "AC_a0_n4__east",
+              "value": "complete_register",
+              "is_correct": false
+            },
+            {
+              "action": "AC_a0_n4__west",
+              "value": "restore_original_name",
+              "is_correct": true
+            },
+            {
+              "action": "AC_a0_n4__north",
+              "value": "take_side_door",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_final"
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "SC_a0_n0",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "环形回廊的壁灯一盏接一盏亮起来，数到七就停住。铜扶手内侧还浮着一线光，像第八盏，抬头却找不到对应的灯座。门厅中央的登记册摊开着，镜面里有人持灯走过，脚步和灯影一样轻。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "七盏壁灯又一盏接一盏亮起。第八盏仍只映在铜扶手内侧，光比先前浅了一线。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__stamp",
+          "label": [
+            {
+              "when": {
+                "op": "progress_cmp",
+                "var": "PG_lamp",
+                "cmp": "eq",
+                "value": 1
+              },
+              "text": "查看铜扶手内侧的痕迹"
+            },
+            {
+              "when": null,
+              "text": "数一数镜中持灯的人影"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "铜扶手内侧并排七道痕迹，深浅不一。最新那道按上去还带体温。你抬头，镜中持灯的人影是七名；低头，登记册摊开的那页只有六个名字，写得很整齐，没有刮改。"
+                  }
+                ],
+                "narration_seed": "铜扶手内侧的七道刻痕深浅各异，最新一道仍带体温；门厅镜中映出七名持灯者，而登记册摊开页上只能数出六个名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__escape",
+          "label": [
+            {
+              "when": null,
+              "text": "离开门厅，就此收手"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你把手从铜扶手上收回来，退回门厅外。身后的灯一盏接一盏灭下去，数到七为止，第八处亮光留在了原处。"
+                  }
+                ],
+                "narration_seed": "结束调查，转入ED_safe"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "朝回廊深处走去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n1"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你顺着回廊往下走，铜扶手在掌心一路凉过去。灯光留在身后，拐角处又起一道门框。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n1"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "走向另一侧的出口"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n9"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿回廊外侧绕过去，脚下的砖缝渐渐变密。壁灯的光在背后收窄，前面是一段没有铺灯的过道。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n9"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "留意壁灯亮起的次序"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "灯从东头那盏起，一盏接一盏亮起来，间隔一样长。到第七盏就停住，回廊尽头那盏始终没有亮。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n0__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "看第八道光落在何处"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "那线光只在铜扶手内侧游走，贴着弧面往上爬，到扶手转弯的地方就折回来，像找不到可以停的灯座。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n1",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "门厅里一张桌案，登记册摊开着。第六行被涂成一块黑，墨色比旁边的字新。纸页背面透出几道指甲压过的痕。灯在头顶，不晃。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "登记册还摊在桌案上。第六行仍是一块黑，纸背的指甲痕在灯下更浅。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "退回门厅入口"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n0"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你退到门厅入口，身后的桌案还摊着那本册子。门轴响了一声，外面的光落进来。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n0"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "沿门厅往里走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n2"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你朝门厅深处走，桌案和灯影落在身后，前面的路窄下去。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n2"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__north",
+          "label": [
+            {
+              "when": null,
+              "text": "刻痕是旧扶手修补留下的划伤"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你从北侧出去，镜里多出一个持灯的人影。门在身后合上，登记册上你那一行空着。"
+                  }
+                ],
+                "narration_seed": "来客会忽视镜中多出的持灯者，安全撤离却永远遗失自己的名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__west",
+          "label": [
+            {
+              "when": null,
+              "text": "刻痕是历次换名留下的签痕"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你把刻痕的走向描在纸上，回到桌案边，把册子翻到前一页。"
+                  }
+                ],
+                "narration_seed": "来客会把守门人当作身份线索而非出口标记，继续调查门厅的替换规则。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__east",
+          "label": [
+            {
+              "when": null,
+              "text": "刻痕是历代离开者留下的计数"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿着刻痕摸过去，墙上只有灰。门厅的灯暗了一格，身后传来插销落下的声音。"
+                  }
+                ],
+                "narration_seed": "来客会沿刻痕寻找不存在的侧门，在门厅闭合时被当作擅离者。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n1__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "查看桌案上的登记册"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "登记册摊在桌案上。第六行被涂成黑块，墨迹干透，纸背有指甲压过的浅痕。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，登记册摊在门厅桌案，第六行被涂成黑块，纸背透出指甲压痕。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n2",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "厅堂里的镜屏横在墙前，玻璃上排着几盏灯的倒影。你数过去，持灯的人影比厅里站着的人多一个。多出的那一个不随人移，单独停在镜屏一侧；灯焰晃时，别的影子跟着偏。厅角两条通道都敞着，砖地有薄灰。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "镜屏仍横在墙前，灯焰把持灯人影投在玻璃里。你点过一遍，还是多出一个，单独停在镜屏一侧。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__stamp",
+          "label": [
+            {
+              "when": null,
+              "text": "从侧廊绕过去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n4"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿侧廊绕过镜屏，砖地的回声变浅，前方露出另一道厅口。"
+                  }
+                ],
+                "narration_seed": "绕行抵达SC_a0_n4"
+              }
+            ]
+          ],
+          "tags": [
+            "move"
+          ]
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "往回声来处走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n1"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿廊柱间的通道往前，脚步声压过地毯的边，前方厅口渐近。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n1"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "穿过厅侧门洞"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n3"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你穿过厅侧的门洞，灯影在墙上换了一排，前面是另一处廊道。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n3"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__walk2",
+          "label": [
+            {
+              "when": null,
+              "text": "走向厅堂深处"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "enter_interrupt",
+                    "scene": "SC_a0_i"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你朝厅堂深处走，镜屏从侧边滑出视线，前方光线暗下一层。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_i"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "细看镜屏的边角"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "镜屏边角有一道旧划痕，玻璃里灯焰分成两簇；一簇随你移步偏转，另一簇停在原处。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n2__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "再看灯影的落处"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "灯焰低下去时，镜屏里的人影没有跟着低；玻璃边缘映着一盏没人提的灯。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n3",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "厅里的灯排成两列，灯罩擦得干净，光落在铜扶手上，映出一段微黄。扶手内侧的刻痕一道道挨着，深浅不一，有的只剩一道白印。最新的一道颜色还亮，指腹按上去带着微温。两列灯往深处去，尽头各有一道门。你把手收回来，掌心里那道浅痕还在。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "灯还亮着，两列排下去。扶手内侧的刻痕仍在原处，最新那道摸上去微温未散。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__stamp",
+          "label": [
+            {
+              "when": null,
+              "text": "数一数镜屏里的持灯人影"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "镜屏里持灯的人影比厅内多出一个。多出的那一道立在最外侧，不随人转身，灯举得和旁人一般高。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 3，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿来路退回"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n2"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你转身往回走，灯从身侧一盏盏退到背后，脚步声比来时短。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n2"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "往灯列深处走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n4"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你顺着灯列往里，铜扶手在指边延伸，前面的门洞比看上去窄一些。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n4"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "就着灯看刻痕的深浅"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "灯光斜着压过来，刻痕里积着薄薄一层灰，靠里的几道被指腹磨得发亮。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 4，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "把掌心对着那道新痕"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "指节落在痕上，宽窄差不了多少。温度从铜里透上来，一会儿才散。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n3__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "再看一眼最新那道"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "最新的一道边缘还带着细屑，旁边的旧痕都已磨圆。灯影一晃，深浅又变了。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n4",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "壁灯只剩最里面一盏亮着，光落在墙面上，照出一块比周围更暗的凹处。侧门就在那里，门框与墙缝咬得很紧，铜把手蒙着一层灰。你靠近时，门缝里吹出一线凉风，风里带着旧名册翻动后留下的纸灰味。门后没有脚步声。你听见自己的呼吸在门板上折回来，比预想的近。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "侧门仍在壁灯照不到的位置，门框上的灰被风推出一条细线。纸灰味从门缝里出来，和上次一样淡。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿来路退回侧廊"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n3"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿壁灯照不到的那一侧往回走，砖缝里的细灰被鞋底带起又落下。侧廊尽头的光比刚才低了一寸，风从背后推着门缝，纸灰味跟着你走了几步就淡了。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n3"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "往侧廊更深处走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n5"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你顺着侧廊往深处走，壁灯一盏比一盏暗。脚下的砖面从方形变成窄条，旧名册的纸灰味在拐角处散开，又聚回来。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n5"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__north",
+          "label": [
+            {
+              "when": null,
+              "text": "沿刻痕最浅处退出侧门"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿墙根退出去，侧门在背后合上，没有发出声响。街上的风干净得发空。几天后，你听见有人用你的名字招呼另一个人，那人应了。"
+                  }
+                ],
+                "narration_seed": "来客活着离开，却把名字留在门厅，日后听见陌生人使用自己的名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__east",
+          "label": [
+            {
+              "when": null,
+              "text": "按登记册第六个名字补齐刻痕"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你照着登记册上第六个名字落刀，木面上的旧痕被新痕接上。门厅里的灯稳了一瞬。你把刀放下时，听见门轴转动，像有人从外面推门。"
+                  }
+                ],
+                "narration_seed": "门厅接受新的名字，来客成为下一道刻痕，循环继续。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__west",
+          "label": [
+            {
+              "when": null,
+              "text": "按镜中残影补回被涂掉的名字"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_true"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "镜中残影归位，引导者记起了自己的名字。环厅里的脚步声一停，墙上那道空缺没有再向别处挪。"
+                  }
+                ],
+                "narration_seed": "引导者恢复原名，环厅的替换循环终止，执念不再寻找第七个名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n4__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "留意壁灯暗处的侧门"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "壁灯最暗的地方，侧门的木框比墙面低一线。门缝里透出的风带着纸灰味，你把手指靠近，指腹沾上一层很细的白灰。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，侧门在壁灯最暗处若隐若现，门缝里吹出的风带着旧名册的纸灰味。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n5",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "环形回廊的七盏壁灯一盏接一盏亮起，次序沿着墙一直数下去，没有跳号。灯罩里的光落在石地上，排成一圈。铜扶手擦得很亮，第八盏灯不在墙上，只在扶手内侧那一段反光里出现，随着你挪步，它也跟着挪。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "七盏壁灯仍依次亮着，次序没变。铜扶手内侧那道反光里，第八盏还在，随脚步移动。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿回廊向左走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n4"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿回廊向左走，壁灯一盏盏退到身侧。铜扶手在手下延伸，反光里那道灯光跟着挪了半圈。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n4"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "沿回廊向右走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n6"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿回廊向右走，石地上一圈灯影慢慢错开。铜扶手内侧的反光跟着拉长，第八个亮斑仍在弯处。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n6"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "看壁灯与铜扶手"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "第二盏壁灯的灯罩边缘有一线旧灰。铜扶手内侧的反光随你俯身变窄，第八盏的轮廓仍不落在墙上。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 3，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "细看灯罩接缝"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "灯罩与灯座接缝处有一圈浅浅的擦痕，手指抹过去，灰在指腹上断开。铜扶手反光里的光点没有动。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 4，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "数一遍亮着的灯"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你从近处数起，一盏、两盏，数到七盏时正好绕回原处。扶手内侧那道光多出来的位置，仍在第八个空档里。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n5__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "看扶手内侧反光"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "扶手内侧的反光里并排着灯影，墙上的灯只有七盏。你偏一偏头，反光里第八个亮斑就挪到扶手弯处，怎么也对不上墙上的空档。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，七盏壁灯沿环形回廊依次亮起，第八盏只映在铜扶手内侧。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n6",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "门厅的桌案上摊着一本登记册，纸页压着一枚铜镇纸。第六行被涂成黑块，墨色比旁边的字迹厚。你把纸页稍稍掀起，背面透出几道指甲压过的痕，横着，短而深。桌角有一盏灯，火苗不高。左右两侧各有一条通道，尽头都暗着。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "登记册还摊在桌案上，第六行仍是黑的。纸背的指甲压痕在灯下显出来，横着几道，短而深。两侧通道尽头依旧暗着。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿左侧通道前行"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n5"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿左侧通道走，脚下的木板一块接一块响。门厅的灯光落在身后，前面的路还看得清。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n5"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "沿右侧通道前行"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n7"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿右侧通道走，袖口蹭到墙上的灰。身后没有脚步声跟上来，前面的路在暗处收窄。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n7"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "看看桌案的边角"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "桌案的边角磨得发亮，铜镇纸下面压着几粒细灰。灯焰偏了偏，纸页边缘的影子跟着动了一下。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 3，登记册摊在门厅桌案，第六行被涂成黑块，纸背透出指甲压痕。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "听听门厅的声响"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "门厅里只有灯芯轻响，偶尔一声木板伸缩的脆响。你停下时，那些声音也跟着停，过一会儿才又起来。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 4，登记册摊在门厅桌案，第六行被涂成黑块，纸背透出指甲压痕。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "看看脚下的地面"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "脚下的石板有一处凹下去，鞋底踩过时声音比旁边低。缝里积着灰，边缘被蹭得发白。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，登记册摊在门厅桌案，第六行被涂成黑块，纸背透出指甲压痕。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n6__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "望一望两侧通道"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "两侧通道的尽头都暗着。你看的时候，灯光只照到近处，再往里就只剩下一片平直的黑。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，登记册摊在门厅桌案，第六行被涂成黑块，纸背透出指甲压痕。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n7",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "门厅里立着一面镜屏。屏中持灯的人影站成一排，你数了两遍，七个；厅里走动的人，你只数出六个。多出的那一个站在最靠里的人影之后，灯举得比谁都稳，镜面却没有映出他脚下的影子。厅中央的铜扶手拐了个弯，内侧被人手摸得发亮。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "镜屏里的人影还是七个，厅里还是六个。多出的那一个仍在最靠里的位置，灯焰没有晃。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿这边廊道走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n6"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你顺着廊道走过去，地砖一块接一块从脚下退开，回声在身后落定。门厅的灯远了一点，镜中的那排人影没有跟上来。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n6"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "往另一头廊下去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n8"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你从另一侧的廊道穿过去，身后的灯光在墙上收窄成一条。镜屏那边没有人出声，也没有脚步声赶上来。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n8"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "摸看铜扶手内侧"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "扶手内侧的刻痕一共七道，深浅不一，最新的一道摸上去还带着体温。你回头数镜中的人影，七个；摊在案上的登记册，页面上只有六个名字。"
+                  }
+                ],
+                "narration_seed": "铜扶手内侧的七道刻痕深浅各异，最新一道仍带体温；门厅镜中映出七名持灯者，而登记册摊开页上只能数出六个名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "看镜屏里多出的影子"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你盯着镜屏数了数。七个持灯的人影，厅里只有六个在走动。多出的那一个始终站在最靠里的人影后面，位置一次也没有挪过。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 4，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "数一数厅里持灯的人"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你借着灯光一一看过去，六张脸，六盏灯。镜屏里那排人影仍是七个，末尾多出的那一个，灯举得比谁都直。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n7__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "留意镜屏边角的映照"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "镜屏的边角映着半边门厅，铜扶手在里头拐了个弯。你数屏上的灯焰，七点；再看厅内，六点。其中一点焰芯始终没有动。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，镜屏里的持灯人影比厅内多一个，多出的影子始终站在守门人身后。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n8",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "通道不宽，一边是墙，一边是铜扶手。扶手上没有灰，常有人扶。内侧朝墙那面刻着一排痕，深浅不一，浅的只划破铜锈，深的能嵌进指甲。最新一道摸上去还带着微温，像刚从谁手里松开。你把掌心贴上去，掌纹正好落进那道痕里，四指的位置也对得上。通道两头各有光，一头亮些。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "铜扶手内侧的刻痕还在，深浅不一。最新那道仍有一点微温，掌心贴上去，纹路与刻痕对得上。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿来路往回走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n7"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你顺着通道往回走。铜扶手在手下延伸，指节偶尔碰到一道凸起的痕。那头的亮处一点点近了。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n7"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "继续向前走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n9"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你继续往前，通道慢慢收窄，铜扶手跟着弯过去。那边的光落在地上，边缘齐整，没有晃动。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n9"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "细看扶手上的刻痕"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你把扶手内侧的刻痕逐道看过去。深浅不齐，看不出谁先谁后，只有最新那道边缘还亮着，别处已暗。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 3，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "用指腹比对刻痕"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "指腹从刻痕上一道道压过去。深的硌手，浅的几乎摸不到。压到最后，那道新的留了一点温度在皮肤上。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 4，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "数一遍刻痕的道数"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你数了一遍，又数一遍，两回的数差了一道。铜面凉下来，只有那道新痕仍是温的。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n8__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "把掌心贴上刻痕"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "掌心贴上去，四指与刻痕重合，掌纹落进沟里，严丝合缝，像这道痕是照着它刻的。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，铜扶手内侧的刻痕深浅不一，最新一道带着微温，与守门人的掌心纹路相合。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n9",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "侧门在壁灯最暗处，门框与墙之间留着一线灰白。风从门缝里出来，带着旧纸灰的味道。铜扶手立在门厅中央，内侧有几道浅痕；旁边的镜面朝下扣着。走廊往两头分开，灯影落在砖地上。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "侧门仍在壁灯最暗处，门缝里的风带着旧纸灰味。铜扶手立在原处，镜面依旧扣着。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__walk0",
+          "label": [
+            {
+              "when": null,
+              "text": "沿走廊往那头走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n8"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你沿走廊往前，壁灯一盏盏落到身后。尽头另有一扇门，门框上积着薄灰。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n8"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__walk1",
+          "label": [
+            {
+              "when": null,
+              "text": "沿走廊往回走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n0"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你掉头往回走，砖地在脚下发出细响，来处的灯影渐渐清楚。"
+                  }
+                ],
+                "narration_seed": "前往SC_a0_n0"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "从支路绕过去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n1"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你从支路绕行，墙皮在肩侧擦过。前方灯影从窄巷尽头露出来。"
+                  }
+                ],
+                "narration_seed": "绕行抵达SC_a0_n1"
+              }
+            ]
+          ],
+          "tags": [
+            "move"
+          ]
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "查看铜扶手内侧的刻痕"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "铜扶手内侧有七道刻痕，深浅不一，最新一道还带着体温。门厅镜里映出七名持灯者，可摊开的登记册上只数得出六个名字。"
+                  }
+                ],
+                "narration_seed": "铜扶手内侧的七道刻痕深浅各异，最新一道仍带体温；门厅镜中映出七名持灯者，而登记册摊开页上只能数出六个名字。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "留意壁灯暗处"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "壁灯最暗处有一扇侧门，门缝里吹出的风带着旧纸灰的味道，门轴没有响。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 5，侧门在壁灯最暗处若隐若现，门缝里吹出的风带着旧名册的纸灰味。"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_n9__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "查看门缝下的纸灰"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "门缝下积着细灰，指腹一碰就散。风又从缝里出来，灰面上留下几道浅浅的纹路。"
+                  }
+                ],
+                "narration_seed": "留意周围的细节 6，侧门在壁灯最暗处若隐若现，门缝里吹出的风带着旧名册的纸灰味。"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_i",
+      "kind": "interrupt",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "when": null,
+            "text": "环形回廊的七盏壁灯依次亮起，一盏接一盏，间隔均匀。灯罩里没有火苗，玻璃内壁也没有烟痕。你数到第七盏，光停在铜扶手的内侧；扶手上有一道细长的亮痕，长度和一段廊道差不多，像第八盏灯落在上面。回廊是圆的，脚下石板的接缝朝同一个方向弯。空气里有铜锈和陈蜡的味道。"
+          }
+        ],
+        "revisit": [
+          {
+            "when": null,
+            "text": "七盏壁灯又依次亮了，间隔和先前一样。铜扶手内侧那道细长的亮痕还在。你又数了一遍，仍是七盏。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp0",
+          "label": [
+            {
+              "when": null,
+              "text": "回到先前的地方"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "灯光落在地面上，一共七片。光是静的，影子也是静的。铜扶手的温度比周围的空气低一些。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp1",
+          "label": [
+            {
+              "when": null,
+              "text": "循着灯影往回走"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "回廊弯过去，灯一盏接一盏亮在后面。你走过的地方暗下来，前头的还没亮。脚步声在石板上没有回音。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp2",
+          "label": [
+            {
+              "when": null,
+              "text": "沿回廊原路折返"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你伸手摸了摸铜扶手。内侧那道亮痕顺着扶手延伸，摸上去没有凹凸，也不沾手。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp3",
+          "label": [
+            {
+              "when": null,
+              "text": "退回来时那段廊道"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "石板接缝朝同一个方向弯。你顺着走了几步，接缝又弯回来，像绕着一个圆心。灯数没有变。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp4",
+          "label": [
+            {
+              "when": null,
+              "text": "往回路再走几步"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "七盏灯的玻璃罩都擦得干净。灯座下沿积着一线薄灰，灰上没有指印，也没有被衣袖擦过的痕。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "xp_key": null,
+          "id": "AC_a0_i__lamp5",
+          "label": [
+            {
+              "when": null,
+              "text": "转身向来处去"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "enabled_when": null,
+          "repeat": "repeatable",
+          "check": null,
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "when": null,
+                    "text": "你退回原处。灯还亮着，数目与刚才一样。回廊里没有别的声响，只有你自己挪动脚步的那一点。"
+                  }
+                ],
+                "narration_seed": "回到先前的地方"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "EV_t1",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "when": null,
+          "text": "环厅里第一盏灯暗下去半格，铜扶手内侧的几道刻痕比刚才多出一层薄影。你的脚步声回来得比落下去晚一点。"
+        }
+      ],
+      "narration_seed": "时间流逝，环境异象加深"
+    },
+    {
+      "id": "EV_t2",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "when": null,
+          "text": "第二盏灯的光缩到灯芯一圈。墙上影子的数目和站着的人差一位。铜扶手摸上去，比先前凉了一度。"
+        }
+      ],
+      "narration_seed": "时间流逝，环境异象加深"
+    },
+    {
+      "id": "EV_t3",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "when": null,
+          "text": "第三盏、第四盏相继低下去。空气里有旧铜和蜡的味道。你数灯，数到第五盏时，前面那一盏又亮了一瞬。"
+        }
+      ],
+      "narration_seed": "时间流逝，环境异象加深"
+    },
+    {
+      "id": "EV_t4",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "text": [
+        {
+          "when": null,
+          "text": "第六盏灯开始闪。地面上的刻线不知何时偏了半寸，正对门厅中央。很轻的一记叩响，来自铜扶手内侧。"
+        }
+      ],
+      "narration_seed": "时间流逝，环境异象加深"
+    },
+    {
+      "id": "EV_t5",
+      "kind": "tick",
+      "when": null,
+      "trigger_mode": null,
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "text": [
+        {
+          "when": null,
+          "text": "灯次第熄灭。环厅里只剩纸页翻动的声响，一页接一页，翻到某页停住，不再往下翻。"
+        }
+      ],
+      "narration_seed": "结束调查，转入ED_fail"
+    }
+  ],
+  "endings": [
+    {
+      "id": "ED_safe",
+      "type": "survive",
+      "text": [
+        {
+          "when": null,
+          "text": "你退到门厅外，门在身后合上，没有声音。天光正常，街上的数目都对得上，你数了两遍。喉咙有点干，你念了一遍自己的名字，念得很顺。\n三个月后，在另一座城的候船室里，你听见有人叫那个名字。你抬头，叫的人越过你，拍了拍一个陌生人的肩。你想起铜扶手内侧那几道刻痕，其中一道的笔画收势，和你写字的习惯一样。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "minor",
+        "reward_key": "safe"
+      }
+    },
+    {
+      "id": "ED_true",
+      "type": "true_end",
+      "text": [
+        {
+          "when": null,
+          "text": "你把登记册翻到第六行，对着灯看那层涂痕。墨下面是另一种写法，笔画收得比你早。你把它念出声，铜扶手内侧的刻痕一道一道褪成签名的形状，七道，每道末尾都有一个小小的钩。\n镜面上浮出一个人的轮廓，随即淡去，像有人从很远的地方点了点头。环厅的灯不再数人，只是亮着。你合上册子，纸页最后一次翻动，停在第零页。门开着，里面没有留下一个名字。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "standard",
+        "reward_key": "true"
+      }
+    },
+    {
+      "id": "ED_fail",
+      "type": "fail",
+      "text": [
+        {
+          "when": null,
+          "text": "你在第六行写下自己的名字。笔迹干了之后，涂痕自己浮上来盖住它，和上一行一样厚。铜扶手内侧多出一道浅浅的印子，正好凑成新的一道。灯一盏一盏重新点亮，数目与先前不同。门厅还在等，它这次等得很耐心。你站在门边，觉得再核实一遍也来得及。"
+        }
+      ],
+      "meta": {
+        "outcome": "lost",
+        "reward_class": "none",
+        "reward_key": "fail"
+      }
+    }
+  ],
+  "overlays": [
+    {
+      "id": "OV_glow",
+      "scene": "SC_a0_n0",
+      "when": {
+        "op": "progress_cmp",
+        "var": "PG_lamp",
+        "cmp": "eq",
+        "value": 1
+      },
+      "order": 0,
+      "text": "壁灯亮起时，铜扶手内侧那线光比先前多半寸；第七盏的灯罩上没有添新的灰。"
+    }
+  ],
+  "codex_entries": [
+    {
+      "id": "CX_stamp",
+      "title": "第六行的涂痕",
+      "text": "登记册第六行被一层新墨盖过，底下还留着另一种写法。门厅铜扶手内侧的刻痕不像出口计数，更像七次签押；最新一道的笔势和涂痕下的字迹相近。门厅在等一个名字被自愿写上去。",
+      "world_anchors": [],
+      "unlock_on": [
+        "ED_true"
+      ],
+      "fact_refs": [
+        "FC_mark"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+[
+  {
+    "run_index": 1,
+    "started_at": null,
+    "engine": "v2",
+    "workers": 4,
+    "requests": {
+      "S1/intent.v1": 1,
+      "G6/joint.v1": 1,
+      "G6/render.v2": 7
+    },
+    "cache_hits": {},
+    "attempts": 9,
+    "attempt_cost_usd": 0.059568,
+    "input_tokens": 53768,
+    "output_tokens": 40902,
+    "cache_read_tokens": 19200,
+    "patches_committed": 0,
+    "patches_rejected": 0,
+    "retries": [
+      {
+        "scope": "G6/SC_a0_n0",
+        "attempt": 1,
+        "target": "G6/SC_a0_n0"
+      },
+      {
+        "scope": "G6/SC_a0_n0",
+        "attempt": 2,
+        "target": "G6/SC_a0_n0"
+      },
+      {
+        "scope": "G6/SC_a0_n0",
+        "attempt": 3,
+        "target": "G6/SC_a0_n0"
+      }
+    ],
+    "finish": {
+      "at": null,
+      "status": "failed",
+      "stage": "G6",
+      "code": "E_RENDER_INCOMPLETE",
+      "spent_usd": 0.059568,
+      "retries": 3
+    }
+  },
+  {
+    "run_index": 2,
+    "started_at": null,
+    "engine": "v2",
+    "workers": 4,
+    "requests": {
+      "G6/render.v2": 9,
+      "M12a/interactables.v1": 44,
+      "M12a/spoiler.v1": 56,
+      "M8/patch.v2": 3
+    },
+    "cache_hits": {
+      "M12a/interactables.v1": 7,
+      "M12a/spoiler.v1": 11
+    },
+    "attempts": 94,
+    "attempt_cost_usd": 0.131058,
+    "input_tokens": 211233,
+    "output_tokens": 64027,
+    "cache_read_tokens": 31104,
+    "patches_committed": 3,
+    "patches_rejected": 0,
+    "retries": [
+      {
+        "scope": "T",
+        "attempt": 1,
+        "target": ""
+      },
+      {
+        "scope": "T",
+        "attempt": 2,
+        "target": ""
+      },
+      {
+        "scope": "T",
+        "attempt": 3,
+        "target": ""
+      }
+    ],
+    "finish": {
+      "at": null,
+      "status": "failed",
+      "stage": "G7",
+      "code": "RuntimeError",
+      "spent_usd": 0.190625724,
+      "retries": 6
+    }
+  },
+  {
+    "run_index": 3,
+    "started_at": null,
+    "engine": "v2",
+    "workers": 4,
+    "requests": {
+      "M12a/interactables.v1": 11,
+      "M12a/spoiler.v1": 14
+    },
+    "cache_hits": {
+      "M12a/spoiler.v1": 14
+    },
+    "attempts": 11,
+    "attempt_cost_usd": 0.002415,
+    "input_tokens": 9446,
+    "output_tokens": 90,
+    "cache_read_tokens": 1792,
+    "patches_committed": 0,
+    "patches_rejected": 0,
+    "retries": [],
+    "finish": {
+      "at": null,
+      "status": "failed",
+      "stage": "G7",
+      "code": "RuntimeError",
+      "spent_usd": 0.193040676,
+      "retries": 3
+    }
+  },
+  {
+    "run_index": 4,
+    "started_at": null,
+    "engine": "v2",
+    "workers": 4,
+    "requests": {
+      "M12a/interactables.v1": 33,
+      "M12a/spoiler.v1": 42,
+      "M8/patch.v2": 2
+    },
+    "cache_hits": {
+      "M12a/interactables.v1": 17,
+      "M12a/spoiler.v1": 35
+    },
+    "attempts": 25,
+    "attempt_cost_usd": 0.047993,
+    "input_tokens": 61700,
+    "output_tokens": 32439,
+    "cache_read_tokens": 32128,
+    "patches_committed": 2,
+    "patches_rejected": 0,
+    "retries": [
+      {
+        "scope": "T",
+        "attempt": 1,
+        "target": ""
+      },
+      {
+        "scope": "T",
+        "attempt": 2,
+        "target": ""
+      }
+    ],
+    "finish": {
+      "at": null,
+      "status": "failed",
+      "stage": "G7",
+      "code": "RuntimeError",
+      "spent_usd": 0.241031844,
+      "retries": 5
+    }
+  }
+]
