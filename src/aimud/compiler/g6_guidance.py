@@ -10,7 +10,7 @@ from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_budget import Slot, turn_budget
 from aimud.compiler.g6_context import bind_global, global_context, journal_sources
 from aimud.contracts.analysis import Analysis
-from aimud.contracts.archetypes.investigation import ChoicePoint, proof_closure
+from aimud.contracts.archetypes.investigation import ChoicePoint, key_knowledge, proof_closure
 from aimud.contracts.effects import AdvanceAct, EndScenario, GrantKnowledge
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.meta import Catalog
@@ -114,6 +114,7 @@ def render_jobs(
     content_prefs: Sequence[str] = (),
     catalog: Catalog | None = None,
     choice_targets: ChoiceTargets | None = None,
+    criteria: dict[str, list[str]] | None = None,
 ) -> list[RenderJob]:
     """先返回可并行的题组，后返回待绑定术语的普通场景和全局分片。"""
     sc = structural.content
@@ -132,8 +133,10 @@ def render_jobs(
     owner.update({ov.id: ov.scene for ov in sc.overlays})
     owner.update({ev.id: "SC_" + slug for ev in sc.events if (slug := local_scene_slug(ev.id))})
     knowledge_facts = {k.id: set(k.fact_refs) for k in sc.qualities.knowledge}
+    required = key_knowledge(preview)
     sources = journal_sources(sc, analysis)
     notes = {k.id: k.note for k in sc.qualities.knowledge}
+    statements = {f.id: f.statement for f in sc.truth.facts}
     choices = {
         c.action: cp.stage
         for cp in sc.structure.archetype_data.choice_points
@@ -187,8 +190,16 @@ def render_jobs(
                 if rule["seed"] == rule["narration_seed"]:
                     rule["author_consequence"] = rule.pop("narration_seed")
                     rule["seed"] = "承接该选项的动作，写可见的即时反应"
-            # Route B 将整条 claim 同时复制到两处。不要拿作者的归纳替代现场所见。
-            elif any(notes[k] == rule["seed"] == rule["narration_seed"] for k in grants[key[0]]):
+            # 规划器复制 claim，普通调查还会拼上动作前缀。后者仅去掉与绑定事实
+            # 逐字重复的材料，保留额外的现场叙述、复合行动和独立变体。
+            elif rule["seed"] == rule["narration_seed"] and any(
+                rule["seed"] == notes[k]
+                or (
+                    rule["seed"] == f"调查{k} {notes[k]}"
+                    and any(statements[f] == notes[k] for f in knowledge_facts[k])
+                )
+                for k in grants[key[0]]
+            ):
                 rule["seed"] = "呈现本场可核验的笔记细节"
                 del rule["narration_seed"]
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
@@ -197,6 +208,15 @@ def render_jobs(
             rule["allowed_facts"] = sorted(set(rule["allowed_facts"]) - blocked)
             extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
             rule["forbidden_terms"] = sorted(set(rule["forbidden_terms"]).union(extra))
+        if supplementary := [
+            k
+            for k in grants.get(key[0], ())
+            if k not in required
+            and k in rule["min_knowledge"]
+            and knowledge_facts[k]
+            and knowledge_facts[k].issubset(rule["allowed_facts"])
+        ]:
+            rule["supplementary"] = supplementary
     label_owner: dict[str, str] = {}
     journal_owner: dict[str, str] = {}
     questions: dict[str, list[dict[str, Any]]] = {}
@@ -239,6 +259,8 @@ def render_jobs(
             if row["slot"].endswith("/journal"):
                 row["knowledge"] = row["slot"].removesuffix("/journal")
                 row["sources"] = sources[row["knowledge"]]
+                if criteria and row["knowledge"] in criteria:
+                    row["criteria"] = criteria[row["knowledge"]]
                 # 仅提示核对。场景种子不穷举所有在场人，不能据此设实体黑名单。
                 row["check_presence"] = [
                     entity.name
@@ -274,6 +296,24 @@ def render_jobs(
         }
         if scope == "global":
             payload.update(global_context(sc, analysis))
+            # hidden 并不等于遇难。多入口结局尤其不能拿某个行动的结果当作共同起因。
+            outcomes = {e.id: e.meta.outcome for e in sc.endings}
+            for row in rows:
+                ending = row["slot"].partition("/")[0]
+                if ending in outcomes:
+                    entries = payload["entrances"][ending]
+                    row["ending_outcome"] = outcomes[ending]
+                    row["common_only"] = len(entries) > 1
+                    # tick 事件没有 act 字段，归属取各幕时钟实际引用的终止事件。
+                    ticks = {e["event"] for e in entries if e.get("kind") == "tick"}
+                    row["timeout_acts"] = [
+                        act.id
+                        for act in sorted(sc.structure.acts, key=lambda a: a.order)
+                        if any(
+                            t.tick == act.time.ticks and ticks.intersection(t.events)
+                            for t in act.clock.ticks
+                        )
+                    ]
         if scope in questions:
             # 只转发相关证明关系。正确位、结论原文和后续结果不参与共写。
             support = {c.id: c.support_sets for c in sc.structure.archetype_data.conclusions}

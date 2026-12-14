@@ -2,9 +2,10 @@
 
 import json
 import re
+from collections import Counter
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
@@ -169,6 +170,29 @@ class _TextProposal(PatchSet):
         return handler(_TextWire.__pydantic_core_schema__)
 
 
+def _compact_terms(target: dict[str, Any]) -> dict[str, Any]:
+    """仅在送模副本中复用完全相同的逐槽禁词表。小包保持就地可读。"""
+    rows = target["slots"]
+    counts = Counter(tuple(row["forbidden_terms"]) for row in rows)
+    repeated = [terms for terms, n in counts.items() if n > 1 and terms]
+    if not repeated:
+        return target
+    names = {terms: f"g{i}" for i, terms in enumerate(repeated, 1)}
+    compact = dict(target, forbidden_groups={name: terms for terms, name in names.items()})
+    slots = []
+    for row in rows:
+        if group := names.get(tuple(row["forbidden_terms"])):
+            row = dict(row, forbidden_group=group)
+            del row["forbidden_terms"]
+        slots.append(row)
+    compact["slots"] = slots
+
+    def size(doc: dict[str, Any]) -> int:
+        return len(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+    return compact if size(target) - size(compact) >= 1024 else target
+
+
 def _ask(
     target: Target,
     issues: Sequence[Issue],
@@ -204,9 +228,14 @@ def _ask(
     else:
         assert isinstance(target, Scenario) and focus is not None
         version, prompt = load_prompt("M8", "patch", 2)
-        payload["target"], writable = text_target(target, analysis, contracts, focus, content_prefs)
+        view, writable = text_target(target, analysis, contracts, focus, content_prefs)
         if not writable or writable != focus.slots.union(focus.linked):
             raise PatchScopeError("写入未授权或重复文本位")
+        if any(i.code == codes.M_BLIND_INFERENCE_FAIL for i in issues) and any(
+            s.endswith("/journal") for s, _ in writable
+        ):
+            view = _compact_terms(view)
+        payload["target"] = view
         payload["diagnostics"] = focus.diagnostics
         # 把每轮共用的写作规范置于可变的场景、错误和原文之前，便于供应商复用前缀。
         prefix: dict[str, object] = {
@@ -325,6 +354,7 @@ def decide_repair(
     turn_feedback: Sequence[dict[str, object]] = (),
     blind_summaries: Sequence[BlindInferenceSummary] = (),
     choice_targets: ChoiceTargets | None = None,
+    criteria: dict[str, list[str]] | None = None,
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -362,6 +392,7 @@ def decide_repair(
         )
         if focus is None:
             return rollback("L2")
+        focus.criteria = criteria or {}
         scope = (
             scenes[0]
             if not focus.joint

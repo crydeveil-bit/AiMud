@@ -59,6 +59,8 @@ class Observation(ContractModel):
     attribute: Text
     facts: tuple[FactId, ...] = Field(min_length=1)
     cells: dict[Text, Cell]
+    # 新稿指定须保留的可见短引文。旧意图省略该字段时保持原检查点摘要。
+    criterion: Text | None = Field(default=None, exclude_if=lambda value: value is None)
     # 在场题可将值班时段显式建模为左闭右开区间，事件发生时刻只从 Truth 读取。
     shifts: dict[Text, tuple[NonNegInt | None, NonNegInt | None]] | None = None
 

@@ -24,10 +24,16 @@ from aimud.llm.prompts import load_prompt
 def test_v2_json_object_prompts(layer, name, version):
     _, prompt = load_prompt(layer, name, version)
     assert "JSON" in prompt
+    if layer in {"S1", "G6", "M8"} and name != "render":
+        assert "基准" in prompt and "属性" in prompt
+        assert ("criterion" if layer == "S1" else "criteria") in prompt
+        if layer != "S1":
+            assert "KN_index" in prompt
     if name == "render":
         assert "locked_terms.journals" in prompt and "locked_terms.labels" in prompt
         assert '"journals":{}、"codex":[]、"act_goals":{}' in prompt
     if name == "patch":
+        assert "forbidden_group" in prompt and "supplementary" in prompt
         assert "M_OPTION_LEAK" in prompt and "动词、转折连词或修饰语形成“二对一”" in prompt
         assert "不能仅一项凭常识或物理规律必然成立" in prompt
         assert "与原命题一一对应" in prompt and "严禁遗漏、重复或调换区分位" in prompt

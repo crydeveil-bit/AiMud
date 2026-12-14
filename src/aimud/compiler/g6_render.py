@@ -11,6 +11,7 @@ from pydantic_core import to_jsonable_python
 
 from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g6_guidance import RenderJob, bind_terms, render_groups, render_jobs
+from aimud.compiler.planner.criteria import has_details
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.llm import LLMClient, LLMResponse
@@ -118,6 +119,20 @@ def check_part(
             raise GateError(issues.E_STYLE_FORBIDDEN, "触犯画风或内容禁词", key[0], str(key[1]))
         if any(t in text for t in row["forbidden_terms"]):
             raise GateError(issues.E_SPOILER_TERM, "含未获准的剧透词", key[0], str(key[1]))
+    lost = []
+    for row in fixed:
+        if not row.get("criteria"):
+            continue
+        note = _readable(texts[row["slot"], 0])
+        quotes = [_readable(c) for c in row["criteria"]]
+        if any(c not in note for c in quotes) or not has_details(note, quotes):
+            lost.append(row["slot"])
+    if lost:
+        raise GateError(
+            issues.E_CP_UNINFERABLE,
+            "笔记须保留本槽 criteria 短语并另写候选差异，摘要也要保留",
+            *lost,
+        )
     for group in job.payload["candidate_groups"]:
         # 能确定性识别的错位：把另一行动专属的种子或候选值原样写到本行动。
         # 改写后的命题仍须经语义审校与正式盲测。

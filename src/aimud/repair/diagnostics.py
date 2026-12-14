@@ -8,7 +8,7 @@ from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_guidance import _screens
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
-from aimud.contracts.archetypes.investigation import derivable, proof_closure
+from aimud.contracts.archetypes.investigation import derivable, key_knowledge, proof_closure
 from aimud.contracts.effects import (
     AdvanceAct,
     EndScenario,
@@ -35,6 +35,7 @@ from aimud.validator.text_checks import _visible_knowledge
 class TextFocus:
     slots: set[Slot] = field(default_factory=set)
     targets: ChoiceTargets = field(default_factory=dict)
+    criteria: dict[str, list[str]] = field(default_factory=dict)
     diagnostics: dict[str, object] = field(default_factory=dict)
     mentions: set[Slot] = field(default_factory=set)
     spoilers: set[Slot] = field(default_factory=set)
@@ -341,6 +342,7 @@ def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) 
         for result, block in a.outcomes
     }
     knowledge = {k.id: k for k in sc.qualities.knowledge}
+    required = key_knowledge(sc)
     for row in target["slots"]:
         slot, i = (
             (row["knowledge"] + "/journal", 0)
@@ -358,6 +360,8 @@ def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) 
             if key in row["min_knowledge"] and k.fact_refs and allowed.issuperset(k.fact_refs):
                 row.setdefault("grants_knowledge", []).append(key)
                 target.setdefault("grant_journals", {})[key] = k.journal
+                if key not in required:
+                    row.setdefault("supplementary", []).append(key)
 
 
 def text_target(
@@ -380,6 +384,8 @@ def text_target(
         )
         if key in focus.mentions:
             row["check_interaction"] = True
+        if "knowledge" in row and row["knowledge"] in focus.criteria:
+            row["criteria"] = focus.criteria[row["knowledge"]]
         original = row.get("journal") or row.get("text", "")
         forbidden = (*FORBIDDEN_TERMS, *content_prefs, *row["forbidden_terms"], "[DRAFT:")
         if hits := [term for term in dict.fromkeys(forbidden) if term.strip() and term in original]:

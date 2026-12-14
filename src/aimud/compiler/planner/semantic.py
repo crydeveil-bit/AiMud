@@ -10,6 +10,7 @@ from pydantic_core import to_jsonable_python
 from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g1_truth import _validate_truth
 from aimud.compiler.planner.capacity import Capacity
+from aimud.compiler.planner.criteria import check_criteria
 from aimud.compiler.planner.intent import Candidate, Intent, Question, support_sets, validate_intent
 from aimud.compiler.planner.program import Doc
 from aimud.contracts import issues
@@ -87,7 +88,9 @@ def _brief(module: StructuralScenario, options: tuple[Capacity, ...]) -> Doc:
         "space_families": [c.family for c in options],
         "acts": [a.id for a in module.structure.acts],
         "fact_ids": [f.id for f in module.truth.facts],
+        "summary_of": {k.id: k.summary_of for k in module.qualities.knowledge if k.summary_of},
         "ending_types": {e.id: e.type for e in module.endings},
+        "ending_outcomes": {e.id: e.meta.outcome for e in module.endings},
         "questions": [
             {
                 "id": cp.id,
@@ -319,5 +322,7 @@ def bind_semantic(
         codex.update(seed=semantic.truth.agenda, world_anchors=spec.world_anchors)
     _narrate(body, semantic, labels)
     bound = StructuralScenario.model_validate(body)
-    validate_intent(semantic.intent, bound)
+    proofs = validate_intent(semantic.intent, bound)
+    prefs = spec.content_prefs
+    check_criteria(semantic.intent, bound, proofs, [*prefs.banned_motifs, *prefs.banned_elements])
     return bound

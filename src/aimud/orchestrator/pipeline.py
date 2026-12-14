@@ -37,6 +37,7 @@ from aimud.compiler.g6_render import (
 )
 from aimud.compiler.planner.capacity import capacity_options
 from aimud.compiler.planner.counterexamples import classify
+from aimud.compiler.planner.criteria import journal_criteria
 from aimud.compiler.planner.engine import Request, plan
 from aimud.compiler.planner.intent import validate_intent
 from aimud.compiler.planner.lowering import materialize
@@ -245,6 +246,7 @@ class _Run:
         self.workers = workers
         self.jobs: list[RenderJob] = []
         self.choice_targets: ChoiceTargets = {}
+        self.criteria: dict[str, list[str]] = {}
         self.started = perf_counter()
         self.spec = spec
         prefs = spec.content_prefs
@@ -711,6 +713,7 @@ class _Run:
                     blind_summaries=blind_summaries,
                     content_prefs=self.content_prefs,
                     choice_targets=self.choice_targets,
+                    criteria=self.criteria,
                 )
                 if directive.action == "rollback":
                     self._rollback(directive, errors)
@@ -827,6 +830,7 @@ class _Run:
             draft = self.store.save("G5.5", envelope("G5.5", result.product.content, parents))
         if draft.content.truth != bound.truth or draft.content_hash in self.state.rejected:
             raise GateError(codes.E_HASH_MISMATCH, "规划与本轮意图或回退记录不一致")
+        self.criteria = journal_criteria(semantic.content.intent, draft.content)
         self.choice_targets = resolve_targets(
             draft.content, semantic.content.intent, self.content_prefs
         )
@@ -956,6 +960,7 @@ class _Run:
             content_prefs=self.content_prefs,
             catalog=self.catalog,
             choice_targets=self.choice_targets,
+            criteria=self.criteria,
         )
         prior = self.store.load("G6", TextRenderBundle, parents)
         if prior:
