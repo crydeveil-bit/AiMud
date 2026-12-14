@@ -1,6 +1,6 @@
 # AiMud 交接文档（L1 决策层）
 
-> 最近更新：2026-12-13。P1-pre（契约 2.0 全部 7 个模块、三幕对照门禁、两份样板五层回归与性能基准）已全部通过集成验收（1861 passed，提交 `8f277d2`）。第 13 节流水线契约（`docs/design/C0-v2-pipeline.md`）与画风规范（`docs/design/style-guide.md`）已冻结，进入 Phase 1A 生成器开发。
+> 最近更新：2026-12-14。Phase 1A 全部 7 个模块（`T1A-C0` 至 `T1A-M10`）已完成并通过集成测试，并经过首轮实盘 API 联调与 19 笔系统性加固（`7fc7582..ddf5936`，全量测试 **2,482+ passed**，新增 100+ 预检与回归测试，M2/M3/契约 2.0 零放宽）。**当前尚未跑出首份完整冻结的实盘小档剧本**（7 次实盘均止步 `G5.5`，`G6/G7` 尚未经过真实 API 检验）。完整实盘日志与架构反思已归档至 `docs/reports/live-compile-2026-12-14/POSTMORTEM-AND-ARCHITECTURE-REVIEW.md`，协作者接手请优先阅读该报告。
 > 本文是接手者的入口：先读本文，再按第 3 节的顺序读其他文档。项目规范 `CLAUDE.md` 是强制约束，与本文冲突时以它为准。
 
 ---
@@ -90,19 +90,21 @@
 
 ## 4. 当前状态
 
-### 4.1 代码（Phase 0 + P1-pre 契约 2.0，已通过集成验收）
+### 4.1 代码（Phase 0 + P1-pre 契约 2.0 + Phase 1A 编译器流水线，已通过离线验收并完成首轮实盘加固）
 
 | 模块 | 代码 | 作用 |
 |---|---|---|
-| C0 契约 2.0 | `src/aimud/contracts/` | 契约 2.0 模型、`meta.py`、`play.py`、`migrations/`、13 份 Schema 快照 |
+| C0 契约 2.0 | `src/aimud/contracts/` | 契约 2.0 模型、`meta.py`、`play.py`、`pipeline.py`、`llm.py`、`migrations/`、Schema 快照 |
 | M1 解释器 2.0 | `src/aimud/interpreter/` | `RunnableScenario`、`step`/`successors`、分幕与离幕投影、入口偏移、`branch_limit`、`_projection` 参照开关 |
 | M13 正式数值层 2.0 | `src/aimud/oracle/` | 整数百分点权重、修正裁剪与边际扣次、钩子预留、全组合整数契约测试 |
 | M2 校验器 2.0 | `src/aimud/validator/` | 目录见证、多开局并集与三重预算、分幕性质、菜单保底（L1-a）、抉择后果、`Analysis` 压缩重构、文本校验工具 |
 | M3 模拟与汇总 2.0 | `src/aimud/sim/` | 角色矩阵、配对随机流、分幕导航与撤离型 `evacuate`、`turn_chars_p95`、有理数精确比较、发行验收汇总器 |
 | META & M11 运行时 2.0 | `src/aimud/meta/`、`src/aimud/runtime/`、`src/aimud/tools/` | 单文件 `world.json` 原子存储与崩溃恢复、确定性 `settle`、升级禁令、只读 `PlayPackage`、单存档线重放、常驻命令、JSONL 日志与 `playstats`、主神空间与独立元剧情状态机 |
+| Phase 1A 编译流水线 | `src/aimud/llm/`、`seeder/`、`archetypes/`、`compiler/`、`text_gates/`、`repair/`、`critic/`、`orchestrator/` | G0–G7 完整编排、SSE 流式与 `structured_mode` (`auto/tools/json_object`)、`preflight.py` 静态区间可满足性预检、`guidance.py` G6/M8 共享写作约束、检查点续跑与分片缓存 |
 
-- 测试 **1861 个全部通过**；`ruff check`、`ruff format --check` 与 `mypy --strict src/aimud`（71 个源文件）干净。
+- 主机全量与回归测试全绿（全仓 **2,482+ passed**；`ruff check` 与 `mypy --strict src/aimud` 113 个源文件 0 错误）。
 - 三幕《无舌钟》9 项对照测试（硬门禁）与两份样板五层回归全部通过。性能实测：`Analysis` 内存从 3,318 B/状态降至 493 B/状态（峰值 RSS 降 83.7%），三幕压力骨架 14.7 万状态最慢一幕 3.20 秒、峰值 104 MB，现阶段不引入 Rust/Cython。
+- **首轮实盘联调总结（2026-12-13 ~ 2026-12-14）**：见 `docs/reports/live-compile-2026-12-14/POSTMORTEM-AND-ARCHITECTURE-REVIEW.md` 及同目录 `call-traces/` 下 7 份完整脱敏调用日志。实盘暴露出的核心架构教训是：当前将过多纯机械状态机接线（30+ 条 M2 不变量）交由 LLM 通过提示词手写，导致提示词/预检“打地鼠”；建议先补完 `v5` 两处死角跑出首份真实 `G6 → G7 → play.json` 验明后半段，再推进 **“G3 骨架下沉（Compiler-Owned Mechanical Wiring）”** 架构升级。
 
 ### 4.2 设计
 
@@ -145,11 +147,13 @@
 
 ## 7. 下一步（按顺序）
 
-1. **实现 Phase 1A**（任务书见 `docs/tasks/phase1a/`）：`T1A-C0`（流水线契约）→ `T1A-M4`（LLM 封装）、`T1A-M5`（种子与测试目录）、`T1A-M6`（调查插件迁移）→ `T1A-M12A`（文本与模型门禁）、`T1A-M7`（G1–G6 生成器）、`T1A-M8M9`（修复器与 Critic）→ `T1A-M10`（编排器、100 种子批量评估与手写中档 3 幕压力样本）。
-2. **Phase 1A 实测验收**：接真实 API 跑小档固定 100 种子批次（自动修复后通过率 ≥ 90%，记录费用与失败归因）+ 手写中档样本通过分幕门。
-3. **Phase 1B**：扩到中档 3–4 幕自动生成，验证每幕 ≤ 30 秒、≤ 1 GB。
-4. **Phase 1.5**：主神空间与多副本完整元层游玩闭环验证。
-5. **Phase 2**：用户试玩 5–10 个中档副本，校准指标阈值、Critic 与元层数值。
+1. **优先阅读实盘复盘报告**：`docs/reports/live-compile-2026-12-14/POSTMORTEM-AND-ARCHITECTURE-REVIEW.md`（含 7 次失败日志分析、v5 剩余 2 处死角、以及架构级反思）。
+2. **短期闭环验证（先拿到首份实盘 `G6 → G7 → play.json`）**：补齐 `v5` 暴露的 2 个预检（① `G2` 禁早期 `tick` 事件无条件发核心线索避免 10 场景 `E_REDUNDANCY_FINAL`；② `G4` 禁中段候选授终局推理线索避免 `E_CP_GATED`），并排查 `v5` 在 `json_object` 下偶发 `G4 json_invalid` 的原因；随后在半价错峰时段跑出首份真实 `frozen.json` + `play.json`，验明尚未实盘过的 G6/G7 质量与可玩性。
+3. **架构升级评审与落地（骨架下沉 / Compiler-Owned Mechanical Wiring）**：把纯机械状态机接线（时钟/征兆/超时、抉择点候选门控与消费标记、保底 `survive` 撤离出口、场景出口、线索供给与代价槽）从 LLM 提示词收回至确定性 `G3` 动作桩，让 LLM 专注真相、叙事、调查包装与文学渲染，从根源终结“提示词打地鼠”。
+4. **Phase 1A 实测验收**：小档固定 100 种子批次（自动修复后通过率 ≥ 90%，记录费用与失败归因）+ 手写中档样本通过分幕门。
+5. **Phase 1B**：扩到中档 3–4 幕自动生成，验证每幕 ≤ 30 秒、≤ 1 GB。
+6. **Phase 1.5**：主神空间与多副本完整元层游玩闭环验证。
+7. **Phase 2**：用户试玩 5–10 个中档副本，校准指标阈值、Critic 与元层数值。
 
 ---
 
