@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from itertools import batched
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -27,6 +27,20 @@ from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_budget import overlong_turns
 from aimud.compiler.g6_render import RenderJob, bind_terms, check_part, combine_parts, split_part
+from aimud.compiler.planner.capacity import capacity_options
+from aimud.compiler.planner.counterexamples import classify
+from aimud.compiler.planner.engine import Request, plan
+from aimud.compiler.planner.intent import validate_intent
+from aimud.compiler.planner.lowering import materialize
+from aimud.compiler.planner.semantic import (
+    Semantic,
+    bind_semantic,
+    capacity_digest,
+    generate_semantic,
+    load_module,
+    planning_intent,
+    semantic_parents,
+)
 from aimud.compiler.preflight import check_sources
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
@@ -78,6 +92,8 @@ from aimud.validator import validate
 from aimud.validator.menu_plan import check_menu_plan
 from aimud.validator.text_checks import text_checks
 
+type Engine = Literal["legacy", "v2"]
+
 
 class Review(ContractModel):
     critic: CriticReport | None = None
@@ -85,6 +101,20 @@ class Review(ContractModel):
     trials: tuple[BlindInferenceTrial, ...]
     summaries: tuple[BlindInferenceSummary, ...]
     issues: list[Issue]
+
+
+def _positions(trials: tuple[BlindInferenceTrial, ...]) -> dict[str, dict[str, list[int]]]:
+    """只读观察九对试次的位置偏好，不改变预注册排列、抽样次数或通过判据。"""
+    counts: dict[str, dict[str, list[int]]] = {}
+    for trial in trials:
+        group = counts.setdefault(
+            trial.choice_point_id,
+            {name: [0] * len(trial.permutation) for name in ("correct", "notes", "options")},
+        )
+        group["correct"][trial.correct_position] += 1
+        group["notes"][trial.with_notes_pick] += 1
+        group["options"][trial.options_only_pick] += 1
+    return counts
 
 
 def _now() -> str:
@@ -181,7 +211,9 @@ class _Run:
         run_id: str,
         store: Checkpoints,
         workers: int = 1,
+        engine: Engine = "legacy",
     ):
+        self.engine = engine
         if not 1 <= workers <= 8:
             raise ValueError("并发度应在 1..8 之间")
         self.workers = workers
@@ -194,11 +226,15 @@ class _Run:
         self.run_id = run_id
         self.store = store
         self.state = store.state
-        self.meter = Meter(client, run_id, store)
+        self.meter = Meter(client, run_id, store, engine=engine)
         self.audit = self.meter.audit
         self.audit.dependencies()
         self.audit.record(
-            "start", workers=workers, seed=spec.seed, artifact=self.audit.local([spec, catalog])
+            "start",
+            engine=engine,
+            workers=workers,
+            seed=spec.seed,
+            artifact=self.audit.local([spec, catalog]),
         )
         self.overlay_variants: set[tuple[str, str]] = set()
         self.stage = "G0"
@@ -465,6 +501,17 @@ class _Run:
             remove.append("G2")
         if level == "L4":
             remove.append("G1")
+        if self.engine == "v2" and not rerender:
+            # 结构回退只交给 Python。语义错误才可重写 S1，且绝不把机械 DSL 回喂作者。
+            if level == "L4":
+                remove.append("G1/S1")
+                self.state.feedback_target = "G1/S1"
+                self.state.feedback = "\n".join(details) or codes.E_STRUCTURE
+                self.state.rejected.clear()
+            else:
+                if ref := self.state.entries.get("G5.5"):
+                    self.state.rejected[ref.digest] = classify([e.code for e in errors])
+                self.state.feedback_target = self.state.feedback = ""
         # 盲测同时依赖候选和全局笔记。菜单歧义也需要渲染层保留可见差异。
         render_hints = [
             _scene_hint(i)
@@ -624,9 +671,85 @@ class _Run:
             self.pending_patch = key
             return updated
 
+    def _joint(
+        self, card: LayerEnvelope[SeedCard]
+    ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario], Analysis]:
+        """S1 只做语义决策。规划、重排和反向核对均使用正式路线 B。"""
+        self.stage = "G0.5"
+        module = load_module(self.spec)
+        options = capacity_options(
+            self.spec, card.content, self.catalog, acts=len(module.structure.acts)
+        )
+        if not options:
+            raise GateError(codes.E_DIM_LIMIT, "没有可选容量方案")
+        self.audit.record(
+            "capacity", digest=capacity_digest(options), artifact=self.audit.local(options)
+        )
+        semantic = self._get(
+            "G1/S1",
+            Semantic,
+            semantic_parents(card, module, options),
+            lambda: generate_semantic(
+                self.spec,
+                card,
+                module,
+                options,
+                llm_client=self.meter,
+                run_id=self.run_id,
+                feedback=self._feedback("G1/S1"),
+            ),
+        )
+        self.stage = "G5.5"
+        bound = bind_semantic(module, semantic.content, self.spec, card.content)
+        intent = planning_intent(module, semantic.content.intent)
+        parents = [*semantic.parents, semantic.content_hash]
+        draft = self.store.load("G5.5", StructuralScenario, parents)
+        self.audit.record("checkpoint", scope="G5.5", parents=parents, hit=draft is not None)
+        if draft is None:
+            result = plan(
+                bound,
+                Request(self.spec, intent, bool(bound.structure.entry_hooks)),
+                self.catalog,
+                seed_card=card.content,
+                rejected=self.state.rejected,
+            )
+            self.audit.record(
+                "planner",
+                route=result.route,
+                stop=result.stop,
+                artifact=self.audit.local(result.summary()),
+                bindings=result.product.parents if result.product else [],
+            )
+            if result.product is None:
+                self.audit.skip("planner", "G6", "G7")
+                failures = [code for row in result.attempts for code in row.codes]
+                code = (
+                    failures[-1]
+                    if failures
+                    else (result.stop if result.stop in codes.ALL_CODES else codes.E_STRUCTURE)
+                )
+                raise GateError(code, "联合规划没有通过预览")
+            draft = self.store.save("G5.5", envelope("G5.5", result.product.content, parents))
+        if draft.content.truth != bound.truth or draft.content_hash in self.state.rejected:
+            raise GateError(codes.E_HASH_MISMATCH, "规划与本轮意图或回退记录不一致")
+        # G3Artifact 是 G5.5 的确定性视图，不伪造模型调用。续跑时同样重建并复核。
+        stages = materialize(draft.content)
+        graph = envelope("G5.5", stages.graph, [draft.content_hash])
+        preview = materialize_structural_preview(draft.content)
+        check_sources(draft.content, preview=preview)
+        analysis, errors = self._gates(preview, graph.content, False)
+        if errors:
+            raise GateError.from_issues(errors)
+        if analysis is None:
+            raise GateError(codes.E_METRIC_MISSING, "缺少预览分析")
+        validate_intent(intent, preview, analysis)
+        return graph, draft, analysis
+
     def _structure(
         self, card: LayerEnvelope[SeedCard]
     ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario], Analysis]:
+        if self.engine == "v2":
+            return self._joint(card)
         while True:
             graph, draft = self._generate(card)
             try:
@@ -810,7 +933,12 @@ class _Run:
                     issues=[*findings, *blind.issues],
                 )
             )
-            self.audit.gate("blind", blind.issues, summaries=blind.summaries)
+            self.audit.gate(
+                "blind",
+                blind.issues,
+                summaries=blind.summaries,
+                positions=_positions(blind.trials),
+            )
             if _errors(report.issues):
                 self.audit.skip("blind", "M9")
                 return report
@@ -934,10 +1062,14 @@ class _Run:
         return result
 
 
-def _input_hash(spec: GenSpec, catalog: Catalog, client: LLMClient) -> str:
+def _input_hash(
+    spec: GenSpec, catalog: Catalog, client: LLMClient, engine: Engine = "legacy"
+) -> str:
     # 审校模型须预先固定。同一批次可以补充额度或迁移日志，不能混用两套模型的作答。
     routes = [route(client, "strong"), route(client, "mid"), route(client, "light")]
-    return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes])
+    if engine not in ("legacy", "v2"):
+        raise ValueError("未知编译引擎")
+    return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes, engine])
 
 
 def compile_scenario(
@@ -949,10 +1081,13 @@ def compile_scenario(
     run_id: str,
     banned_structural: Collection[str] = (),
     workers: int = 1,
+    engine: Engine = "legacy",
 ) -> CompileResult:
-    store = Checkpoints(run_directory(workdir, run_id), _input_hash(spec, catalog, llm_client))
+    store = Checkpoints(
+        run_directory(workdir, run_id), _input_hash(spec, catalog, llm_client, engine)
+    )
     store.archive_outputs()
-    run = _Run(spec, catalog, llm_client, run_id, store, workers)
+    run = _Run(spec, catalog, llm_client, run_id, store, workers, engine)
     try:
         return run.execute(banned_structural)
     except BudgetLimitExceeded:

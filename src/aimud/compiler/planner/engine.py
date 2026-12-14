@@ -1,6 +1,6 @@
 """编译期联合规划和预验程序库。所有路线均走同一 G5.5 与正式预览门。"""
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from random import Random
 from time import perf_counter
@@ -17,7 +17,13 @@ from aimud.compiler.planner.program import Program, assemble, decompose, solve
 from aimud.contracts import issues
 from aimud.contracts.hashing import stable_hash
 from aimud.contracts.meta import Catalog
-from aimud.contracts.pipeline import GenSpec, LayerEnvelope, StructuralScenario, content_digest
+from aimud.contracts.pipeline import (
+    GenSpec,
+    LayerEnvelope,
+    SeedCard,
+    StructuralScenario,
+    content_digest,
+)
 from aimud.seeder import sample_seed_card, structural_fingerprint
 
 
@@ -242,6 +248,8 @@ def plan(
     bank: Sequence[Certified] = (),
     seconds: float = 90.0,
     attempts: int = 3,
+    seed_card: SeedCard | None = None,
+    rejected: Mapping[str, str] | None = None,
 ) -> Result:
     """最多 32 个静态提案、3 次完整门禁。超时、无匹配程序和创意矛盾分别记录。"""
     if not 1 <= attempts <= 3 or not 0 < seconds < float("inf") or route not in ("A", "B"):
@@ -251,7 +259,7 @@ def plan(
     acts = len(sc.structure.acts)
     tried: set[str] = set()
     try:
-        card = sample_seed_card(req.spec).content
+        card = seed_card if seed_card is not None else sample_seed_card(req.spec).content
         options = capacity_options(req.spec, card, catalog, acts=acts)
         if not options or (req.spec.scale, req.spec.difficulty) != (
             sc.meta.scale,
@@ -319,6 +327,11 @@ def plan(
                     result.stop = "repeat"
                     break
                 tried.add(row.digest)
+                # M8 已用全文反例否决的解不能再次发行。复用既有有限重排，
+                # 即使上次进程已退出，也无需为同一结构再请求一次共写。
+                if rejected and row.digest in rejected:
+                    row.decision = rejected[row.digest]
+                    continue
                 merged = lower(draft)
                 verify(merged.content, bindings)
                 metrics = verify_preview(merged.content, catalog, req.intent)

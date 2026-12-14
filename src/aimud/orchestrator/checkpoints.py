@@ -69,6 +69,7 @@ class Manifest(BaseModel):
     pending_usd: float = 0
     versions: dict[str, Digest] = Field(default_factory=dict)
     candidate: int = 1
+    rejected: dict[Digest, str] = Field(default_factory=dict)
     repairs: list[Digest] = Field(default_factory=list)
     l0: int = 0
     prompts: list[tuple[str, str]] = Field(default_factory=list)

@@ -31,6 +31,12 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in (("compile", "单剧本编译或续跑"), ("batch", "固定种子批量评测")):
         cmd = commands.add_parser(name, help=help_text)
+        cmd.add_argument(
+            "--engine",
+            choices=("legacy", "v2"),
+            default="legacy",
+            help="v2 使用 S1 和路线 B 联合规划",
+        )
         cmd.add_argument("--llm-config", type=Path, required=True, help="LLMConfig JSON 文件")
         cmd.add_argument("--catalog", type=Path, required=True, help="冻结目录 JSON 文件")
         cmd.add_argument("--workdir", type=Path, default=Path("runs"), help="运行记录目录")
@@ -83,6 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 workdir=args.workdir,
                 run_id=args.run_id,
                 workers=args.workers,
+                engine=args.engine,
             )
             print(result.model_dump_json(exclude={"frozen", "package"}, indent=2))
             return 0 if result.status == "frozen" else 1
@@ -93,6 +100,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             workdir=args.workdir,
             run_id=args.run_id,
             workers=args.workers,
+            engine=args.engine,
             seeds=args.seeds,
             manual_waivers=args.manual_waivers,
         )

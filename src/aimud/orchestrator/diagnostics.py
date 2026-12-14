@@ -125,6 +125,7 @@ class Audit:
                 invalidate = ("G6", "G7")
             else:
                 invalidate = ("G",)
+                state.rejected.clear()
             removed = [k for k in state.entries if k.startswith(invalidate)]
             self.record(
                 "dependencies", changed=changed, invalidated=removed, artifact=self.local(current)

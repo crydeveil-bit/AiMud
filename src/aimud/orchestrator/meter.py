@@ -11,6 +11,7 @@ from aimud.compiler.common import envelope
 from aimud.contracts.llm import LLMCallLog, LLMClient, LLMResponse, ModelTier
 from aimud.contracts.pipeline import Layer, LayerEnvelope, content_digest
 from aimud.llm import DefaultLLMClient, StructuredOutputError
+from aimud.llm.budget import resolve_output_limit
 from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_directory
 from aimud.orchestrator.diagnostics import Audit, route
 from aimud.orchestrator.playback import playback_key
@@ -33,7 +34,10 @@ def restore_cost(client: DefaultLLMClient, run_id: str, spent: float) -> float:
 
 
 class Meter:
-    def __init__(self, client: LLMClient, run_id: str, store: Checkpoints):
+    def __init__(
+        self, client: LLMClient, run_id: str, store: Checkpoints, *, engine: str = "legacy"
+    ):
+        self.engine = engine
         self.last_model = ""
         self.last_prompt = ""
         self._review = False
@@ -138,9 +142,15 @@ class Meter:
         temperature: float | None = None,
     ) -> LLMResponse[T]:
         point = site.get(CallSite(layer))
+        limit = None
+        if isinstance(self.client, DefaultLLMClient):
+            endpoint = self.client.config.tiers.get(tier)
+            if endpoint is not None:
+                limit = resolve_output_limit(endpoint, prompt_version)
         model_prompt = content_digest(
             [
                 route(self.client, tier),
+                limit,
                 tier,
                 prompt_version,
                 system_prompt,
@@ -148,7 +158,8 @@ class Meter:
                 schema.model_json_schema(),
             ]
         )
-        request = content_digest([run_id, point, layer, model_prompt, user_prompt])
+        # 只隔离引擎，不把整剧或检查点的输入摘要混入单题的实际读集。
+        request = content_digest([self.engine, run_id, point, layer, model_prompt, user_prompt])
         path = None
         if self._review and layer == "G7" and not prompt_version.startswith("M8/"):
             # 正式试次始终有题、路径、笔记与选项、组别、序号。轻审校按场景或实际槽集缓存。

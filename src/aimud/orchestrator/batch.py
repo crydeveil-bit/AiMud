@@ -14,11 +14,12 @@ from aimud.contracts.pipeline import GenSpec, RecentSeedTuple, content_digest
 from aimud.llm import DefaultLLMClient
 from aimud.orchestrator.checkpoints import Manifest, atomic_write, run_directory
 from aimud.orchestrator.meter import restore_cost
-from aimud.orchestrator.pipeline import compile_scenario
+from aimud.orchestrator.pipeline import Engine, compile_scenario
 from aimud.orchestrator.result import Status
 
 
 class _Plan(ContractModel):
+    engine: Engine = "legacy"
     spec: GenSpec
     catalog_hash: str
     seeds: list[NonNegInt]
@@ -126,7 +127,7 @@ def _publish(
 
 
 def _register(
-    directory: Path, spec: GenSpec, catalog: Catalog, seeds: int | Sequence[int]
+    directory: Path, spec: GenSpec, catalog: Catalog, seeds: int | Sequence[int], engine: Engine
 ) -> _Plan:
     if isinstance(seeds, int):
         if isinstance(seeds, bool) or seeds <= 0 or spec.seed + seeds - 1 > SEED_MAX:
@@ -134,7 +135,7 @@ def _register(
         seeds = range(spec.seed, spec.seed + seeds)
     if not seeds or len(seeds) != len(set(seeds)):
         raise ValueError("计划种子必须非空且不重复")
-    plan = _Plan(spec=spec, catalog_hash=content_digest(catalog), seeds=list(seeds))
+    plan = _Plan(engine=engine, spec=spec, catalog_hash=content_digest(catalog), seeds=list(seeds))
     path = directory / "plan.json"
     if path.exists():
         if _Plan.model_validate_json(path.read_bytes()) != plan:
@@ -153,12 +154,13 @@ def run_batch(
     run_id: str,
     seeds: int | Sequence[int] = 100,
     workers: int = 1,
+    engine: Engine = "legacy",
     manual_waivers: Collection[int] = (),
 ) -> BatchReport:
     """数量表示从 spec.seed 连续取种子，序列则原样登记。人工豁免只用于统计。"""
     started = perf_counter()
     directory = run_directory(workdir, run_id)
-    plan = _register(directory, spec, catalog, seeds)
+    plan = _register(directory, spec, catalog, seeds, engine)
     if not set(manual_waivers).issubset(plan.seeds):
         raise ValueError("人工豁免必须属于本批计划")
     rows = [BatchRow(seed=s, run_id=f"{run_id}-{s}") for s in plan.seeds]
@@ -207,6 +209,7 @@ def run_batch(
                 run_id=row.run_id,
                 banned_structural=frozenset(structural),
                 workers=workers,
+                engine=engine,
             )
         except (BudgetLimitExceeded, TimeoutError, KeyboardInterrupt) as exc:
             status = "budget_aborted" if isinstance(exc, BudgetLimitExceeded) else "failed"
