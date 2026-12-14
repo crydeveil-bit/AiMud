@@ -108,7 +108,9 @@ def test_precritic_survives_failed_critic_and_filters_refs(tmp_path):
     assert run(tmp_path, FakeLLMClient(interrupt), 3).status == "failed"
     root = tmp_path / "private-run"
     store = Checkpoints(root, json.loads((root / "checkpoints.json").read_bytes())["inputs"])
-    review = store.load("G7", pipeline.Review, store.state.entries["G7"].parents).content
+    ref = store.state.entries["G7"]
+    assert ref.context
+    review = store.load("G7", pipeline.Review, ref.parents, context=ref.context).content
     assert review.critic is None and len(review.trials) == 18
     critic = {
         "summary": "未确认引用",

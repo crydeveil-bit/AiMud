@@ -253,6 +253,10 @@ def test_v2_render_retry_and_resume_after_prompt_update(tmp_path, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(diagnostics, "versions", lambda: old)
         failed = compile_scenario(SPEC, llm_client=FakeLLMClient(echo), **opts)
+        for _ in range(2):
+            blocked = FakeLLMClient([])
+            again = compile_scenario(SPEC, llm_client=blocked, **opts)
+            assert again.error_code == failed.error_code and not blocked.calls
     assert failed.error_code == issues.E_RENDER_INCOMPLETE and failed.retries == 3
     manifest = tmp_path / "retry/checkpoints.json"
     state = json.loads(manifest.read_bytes())
@@ -334,3 +338,30 @@ def test_v2_structure_rollback_replans_without_llm_dsl_and_l4_invalidates_author
     run._rollback(reset, GateError(issues.E_FACT_CONFLICT, "冲突").issues)
     assert not store.state.rejected and not store.state.entries
     assert run._feedback("G1/S1") == issues.E_FACT_CONFLICT
+
+
+def test_s1_terminal_gate_failure_is_distinct_from_interrupted_last_attempt(tmp_path, monkeypatch):
+    from aimud.orchestrator import diagnostics
+
+    opts = dict(catalog=CATALOG, workdir=tmp_path, run_id="terminal", engine="v2")
+    bad = offline_semantic(SPEC)
+    bad["truth"]["agenda"] = ""
+    # 三次本地拒绝后的最后一次请求超时，尚有恢复机会。
+    paused = FakeLLMClient([bad, bad, bad, TimeoutError()])
+    result = compile_scenario(SPEC, llm_client=paused, **opts)
+    assert result.error_code == "TimeoutError" and result.retries == 3
+    assert len(paused.calls) == 4
+    last = FakeLLMClient([bad])
+    result = compile_scenario(SPEC, llm_client=last, **opts)
+    assert result.error_code == issues.E_SEED_EMPTY and len(last.calls) == 1
+    assert "truth.agenda" in last.calls[0].user_prompt
+    blocked = FakeLLMClient([])
+    result = compile_scenario(SPEC, llm_client=blocked, **opts)
+    assert result.error_code == issues.E_SEED_EMPTY and not blocked.calls
+    versions = diagnostics.versions()
+    versions["prompts/S1/intent.v1.md"] = "b" * 64
+    monkeypatch.setattr(diagnostics, "versions", lambda: versions)
+    fresh = FakeLLMClient([bad, TimeoutError()])
+    result = compile_scenario(SPEC, llm_client=fresh, **opts)
+    assert result.error_code == "TimeoutError" and result.retries == 4
+    assert "feedback" not in json.loads(fresh.calls[0].user_prompt)

@@ -33,6 +33,7 @@ _RENDER_UPDATE = {
     "src/aimud/orchestrator/diagnostics.py",
     "src/aimud/orchestrator/pipeline.py",
 }
+_REVIEW_PROMPTS = ("prompts/M12a/", "prompts/M9/", "prompts/M8/")
 
 
 def route(client: LLMClient, tier: ModelTier) -> str:
@@ -129,6 +130,7 @@ class Audit:
         )
         if changed:
             invalidate: tuple[str, ...]
+            reset: list[str] = []
             pending = [
                 key
                 for key in state.retries
@@ -145,21 +147,33 @@ class Audit:
             ):
                 invalidate = ("G7",)
                 # 新提示下仅给未完成的普通分片重开额度，历史次数仍计入总账。
-                for key in pending:
-                    state.prior_retries += state.retries.pop(key)
-                    state.scene_feedback.pop(key, None)
-                    if state.feedback_target == key:
-                        state.feedback_target = state.feedback = ""
-            elif all(p.startswith(("prompts/M12a/", "prompts/M9/")) for p in changed):
+                reset = pending
+            elif all(p.startswith(_REVIEW_PROMPTS) for p in changed):
                 invalidate = ("G7",)
             elif all(
-                p.startswith(("prompts/G6/", "prompts/M12a/", "prompts/M9/", "docs/design/"))
-                for p in changed
+                p.startswith(("prompts/G6/", "docs/design/", *_REVIEW_PROMPTS)) for p in changed
             ):
                 invalidate = ("G6", "G7")
             else:
                 invalidate = ("G",)
                 state.rejected.clear()
+            if invalidate != ("G7",):
+                reset = [
+                    k
+                    for k in state.retries
+                    if k.startswith(("G6/", "G1/S1")) and k.startswith(invalidate)
+                ]
+            for key in reset:
+                state.exhausted.pop(key, None)
+                state.prior_retries += state.retries.pop(key)
+                state.scene_feedback.pop(key, None)
+                if state.feedback_target == key:
+                    state.feedback_target = state.feedback = ""
+            if state.versions and any(
+                p.startswith(("prompts/G6/", "prompts/M8/patch.", "prompts/M12a/")) for p in changed
+            ):
+                # 新写作或诊断依据才重开本地 T。不能因 M9 评语变化重置，也不清回退和旧账。
+                state.prior_retries += state.retries.pop("T", 0)
             removed = [k for k in state.entries if k.startswith(invalidate)]
             self.record(
                 "dependencies", changed=changed, invalidated=removed, artifact=self.local(current)

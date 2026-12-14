@@ -60,6 +60,8 @@ class Manifest(BaseModel):
     inputs: Digest
     entries: dict[str, Ref] = Field(default_factory=dict)
     retries: dict[str, int] = Field(default_factory=dict)
+    # 仅记录末次答卷已被本地门禁拒绝的读集。超时和未发出的第 4 次请求不在此列。
+    exhausted: dict[str, tuple[Digest, str]] = Field(default_factory=dict)
     prior_retries: int = 0
     scene_feedback: dict[str, str] = Field(default_factory=dict)
     feedback: str = ""

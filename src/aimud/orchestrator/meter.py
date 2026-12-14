@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from aimud.compiler.common import envelope
 from aimud.contracts.llm import LLMCallLog, LLMClient, LLMResponse, ModelTier
 from aimud.contracts.pipeline import Layer, LayerEnvelope, content_digest
-from aimud.llm import DefaultLLMClient, StructuredOutputError
+from aimud.llm import DefaultLLMClient, StructuredOutputError, load_prompt
 from aimud.llm.budget import resolve_output_limit
 from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_directory
 from aimud.orchestrator.diagnostics import Audit, route
@@ -59,6 +59,29 @@ class Meter:
     def begin_review(self, parents: list[str]) -> None:
         self._review = True
         self.audit.record("review", parents=parents)
+
+    def _limit(self, tier: ModelTier, prompt_version: str) -> int | None:
+        if isinstance(self.client, DefaultLLMClient):
+            endpoint = self.client.config.tiers.get(tier)
+            if endpoint is not None:
+                return resolve_output_limit(endpoint, prompt_version)
+        return None
+
+    def review_context(self, parents: list[str]) -> str:
+        """汇总命中须覆盖全部审校输入，单次答卷仍只绑定自己的实际读集。"""
+        stages: tuple[tuple[ModelTier, str, str], ...] = (
+            ("light", "M12a", "interactables"),
+            ("light", "M12a", "spoiler"),
+            ("mid", "M12a", "blind"),
+            ("strong", "M9", "critic"),
+        )
+        prompts = []
+        for tier, layer, name in stages:
+            version, prompt = load_prompt(layer, name, 1)
+            prompts.append(
+                (tier, route(self.client, tier), self._limit(tier, version), version, prompt)
+            )
+        return content_digest([self.engine, parents, prompts])
 
     def _identity(self, layer: Layer, prompt: str, model: str) -> None:
         self.last_model = model
@@ -142,15 +165,10 @@ class Meter:
         temperature: float | None = None,
     ) -> LLMResponse[T]:
         point = site.get(CallSite(layer))
-        limit = None
-        if isinstance(self.client, DefaultLLMClient):
-            endpoint = self.client.config.tiers.get(tier)
-            if endpoint is not None:
-                limit = resolve_output_limit(endpoint, prompt_version)
         model_prompt = content_digest(
             [
                 route(self.client, tier),
-                limit,
+                self._limit(tier, prompt_version),
                 tier,
                 prompt_version,
                 system_prompt,

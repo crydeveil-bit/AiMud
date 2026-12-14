@@ -140,6 +140,7 @@ _SCENE_HINTS = {
     codes.E_DEAD_ENDING: "确保每个结局有可达的交付动作或事件，真结局交给终局正确候选。",
     codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
     codes.M_BLIND_INFERENCE_FAIL: "笔记须足以推理候选差异，仅看选项不能猜中答案。",
+    codes.M_OPTION_LEAK: "仅看候选即可猜中答案。保留原命题，对齐语气、具体程度与长度。",
     codes.E_TEXT_DEAD_VARIANT: "删除或调整永远无法命中的条件项，给后续项及默认项留出可达状态。",
     codes.E_CP_GATED: "移除候选对证据或伴随授证写入变量的门控。仅本题候选可将本题消费标记置真。",
     codes.E_DOOM_UNCONTROLLED: "普通 survive 出口只用时钟放行，移除中段消费或远程前置。",
@@ -265,6 +266,18 @@ class _Run:
             parts.append(self.state.feedback)
         return "\n".join(dict.fromkeys(filter(None, parts)))
 
+    def _check_exhausted(self, key: str, digest: str) -> None:
+        if previous := self.state.exhausted.get(key):
+            if previous[0] == digest and self.state.retries.get(key, 0) >= 3:
+                self.audit.record("exhausted", scope=key, context=digest, code=previous[1])
+                raise GateError(previous[1], "同一输入已耗尽重试", key)
+            del self.state.exhausted[key]
+            self.state.prior_retries += self.state.retries.pop(key, 0)
+            self.state.scene_feedback.pop(key, None)
+            if self.state.feedback_target == key:
+                self.state.feedback_target = self.state.feedback = ""
+            self.store.flush()
+
     def _retry(self, key: str, reason: str, *, target: str = "") -> None:
         n = self.state.retries.get(key, 0)
         if n >= 3:
@@ -295,6 +308,8 @@ class _Run:
         )
         if previous is not None:
             return previous
+        if key == "G1/S1":
+            self._check_exhausted(key, content_digest(parents))
         while True:
             try:
                 with at_call(CallSite(key)):
@@ -311,6 +326,9 @@ class _Run:
                 if exc.code in (codes.E_HASH_MISMATCH, codes.E_PATCH_SCOPE):
                     raise
                 if self.state.retries.get(key, 0) >= 3:
+                    if key == "G1/S1":
+                        self.state.exhausted[key] = content_digest(parents), exc.code
+                        self.store.flush()
                     raise
                 code = codes.issue_code_for(exc.code)
                 logging.getLogger(__name__).warning("%s %s", self.stage, code)
@@ -525,7 +543,7 @@ class _Run:
         render_hints = [
             _scene_hint(i)
             for i in errors
-            if i.code in {codes.M_BLIND_INFERENCE_FAIL, codes.E_NO_MENU_PLAN}
+            if i.code in {codes.M_BLIND_INFERENCE_FAIL, codes.M_OPTION_LEAK, codes.E_NO_MENU_PLAN}
         ]
         if render_hints:
             note = "\n".join(dict.fromkeys(render_hints))
@@ -603,7 +621,13 @@ class _Run:
             raise PatchScopeError(f"场景合同 {codes.issue_code_for(exc.code)}") from None
 
     def _repair[T: Scenario | StructuralScenario](
-        self, target: T, errors: list[Issue], graph: G3Artifact, analysis: Analysis | None
+        self,
+        target: T,
+        errors: list[Issue],
+        graph: G3Artifact,
+        analysis: Analysis | None,
+        *,
+        blind_summaries: tuple[BlindInferenceSummary, ...] = (),
     ) -> T | None:
         stage = "T" if isinstance(target, Scenario) else "L1"
         feedback = ""
@@ -631,6 +655,7 @@ class _Run:
                     contracts=graph.contracts,
                     feedback=feedback,
                     turn_feedback=turns,
+                    blind_summaries=blind_summaries,
                     content_prefs=self.content_prefs,
                 )
                 if directive.action == "rollback":
@@ -646,6 +671,9 @@ class _Run:
                     self._check_local_patch(updated, graph, patch.scope)
             except (PatchScopeError, ValidationError, StructuredOutputError) as exc:
                 self.audit.record("patch_rejected", stage=stage, failure=type(exc).__name__)
+                if stage == "T" and isinstance(exc, StructuredOutputError):
+                    # L0 已在同一请求内回喂并用尽额度。保留失败审校供修正配置后续跑。
+                    raise
                 feedback = _repair_feedback(exc)
                 self._retry(stage, feedback)
                 continue
@@ -806,6 +834,7 @@ class _Run:
             if previous:
                 parts[key] = previous
             else:
+                self._check_exhausted(key, context)
                 missing.append(job)
 
         def draw(job: RenderJob) -> LayerEnvelope[TextRenderBundle] | Exception:
@@ -830,6 +859,8 @@ class _Run:
                     if isinstance(result, GateError):
                         self.audit.gate(key, result.issues)
                         if self.state.retries.get(key, 0) >= 3:
+                            self.state.exhausted[key] = content_digest(job.payload), result.code
+                            self.store.flush()
                             failures.append(result)
                         else:
                             self._retry(key, _render_feedback(result), target=key)
@@ -865,7 +896,14 @@ class _Run:
         )
         prior = self.store.load("G6", TextRenderBundle, parents)
         if prior:
-            return prior
+            try:
+                for job, part in self._split(prior.content):
+                    check_part(job, part)
+            except GateError as err:
+                self.audit.gate("G6/" + job.scope, err.issues)
+                self.store.invalidate(["G6", "G7"])
+            else:
+                return prior
         parts: list[LayerEnvelope[TextRenderBundle]] = []
         for joint in (True, False):
             locked = combine_parts([p.content for p in parts])
@@ -895,7 +933,9 @@ class _Run:
     ) -> Review:
         self.stage = "G7"
         parents = [draft.content_hash, graph.content_hash, bundle.content_hash]
-        prior = self.store.load("G7", Review, parents)
+        context = self.meter.review_context(parents)
+        prior = self.store.load("G7", Review, parents, context=context)
+        self.audit.record("checkpoint", scope="G7", context=context, hit=prior is not None)
         self.meter.begin_review(parents)
 
         def persist(report: Review) -> Review:
@@ -910,6 +950,7 @@ class _Run:
                     model_id=self.meter.last_model,
                     created_at=_now(),
                 ),
+                context=context,
             )
             self.audit.record(
                 "review_saved",
@@ -979,15 +1020,17 @@ class _Run:
                 self.stage = "G6"
                 sc = assemble_scenario(draft.content, rendered.content)
                 analysis, problems = self._gates(sc, g.content, True)
+                summaries: tuple[BlindInferenceSummary, ...] = ()
                 if not problems and analysis is not None:
                     review = self._review(sc, analysis, g, draft, rendered)
                     problems = _errors(review.issues)
+                    summaries = review.summaries
                 if not problems:
                     self.fingerprint = structural_fingerprint(sc)
                     if self.fingerprint in banned:
                         return self.finish("duplicate_rejected", "duplicate", "成品结构指纹重复")
                     return self.finish("frozen", scenario=sc)
-                fixed = self._repair(sc, problems, g.content, analysis)
+                fixed = self._repair(sc, problems, g.content, analysis, blind_summaries=summaries)
                 if fixed is None:
                     break
                 with self.store.publication():
