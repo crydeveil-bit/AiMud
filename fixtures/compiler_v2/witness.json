@@ -1,0 +1,144 @@
+{
+  "retreat": "问错西岗仍可撤离，把北岗传言写成亲见将导致卷宗封存。",
+  "questions": [
+    {
+      "id": "CP_mid",
+      "stage": "mid",
+      "ask": "封袋时哪名值班员有可能在场？",
+      "answer": "east",
+      "candidates": [
+        {
+          "value": "east",
+          "proposition": "东岗值班员目击了封袋。",
+          "plausible_because": "他的班次跨过封袋时刻。",
+          "consequence": "留下东岗的询问笔录，可以核对证词。",
+          "outcome": "continue"
+        },
+        {
+          "value": "west",
+          "proposition": "西岗值班员目击了封袋。",
+          "plausible_because": "他签了交接簿，很容易被误认作经手人。",
+          "consequence": "西岗签字已失效，线索只够申请撤离。",
+          "outcome": "end",
+          "target": "ED_safe"
+        },
+        {
+          "value": "north",
+          "proposition": "北岗值班员目击了封袋。",
+          "plausible_because": "他是次日交件人，知道信袋上的编号。",
+          "consequence": "把事后听闻的编号当成亲见，卷宗封存。",
+          "outcome": "end",
+          "target": "ED_fail"
+        }
+      ],
+      "observations": [
+        {
+          "knowledge": "KN_mark",
+          "claim": "封袋时刻必须落在证人的签到和离岗之间。",
+          "attribute": "attendance",
+          "facts": [
+            "FC_mark"
+          ],
+          "cells": {
+            "east": {
+              "relation": "compatible",
+              "reason": "东岗十九时到二十一时，覆盖二十时。"
+            },
+            "west": {
+              "relation": "contradiction",
+              "reason": "西岗十九时离开，早于封袋。"
+            },
+            "north": {
+              "relation": "contradiction",
+              "reason": "北岗二十一时才来，错过封袋。"
+            }
+          },
+          "shifts": {
+            "east": [
+              19,
+              21
+            ],
+            "west": [
+              null,
+              19
+            ],
+            "north": [
+              21,
+              null
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CP_final",
+      "stage": "final",
+      "ask": "哪一岗的证词可以作为当场记录？",
+      "answer": "east",
+      "candidates": [
+        {
+          "value": "east",
+          "proposition": "东岗值班员目击了封袋。",
+          "plausible_because": "他的班次跨过封袋时刻。",
+          "consequence": "补齐证词，找到错投的信。",
+          "outcome": "end",
+          "target": "ED_true"
+        },
+        {
+          "value": "west",
+          "proposition": "西岗值班员目击了封袋。",
+          "plausible_because": "他签了交接簿，很容易被误认作经手人。",
+          "consequence": "伪证使卷宗被封存。",
+          "outcome": "end",
+          "target": "ED_fail"
+        },
+        {
+          "value": "north",
+          "proposition": "北岗值班员目击了封袋。",
+          "plausible_because": "他是次日交件人，知道信袋上的编号。",
+          "consequence": "把事后听闻的编号当成亲见，卷宗封存。",
+          "outcome": "end",
+          "target": "ED_fail"
+        }
+      ],
+      "observations": [
+        {
+          "knowledge": "KN_mark",
+          "claim": "封袋时刻必须落在证人的签到和离岗之间。",
+          "attribute": "attendance",
+          "facts": [
+            "FC_mark"
+          ],
+          "cells": {
+            "east": {
+              "relation": "compatible",
+              "reason": "东岗十九时到二十一时，覆盖二十时。"
+            },
+            "west": {
+              "relation": "contradiction",
+              "reason": "西岗十九时离开，早于封袋。"
+            },
+            "north": {
+              "relation": "contradiction",
+              "reason": "北岗二十一时才来，错过封袋。"
+            }
+          },
+          "shifts": {
+            "east": [
+              19,
+              21
+            ],
+            "west": [
+              null,
+              19
+            ],
+            "north": [
+              21,
+              null
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

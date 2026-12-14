@@ -1,0 +1,116 @@
+{
+  "retreat": "可从退信口撤离，活着回去但带不走信。",
+  "questions": [
+    {
+      "id": "CP_mid",
+      "stage": "mid",
+      "ask": "应把这封回信投向哪个柜口？",
+      "answer": "east",
+      "observations": [
+        {
+          "knowledge": "KN_mark",
+          "claim": "正印回封来自东柜，据此选择投递和签收的同一柜口。",
+          "facts": [
+            "FC_mark"
+          ],
+          "cells": {
+            "east": {
+              "relation": "compatible",
+              "reason": "东柜与回封正印吻合。"
+            },
+            "west": {
+              "relation": "contradiction",
+              "reason": "把回封印当成反字才会选西，实物是正印。"
+            },
+            "north": {
+              "relation": "contradiction",
+              "reason": "北柜不能解释正印指向的东向柜口。"
+            }
+          },
+          "attribute": "mark"
+        }
+      ],
+      "candidates": [
+        {
+          "value": "east",
+          "proposition": "东柜仍在办理有名回信。",
+          "plausible_because": "旧回封还留着完整盖印。",
+          "consequence": "继续进入签收环节。",
+          "outcome": "continue"
+        },
+        {
+          "value": "west",
+          "proposition": "回封归西柜。",
+          "plausible_because": "把印泥残迹误当印章反字，方向正好相反。",
+          "consequence": "由退信口离开，失去后续签收机会。",
+          "outcome": "end",
+          "target": "ED_safe"
+        },
+        {
+          "value": "north",
+          "proposition": "回封应交北柜。",
+          "plausible_because": "按进门时面对的方向对齐回封，可能把入口当成柜口。",
+          "consequence": "进入退件通道，活着离开但不能取回信件。",
+          "outcome": "end",
+          "target": "ED_safe"
+        }
+      ]
+    },
+    {
+      "id": "CP_final",
+      "stage": "final",
+      "ask": "到哪里签收署自己姓名的信？",
+      "answer": "east",
+      "observations": [
+        {
+          "knowledge": "KN_mark",
+          "claim": "正印回封来自东柜，据此选择投递和签收的同一柜口。",
+          "facts": [
+            "FC_mark"
+          ],
+          "cells": {
+            "east": {
+              "relation": "compatible",
+              "reason": "东柜与回封正印吻合。"
+            },
+            "west": {
+              "relation": "contradiction",
+              "reason": "把回封印当成反字才会选西，实物是正印。"
+            },
+            "north": {
+              "relation": "contradiction",
+              "reason": "北柜不能解释正印指向的东向柜口。"
+            }
+          },
+          "attribute": "mark"
+        }
+      ],
+      "candidates": [
+        {
+          "value": "east",
+          "proposition": "东柜仍在办理有名回信。",
+          "plausible_because": "旧回封还留着完整盖印。",
+          "consequence": "找回自己的姓名。",
+          "outcome": "end",
+          "target": "ED_true"
+        },
+        {
+          "value": "west",
+          "proposition": "回封归西柜。",
+          "plausible_because": "把印泥残迹误当印章反字，方向正好相反。",
+          "consequence": "签收一只空封，丢失姓名。",
+          "outcome": "end",
+          "target": "ED_fail"
+        },
+        {
+          "value": "north",
+          "proposition": "回封应交北柜。",
+          "plausible_because": "按进门时面对的方向对齐回封，可能把入口当成柜口。",
+          "consequence": "空信封落下，姓名无从领取。",
+          "outcome": "end",
+          "target": "ED_fail"
+        }
+      ]
+    }
+  ]
+}

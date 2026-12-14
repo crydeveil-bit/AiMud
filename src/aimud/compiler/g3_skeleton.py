@@ -2,7 +2,7 @@
 
 import itertools
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
 from random import Random
 
 from pydantic import ValidationError
@@ -255,8 +255,99 @@ def _contracts(
     return contracts
 
 
+def bind_topology(
+    macro: MacroPlan,
+    scale: ScaleConfig,
+    contracts: Sequence[SceneContract],
+    bindings: dict[str, str],
+) -> G3Artifact:
+    """接受已分配的有向出口，按合法入口并集检查可达性。动态门槛仍由完整 M2 验证。"""
+    scenes = {c.scene: c for c in contracts}
+    acts = {a.id: a for a in macro.acts}
+    slots = [slot.slot_id for a in macro.acts for slot in a.entry_slots]
+    if (
+        len(scenes) != len(contracts)
+        or len(acts) != len(macro.acts)
+        or len(set(slots)) != len(slots)
+    ):
+        raise GateError(issues.E_ID_DUP, "场景、幕或入口重复")
+    if set(slots) != bindings.keys() or any(c.act not in acts for c in contracts):
+        raise GateError(issues.E_REF_MISSING, "入口槽未完全绑定或场景所属幕不存在")
+    if len(set(bindings.values())) != len(slots):
+        raise GateError(issues.E_ACT_ADVANCE, "多个入口槽不能占用同一入口场景")
+    if not scale.scenes[0] <= len(scenes) <= scale.scenes[1]:
+        raise GateError(issues.E_DIM_LIMIT, "合同场景数不符合规模")
+    if (
+        sum(c.budgets.min_actions for c in contracts) < scale.actions[0]
+        or sum(c.budgets.max_actions for c in contracts) > scale.actions[1]
+    ):
+        raise GateError(issues.E_DIM_LIMIT, "合同行为数不符合规模")
+    for act in macro.acts:
+        group = [c for c in contracts if c.act == act.id]
+        if (
+            not act.scene_budget[0] <= len(group) <= act.scene_budget[1]
+            or sum(c.budgets.min_actions for c in group) < act.action_budget[0]
+            or sum(c.budgets.max_actions for c in group) > act.action_budget[1]
+        ):
+            raise GateError(issues.E_DIM_LIMIT, "合同与宏观预算不符", act.id)
+        if Counter(k for c in group for k in c.choice_points) != Counter(
+            cp.id for cp in macro.choice_points if cp.act == act.id
+        ):
+            raise GateError(issues.E_CP_CANDIDATES, "抉择落位缺失或重复", act.id)
+        if sum(c.kind == SceneKind.interrupt for c in group) > 1:
+            raise GateError(issues.E_STRUCTURE, "每幕至多一个打断场景", act.id)
+        pending = [bindings[slot.slot_id] for slot in act.entry_slots]
+        if any(
+            k not in scenes or scenes[k].act != act.id or scenes[k].kind != SceneKind.normal
+            for k in pending
+        ):
+            raise GateError(issues.E_ACT_ADVANCE, "入口必须绑定本幕普通场景", act.id)
+        seen: set[str] = set()
+        while pending:
+            source = pending.pop()
+            if source in seen:
+                continue
+            seen.add(source)
+            for edge in scenes[source].exits:
+                target = scenes.get(edge.target_scene)
+                if target is None:
+                    raise GateError(issues.E_REF_MISSING, "未知出口", source, edge.target_scene)
+                if edge.advances_act is not None:
+                    if (
+                        target.act != edge.advances_act
+                        or acts[target.act].order != act.order + 1
+                        or target.scene not in bindings.values()
+                    ):
+                        raise GateError(
+                            issues.E_ACT_ADVANCE, "换幕出口须绑定下一幕入口", source, target.scene
+                        )
+                elif target.act != act.id:
+                    raise GateError(issues.E_ACT_SCOPE, "幕内出口不可跨幕", source, target.scene)
+                else:
+                    pending.append(target.scene)
+        missing = [c.scene for c in group if c.kind == SceneKind.normal and c.scene not in seen]
+        if missing:
+            raise GateError(issues.E_DEAD_SCENE, "没有合法入口能到达本幕普通场景", act.id, *missing)
+    if problems := verify_contract_redundancy(contracts, required_redundancy(macro, scale)):
+        raise GateError.from_issues(problems)
+    owners = {c.scene: c.act for c in contracts}
+    bind_endings(macro, bindings, owners)
+    return G3Artifact(
+        contracts=list(contracts),
+        bound_macro=BoundMacroRefs(
+            entry_slot_bindings=bindings, bound_global_events=_bind_events(macro, bindings, owners)
+        ),
+    )
+
+
 def build_topology_skeleton(
-    seed: int, seed_card: SeedCard, macro: MacroPlan, scale: ScaleConfig
+    seed: int,
+    seed_card: SeedCard,
+    macro: MacroPlan,
+    scale: ScaleConfig,
+    *,
+    directed: bool = False,
+    interrupt_acts: Collection[str] | None = None,
 ) -> G3Artifact:
     acts = sorted(macro.acts, key=lambda a: a.order)
     if not scale.acts[0] <= len(acts) <= scale.acts[1]:
@@ -272,16 +363,35 @@ def build_topology_skeleton(
     bindings: dict[str, str] = {}
     normal: dict[str, list[str]] = {}
     graphs: dict[str, dict[str, list[ExitSpec]]] = {}
-    owners: dict[str, str] = {}
+    if interrupt_acts is not None and not set(interrupt_acts).issubset(a.id for a in acts):
+        raise GateError(issues.E_REF_MISSING, "指定打断场景的幕不存在")
     for act, (lo, hi), (minimum, _) in zip(acts, scenes, actions, strict=True):
         # 用全剧配平后的行为下限选场景，尽量每场 6 项，给 G4 留一项余量。
         preferred = min(hi, (minimum + 5) // 6)
         n = max(preferred, rng.randint(lo, hi))
-        interrupt = f"SC_a{act.order}_i" if n > len(act.entry_slots) else None
+        requested = interrupt_acts is not None and act.id in interrupt_acts
+        if requested and n <= len(act.entry_slots):
+            n += 1
+            if n > hi:
+                raise GateError(issues.E_DIM_LIMIT, "没有打断场景容量", act.id)
+        interrupt = (
+            f"SC_a{act.order}_i"
+            if requested or (not directed and interrupt_acts is None and n > len(act.entry_slots))
+            else None
+        )
         names = [f"SC_a{act.order}_n{i}" for i in range(n - int(interrupt is not None))]
         normal[act.id] = names
         graphs[act.id] = _exits(seed_card.spatial_structure, names, interrupt)
-        owners.update(dict.fromkeys(graphs[act.id], act.id))
+        if directed:
+            # 入场支路允许独占，除入口间的边以外保留正向生成树。
+            roots = set(names[: len(act.entry_slots)])
+            for exits in graphs[act.id].values():
+                exits[:] = [e for e in exits if e.target_scene not in roots]
+            if len(names) > len(roots):
+                for root in names[: len(roots)]:
+                    outgoing = graphs[act.id][root]
+                    if not any(e.target_scene in names for e in outgoing):
+                        outgoing.append(ExitSpec(target_scene=names[len(roots)]))
         for i, slot in enumerate(act.entry_slots):
             if slot.slot_id in bindings:
                 raise GateError(issues.E_ID_DUP, "入口槽重复", slot.slot_id)
@@ -327,15 +437,7 @@ def build_topology_skeleton(
                 local,
             )
         )
-    if problems := verify_contract_redundancy(contracts, required):
-        raise GateError.from_issues(problems)
-    bind_endings(macro, bindings, owners)
-    return G3Artifact(
-        contracts=contracts,
-        bound_macro=BoundMacroRefs(
-            entry_slot_bindings=bindings, bound_global_events=_bind_events(macro, bindings, owners)
-        ),
-    )
+    return bind_topology(macro, scale, contracts, bindings)
 
 
 class SceneSemantics(ContractModel):

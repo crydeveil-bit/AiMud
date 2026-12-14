@@ -1,0 +1,3181 @@
+{
+  "meta": {
+    "id": "gen_1_bfa203ffd6e9",
+    "title": "退信局",
+    "schema_version": "2.0",
+    "seed": 1,
+    "archetype": "investigation",
+    "genre_shell": "规则怪谈",
+    "scale": "small",
+    "style_profile": "v1.0",
+    "difficulty": "D2",
+    "world_anchors": []
+  },
+  "truth": {
+    "entities": [
+      {
+        "id": "EN_stamp",
+        "name": "邮戳",
+        "aliases": [],
+        "anchors": [
+          "铜柄"
+        ]
+      }
+    ],
+    "timeline": {
+      "points": [],
+      "before": []
+    },
+    "facts": [
+      {
+        "id": "FC_mark",
+        "entity": "EN_stamp",
+        "attr": "mark",
+        "value": "东",
+        "statement": "东柜回封的戳是正印。",
+        "spoiler_terms": [
+          "正印"
+        ]
+      }
+    ],
+    "laws": [],
+    "agenda": "找回错投的姓名",
+    "twists": []
+  },
+  "qualities": {
+    "knowledge": [
+      {
+        "id": "KN_mark",
+        "act": "AT_hall",
+        "summary_of": [],
+        "fact_refs": [
+          "FC_mark"
+        ],
+        "note": "东柜回执盖正印。"
+      }
+    ],
+    "progress": [
+      {
+        "id": "PG_lamp",
+        "act": "AT_hall",
+        "min": 0,
+        "max": 1,
+        "initial": 0,
+        "note": "验印灯"
+      }
+    ],
+    "items": [],
+    "flags": [
+      {
+        "id": "FL_mid",
+        "act": "AT_hall",
+        "reversible": false,
+        "initial": false,
+        "note": "已核对"
+      },
+      {
+        "id": "FL_final",
+        "act": "AT_hall",
+        "reversible": false,
+        "initial": false,
+        "note": "已核对"
+      }
+    ],
+    "tiered": []
+  },
+  "structure": {
+    "start_scene": "SC_a0_n0",
+    "acts": [
+      {
+        "id": "AT_hall",
+        "order": 0,
+        "interface_vars": [],
+        "time": {
+          "ticks": 5,
+          "steps_per_tick": 2
+        },
+        "clock": {
+          "ticks": [
+            {
+              "tick": 1,
+              "events": [
+                "EV_t1"
+              ]
+            },
+            {
+              "tick": 2,
+              "events": [
+                "EV_t2"
+              ]
+            },
+            {
+              "tick": 3,
+              "events": [
+                "EV_t3"
+              ]
+            },
+            {
+              "tick": 4,
+              "events": [
+                "EV_t4"
+              ]
+            },
+            {
+              "tick": 5,
+              "events": [
+                "EV_t5"
+              ]
+            }
+          ]
+        },
+        "entry_scenes": [
+          "SC_a0_n0"
+        ],
+        "goal_seed": "查验回执，取回姓名。"
+      }
+    ],
+    "progress_spines": [],
+    "entry_hooks": [],
+    "archetype_data": {
+      "archetype": "investigation",
+      "conclusions": [
+        {
+          "id": "CN_stamp",
+          "statement": "只有东柜收活人的信。",
+          "fact_refs": [
+            "FC_mark"
+          ],
+          "support_sets": [
+            [
+              "KN_mark"
+            ]
+          ]
+        }
+      ],
+      "choice_points": [
+        {
+          "id": "CP_mid",
+          "scene": "SC_a0_n1",
+          "stage": "mid",
+          "infer_from": [
+            "CN_stamp"
+          ],
+          "candidates": [
+            {
+              "action": "AC_a0_n1__east",
+              "value": "east",
+              "is_correct": true
+            },
+            {
+              "action": "AC_a0_n1__west",
+              "value": "west",
+              "is_correct": false
+            },
+            {
+              "action": "AC_a0_n1__north",
+              "value": "north",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_mid"
+        },
+        {
+          "id": "CP_final",
+          "scene": "SC_a0_n4",
+          "stage": "final",
+          "infer_from": [
+            "CN_stamp"
+          ],
+          "candidates": [
+            {
+              "action": "AC_a0_n4__east",
+              "value": "east",
+              "is_correct": true
+            },
+            {
+              "action": "AC_a0_n4__west",
+              "value": "west",
+              "is_correct": false
+            },
+            {
+              "action": "AC_a0_n4__north",
+              "value": "north",
+              "is_correct": false
+            }
+          ],
+          "consume_flag": "FL_final"
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "SC_a0_n0",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n0__stamp",
+          "label": [
+            {
+              "when": {
+                "op": "progress_cmp",
+                "var": "PG_lamp",
+                "cmp": "eq",
+                "value": 1
+              },
+              "seed": "灯下查看邮戳"
+            },
+            {
+              "seed": "查看邮戳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n0__escape",
+          "label": [
+            {
+              "seed": "从退信口离开"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n0__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n1"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n0__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n9"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n0__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n0__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n1",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n1__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n0"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n1__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n2"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n1__north",
+          "label": [
+            {
+              "seed": "投进北柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n1__west",
+          "label": [
+            {
+              "seed": "投进西柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_safe"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n1__east",
+          "label": [
+            {
+              "seed": "投进东柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_mid",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_mid",
+                    "value": true
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n1__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n2",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n2__stamp",
+          "label": [
+            {
+              "seed": "查看邮戳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n2__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n1"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n2__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n3"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n2__walk2",
+          "label": [
+            {
+              "seed": "掀开门帘"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "enter_interrupt",
+                    "scene": "SC_a0_i"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n2__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n2__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n3",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n3__stamp",
+          "label": [
+            {
+              "seed": "查看邮戳"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "grant_knowledge",
+                    "k": "KN_mark"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n3__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n2"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n3__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n4"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n3__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n3__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n3__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n4",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n4__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n3"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n4__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n5"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n4__north",
+          "label": [
+            {
+              "seed": "签收北柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n4__east",
+          "label": [
+            {
+              "seed": "签收东柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_true"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n4__west",
+          "label": [
+            {
+              "seed": "签收西柜"
+            }
+          ],
+          "visible_when": {
+            "op": "all",
+            "args": [
+              {
+                "op": "flag",
+                "var": "FL_final",
+                "value": false
+              }
+            ]
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_flag",
+                    "var": "FL_final",
+                    "value": true
+                  },
+                  {
+                    "type": "end_scenario",
+                    "ending": "ED_fail"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n4__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n5",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n5__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n4"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n5__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n6"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n5__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n5__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n5__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n5__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n6",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n6__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n5"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n6__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n7"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n6__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n6__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n6__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n6__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n7",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n7__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n6"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n7__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n8"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n7__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n7__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n7__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n7__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n8",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n8__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n7"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n8__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n9"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n8__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n8__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n8__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n8__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_n9",
+      "kind": "normal",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_n9__walk0",
+          "label": [
+            {
+              "seed": "沿环廊向前"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n8"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n9__walk1",
+          "label": [
+            {
+              "seed": "沿环廊向后"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "move_to",
+                    "scene": "SC_a0_n0"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n9__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n9__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n9__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_n9__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    },
+    {
+      "id": "SC_a0_i",
+      "kind": "interrupt",
+      "act": "AT_hall",
+      "text": {
+        "first_visit": [
+          {
+            "seed": "檐下排着一列绿漆邮柜。"
+          }
+        ],
+        "revisit": [
+          {
+            "seed": "柜门轻响。"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "id": "AC_a0_i__lamp0",
+          "label": [
+            {
+              "seed": "合灯离开"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_i__lamp1",
+          "label": [
+            {
+              "seed": "举灯离开"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_i__lamp2",
+          "label": [
+            {
+              "seed": "收拢遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_i__lamp3",
+          "label": [
+            {
+              "seed": "打开遮光板"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_i__lamp4",
+          "label": [
+            {
+              "seed": "关灯验纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 0
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        },
+        {
+          "id": "AC_a0_i__lamp5",
+          "label": [
+            {
+              "seed": "开灯照纸"
+            }
+          ],
+          "visible_when": {
+            "op": "true"
+          },
+          "repeat": "repeatable",
+          "time_cost": 1,
+          "outcomes": [
+            [
+              "success",
+              {
+                "effects": [
+                  {
+                    "type": "set_progress",
+                    "var": "PG_lamp",
+                    "value": 1
+                  },
+                  {
+                    "type": "exit_interrupt"
+                  }
+                ],
+                "cost_tags": [],
+                "disposition_tags": [],
+                "is_doom_omen": false,
+                "text": [
+                  {
+                    "seed": "纸页沙沙响。"
+                  }
+                ],
+                "narration_seed": "纸响"
+              }
+            ]
+          ],
+          "tags": []
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "EV_t1",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "seed": "卷闸下沉一尺。"
+        }
+      ],
+      "narration_seed": "落闸"
+    },
+    {
+      "id": "EV_t2",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "seed": "卷闸下沉一尺。"
+        }
+      ],
+      "narration_seed": "落闸"
+    },
+    {
+      "id": "EV_t3",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": false,
+      "text": [
+        {
+          "seed": "卷闸下沉一尺。"
+        }
+      ],
+      "narration_seed": "落闸"
+    },
+    {
+      "id": "EV_t4",
+      "kind": "tick",
+      "effects": [],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "text": [
+        {
+          "seed": "卷闸下沉一尺。"
+        }
+      ],
+      "narration_seed": "落闸"
+    },
+    {
+      "id": "EV_t5",
+      "kind": "tick",
+      "effects": [
+        {
+          "type": "end_scenario",
+          "ending": "ED_fail"
+        }
+      ],
+      "cost_tags": [],
+      "disposition_tags": [],
+      "is_doom_omen": true,
+      "text": [
+        {
+          "seed": "卷闸下沉一尺。"
+        }
+      ],
+      "narration_seed": "落闸"
+    }
+  ],
+  "endings": [
+    {
+      "id": "ED_safe",
+      "type": "survive",
+      "text": [
+        {
+          "seed": "你从退信口钻出。信封仍在里面。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "minor",
+        "reward_key": "safe"
+      }
+    },
+    {
+      "id": "ED_true",
+      "type": "true_end",
+      "text": [
+        {
+          "seed": "署着你名字的信在门外等你。"
+        }
+      ],
+      "meta": {
+        "outcome": "escaped",
+        "reward_class": "standard",
+        "reward_key": "true"
+      }
+    },
+    {
+      "id": "ED_fail",
+      "type": "fail",
+      "text": [
+        {
+          "seed": "门外只剩一只空信封。"
+        }
+      ],
+      "meta": {
+        "outcome": "lost",
+        "reward_class": "none",
+        "reward_key": "fail"
+      }
+    }
+  ],
+  "overlays": [
+    {
+      "id": "OV_glow",
+      "scene": "SC_a0_n0",
+      "when": {
+        "op": "progress_cmp",
+        "var": "PG_lamp",
+        "cmp": "eq",
+        "value": 1
+      },
+      "order": 0,
+      "narration_seed": "灯光穿过薄纸。"
+    }
+  ],
+  "codex_entries": [
+    {
+      "id": "CX_stamp",
+      "fact_refs": [
+        "FC_mark"
+      ],
+      "world_anchors": [],
+      "unlock_on": [
+        "ED_true"
+      ],
+      "seed": "旧局印鉴"
+    }
+  ]
+}

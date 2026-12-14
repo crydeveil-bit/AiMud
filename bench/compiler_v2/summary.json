@@ -1,0 +1,346 @@
+{
+  "library": {
+    "tested": 40,
+    "accepted": 36,
+    "distinct": 36,
+    "rejected": {
+      "E_METRIC_CLOCK_PRESSURE": 2,
+      "E_DOOM_UNCONTROLLED": 2
+    },
+    "total_seconds": 166.90989066357724
+  },
+  "groups": {
+    "1A": {
+      "n": 100,
+      "first": 100,
+      "passed": 100,
+      "retained": 12,
+      "retention": 0.12,
+      "semantic": 100,
+      "attempts": 100,
+      "m2": {
+        "pass": 100
+      },
+      "m3": {
+        "pass": 100
+      },
+      "rejected": {},
+      "terminal": {
+        "preview_pass": 100
+      },
+      "hooks": 50,
+      "spaces": {
+        "ring": 26,
+        "hub_spoke": 21,
+        "layered": 17,
+        "open": 18,
+        "linear": 18
+      },
+      "mean_seconds": 1.6655116000352428,
+      "p50_seconds": 1.6501450830255635,
+      "p95_seconds": 1.8872504170285538,
+      "max_seconds": 1.9656482499558479,
+      "total_seconds": 166.55116000352427,
+      "seconds_per_retained": 13.879263333627023,
+      "max_peak_rss": 131612672,
+      "max_act_seconds": 0.14606031926814467,
+      "by_act": [
+        {
+          "median_states": 1084.0,
+          "median_edges": 4084.5,
+          "max_seconds": 0.14606031926814467,
+          "max_sample_rss": 57344000
+        }
+      ]
+    },
+    "1B": {
+      "n": 100,
+      "first": 97,
+      "passed": 100,
+      "retained": 33,
+      "retention": 0.33,
+      "semantic": 100,
+      "attempts": 103,
+      "m2": {
+        "pass": 100,
+        "fail": 3
+      },
+      "m3": {
+        "pass": 100,
+        "skipped": 3
+      },
+      "rejected": {
+        "E_METRIC_CLOCK_PRESSURE": 3
+      },
+      "terminal": {
+        "preview_pass": 100
+      },
+      "hooks": 50,
+      "spaces": {
+        "ring": 26,
+        "hub_spoke": 21,
+        "layered": 17,
+        "open": 18,
+        "linear": 18
+      },
+      "mean_seconds": 1.6721902633283754,
+      "p50_seconds": 1.6855391040444374,
+      "p95_seconds": 1.8782529999734834,
+      "max_seconds": 1.9777563329553232,
+      "total_seconds": 167.21902633283753,
+      "seconds_per_retained": 5.067243222207198,
+      "max_peak_rss": 129646592,
+      "max_act_seconds": 0.1149044408230111,
+      "by_act": [
+        {
+          "median_states": 1049.0,
+          "median_edges": 4012.0,
+          "max_seconds": 0.1149044408230111,
+          "max_sample_rss": 56098816
+        }
+      ]
+    },
+    "3A": {
+      "n": 10,
+      "first": 10,
+      "passed": 10,
+      "retained": 4,
+      "retention": 0.4,
+      "semantic": 10,
+      "attempts": 10,
+      "m2": {
+        "pass": 10
+      },
+      "m3": {
+        "pass": 10
+      },
+      "rejected": {},
+      "terminal": {
+        "preview_pass": 10
+      },
+      "hooks": 5,
+      "spaces": {
+        "ring": 3,
+        "hub_spoke": 2,
+        "layered": 3,
+        "open": 1,
+        "linear": 1
+      },
+      "mean_seconds": 9.825438499986195,
+      "p50_seconds": 10.087352146510966,
+      "p95_seconds": 10.530764290946536,
+      "max_seconds": 10.530764290946536,
+      "total_seconds": 98.25438499986194,
+      "seconds_per_retained": 24.563596249965485,
+      "max_peak_rss": 280461312,
+      "max_act_seconds": 1.3145811147987843,
+      "by_act": [
+        {
+          "median_states": 4116.5,
+          "median_edges": 19996.0,
+          "max_seconds": 0.5197641444392502,
+          "max_sample_rss": 78348288
+        },
+        {
+          "median_states": 7884.0,
+          "median_edges": 44070.0,
+          "max_seconds": 0.906573002343066,
+          "max_sample_rss": 78135296
+        },
+        {
+          "median_states": 13098.0,
+          "median_edges": 58554.0,
+          "max_seconds": 1.3145811147987843,
+          "max_sample_rss": 78348288
+        }
+      ]
+    },
+    "3B": {
+      "n": 10,
+      "first": 7,
+      "passed": 10,
+      "retained": 10,
+      "retention": 1.0,
+      "semantic": 10,
+      "attempts": 14,
+      "m2": {
+        "pass": 10,
+        "fail": 4
+      },
+      "m3": {
+        "pass": 10,
+        "skipped": 4
+      },
+      "rejected": {
+        "E_DOOM_UNCONTROLLED": 1,
+        "E_SUMMARY_UNDELIVERED": 2,
+        "E_METRIC_CLOCK_PRESSURE": 2
+      },
+      "terminal": {
+        "preview_pass": 10
+      },
+      "hooks": 5,
+      "spaces": {
+        "ring": 3,
+        "hub_spoke": 2,
+        "layered": 3,
+        "open": 1,
+        "linear": 1
+      },
+      "mean_seconds": 11.442657629179303,
+      "p50_seconds": 10.85065537499031,
+      "p95_seconds": 17.287240459001623,
+      "max_seconds": 17.287240459001623,
+      "total_seconds": 114.42657629179303,
+      "seconds_per_retained": 11.442657629179303,
+      "max_peak_rss": 274546688,
+      "max_act_seconds": 1.4796518785879016,
+      "by_act": [
+        {
+          "median_states": 4183.0,
+          "median_edges": 20271.0,
+          "max_seconds": 0.6138063410762697,
+          "max_sample_rss": 78856192
+        },
+        {
+          "median_states": 8199.0,
+          "median_edges": 46020.0,
+          "max_seconds": 0.9024059338262305,
+          "max_sample_rss": 78856192
+        },
+        {
+          "median_states": 15000.0,
+          "median_edges": 66744.0,
+          "max_seconds": 1.4796518785879016,
+          "max_sample_rss": 78856192
+        }
+      ]
+    },
+    "4A": {
+      "n": 10,
+      "first": 10,
+      "passed": 10,
+      "retained": 4,
+      "retention": 0.4,
+      "semantic": 10,
+      "attempts": 10,
+      "m2": {
+        "pass": 10
+      },
+      "m3": {
+        "pass": 10
+      },
+      "rejected": {},
+      "terminal": {
+        "preview_pass": 10
+      },
+      "hooks": 5,
+      "spaces": {
+        "ring": 3,
+        "hub_spoke": 2,
+        "layered": 3,
+        "open": 1,
+        "linear": 1
+      },
+      "mean_seconds": 8.198969654215034,
+      "p50_seconds": 8.007236082979944,
+      "p95_seconds": 9.498051417060196,
+      "max_seconds": 9.498051417060196,
+      "total_seconds": 81.98969654215034,
+      "seconds_per_retained": 20.497424135537585,
+      "max_peak_rss": 286556160,
+      "max_act_seconds": 0.8962058826582506,
+      "by_act": [
+        {
+          "median_states": 4116.5,
+          "median_edges": 19996.0,
+          "max_seconds": 0.5878388395067304,
+          "max_sample_rss": 73531392
+        },
+        {
+          "median_states": 8082.0,
+          "median_edges": 44886.0,
+          "max_seconds": 0.8962058826582506,
+          "max_sample_rss": 73678848
+        },
+        {
+          "median_states": 1632.0,
+          "median_edges": 8484.0,
+          "max_seconds": 0.18506977963261306,
+          "max_sample_rss": 73007104
+        },
+        {
+          "median_states": 3876.0,
+          "median_edges": 16620.0,
+          "max_seconds": 0.3420003193896264,
+          "max_sample_rss": 72744960
+        }
+      ]
+    },
+    "4B": {
+      "n": 10,
+      "first": 7,
+      "passed": 10,
+      "retained": 10,
+      "retention": 1.0,
+      "semantic": 10,
+      "attempts": 13,
+      "m2": {
+        "fail": 3,
+        "pass": 10
+      },
+      "m3": {
+        "skipped": 3,
+        "pass": 10
+      },
+      "rejected": {
+        "E_SUMMARY_UNDELIVERED": 3
+      },
+      "terminal": {
+        "preview_pass": 10
+      },
+      "hooks": 5,
+      "spaces": {
+        "ring": 3,
+        "hub_spoke": 2,
+        "layered": 3,
+        "open": 1,
+        "linear": 1
+      },
+      "mean_seconds": 8.992999120929744,
+      "p50_seconds": 9.11349462455837,
+      "p95_seconds": 10.174579667043872,
+      "max_seconds": 10.174579667043872,
+      "total_seconds": 89.92999120929744,
+      "seconds_per_retained": 8.992999120929744,
+      "max_peak_rss": 268697600,
+      "max_act_seconds": 0.9228106826776639,
+      "by_act": [
+        {
+          "median_states": 4291.0,
+          "median_edges": 20929.5,
+          "max_seconds": 0.5787120757158846,
+          "max_sample_rss": 71319552
+        },
+        {
+          "median_states": 8202.0,
+          "median_edges": 45720.0,
+          "max_seconds": 0.9228106826776639,
+          "max_sample_rss": 71319552
+        },
+        {
+          "median_states": 1434.0,
+          "median_edges": 7698.0,
+          "max_seconds": 0.17461316369008273,
+          "max_sample_rss": 71319552
+        },
+        {
+          "median_states": 3888.0,
+          "median_edges": 16398.0,
+          "max_seconds": 0.33885790570639074,
+          "max_sample_rss": 71319552
+        }
+      ]
+    }
+  }
+}

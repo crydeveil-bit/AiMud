@@ -1,0 +1,275 @@
+{
+  "retreat": "允许提前退件而不查清工种。选错袋子或方向仍有可撤的支路。",
+  "questions": [
+    {
+      "id": "CP_bag",
+      "stage": "mid",
+      "ask": "哪一种相袋装了这批厂照？",
+      "answer": "蓝袋",
+      "candidates": [
+        {
+          "value": "灰袋",
+          "proposition": "厂照封在灰袋。",
+          "plausible_because": "双孔吻合。",
+          "consequence": "转去退件梯，拆开内衬后可以撤退。",
+          "outcome": "advance",
+          "branch": "retreat"
+        },
+        {
+          "value": "蓝袋",
+          "proposition": "厂照封在蓝袋。",
+          "plausible_because": "孔数和线材都能对上。",
+          "consequence": "进入暗室，可继续放大底片。",
+          "outcome": "advance",
+          "branch": "investigate"
+        },
+        {
+          "value": "白袋",
+          "proposition": "厂照封在白袋。",
+          "plausible_because": "封口也用了麻线。",
+          "consequence": "交来的只有空凳照，无法继续追查。",
+          "outcome": "end",
+          "target": "ED_white"
+        }
+      ],
+      "observations": [
+        {
+          "knowledge": "KN_holes",
+          "claim": "该批团体照袋有双孔。",
+          "facts": [
+            "FC_holes"
+          ],
+          "cells": {
+            "蓝袋": {
+              "relation": "compatible",
+              "reason": "蓝袋有双孔。"
+            },
+            "灰袋": {
+              "relation": "compatible",
+              "reason": "灰袋也有双孔。"
+            },
+            "白袋": {
+              "relation": "contradiction",
+              "reason": "白袋仅一孔。"
+            }
+          },
+          "attribute": "punch"
+        },
+        {
+          "knowledge": "KN_seam",
+          "claim": "该批袋口使用麻线。",
+          "facts": [
+            "FC_seam"
+          ],
+          "cells": {
+            "蓝袋": {
+              "relation": "compatible",
+              "reason": "蓝袋用麻线。"
+            },
+            "灰袋": {
+              "relation": "contradiction",
+              "reason": "灰袋是棉线。"
+            },
+            "白袋": {
+              "relation": "compatible",
+              "reason": "白袋也使用麻线。"
+            }
+          },
+          "attribute": "thread"
+        }
+      ]
+    },
+    {
+      "id": "CP_crop",
+      "stage": "mid",
+      "ask": "药膜面朝上时，哪一段底片接着花袖？",
+      "answer": "左段",
+      "candidates": [
+        {
+          "value": "中段",
+          "proposition": "花袖落在底片中段。",
+          "plausible_because": "误以为居中的团体就是裁切中心。",
+          "consequence": "取回一排证件照，失去找名字的机会。",
+          "outcome": "end",
+          "target": "ED_portrait"
+        },
+        {
+          "value": "右段",
+          "proposition": "花袖落在底片右段。",
+          "plausible_because": "正片上花袖在最右边。",
+          "consequence": "被引到集体领件室，可以另行离开。",
+          "outcome": "advance",
+          "branch": "retreat"
+        },
+        {
+          "value": "左段",
+          "proposition": "花袖落在底片左段。",
+          "plausible_because": "正负片的左右方向相反。",
+          "consequence": "可在礼堂查访拍摄当天的分工。",
+          "outcome": "advance",
+          "branch": "investigate"
+        }
+      ],
+      "observations": [
+        {
+          "knowledge": "KN_mirror",
+          "claim": "左右对调，中线不动。",
+          "facts": [
+            "FC_mirror"
+          ],
+          "cells": {
+            "中段": {
+              "relation": "unknown",
+              "reason": "只有方向关系，尚不知道袖口在正片哪处。"
+            },
+            "右段": {
+              "relation": "unknown",
+              "reason": "只有方向关系，尚不知道袖口在正片哪处。"
+            },
+            "左段": {
+              "relation": "unknown",
+              "reason": "只有方向关系，尚不知道袖口在正片哪处。"
+            }
+          },
+          "attribute": "orientation"
+        },
+        {
+          "knowledge": "KN_cuff",
+          "claim": "正片右边有花袖。",
+          "facts": [
+            "FC_cuff"
+          ],
+          "cells": {
+            "中段": {
+              "relation": "unknown",
+              "reason": "正片位置已知，底片朝向待查。"
+            },
+            "右段": {
+              "relation": "unknown",
+              "reason": "正片位置已知，底片朝向待查。"
+            },
+            "左段": {
+              "relation": "unknown",
+              "reason": "正片位置已知，底片朝向待查。"
+            }
+          },
+          "attribute": "edge"
+        }
+      ],
+      "joint": [
+        {
+          "observations": [
+            "KN_cuff",
+            "KN_mirror"
+          ],
+          "candidate": "中段",
+          "reason": "正片袖口在右缘，镜像只保持中线，边缘不能移到中段。"
+        },
+        {
+          "observations": [
+            "KN_cuff",
+            "KN_mirror"
+          ],
+          "candidate": "右段",
+          "reason": "正片右缘在药膜面朝上时左右镜像，不能仍在右段。"
+        }
+      ]
+    },
+    {
+      "id": "CP_role",
+      "stage": "final",
+      "ask": "第三声铃响时，孟芸担任哪一工种？",
+      "answer": "掌镜",
+      "candidates": [
+        {
+          "value": "司铃",
+          "proposition": "孟芸负责司铃。",
+          "plausible_because": "动作恰好发生在铃响时。",
+          "consequence": "铃绳上多了一双手，第十七行丢失。",
+          "outcome": "end",
+          "target": "ED_erase"
+        },
+        {
+          "value": "掌镜",
+          "proposition": "孟芸负责掌镜。",
+          "plausible_because": "胶球是镜头的触发装置。",
+          "consequence": "第十七行保留，找回镜头外的人。",
+          "outcome": "end",
+          "target": "ED_true"
+        },
+        {
+          "value": "修底",
+          "proposition": "孟芸负责修底。",
+          "plausible_because": "没有出现在照片上，可能负责后期。",
+          "consequence": "花袖被划去，无法恢复真实工种。",
+          "outcome": "end",
+          "target": "ED_erase"
+        }
+      ],
+      "observations": [
+        {
+          "knowledge": "KN_duties",
+          "claim": "三项职责和它们使用的工具不同。",
+          "facts": [
+            "FC_duties"
+          ],
+          "cells": {
+            "掌镜": {
+              "relation": "unknown",
+              "reason": "只知道工具分配，尚不能把孟芸与工种对应。"
+            },
+            "修底": {
+              "relation": "unknown",
+              "reason": "只知道工具分配，尚不能把孟芸与工种对应。"
+            },
+            "司铃": {
+              "relation": "unknown",
+              "reason": "只知道工具分配，尚不能把孟芸与工种对应。"
+            }
+          },
+          "attribute": "roles"
+        },
+        {
+          "knowledge": "KN_hand",
+          "claim": "孟芸在第三声时捏瘪黑胶球。",
+          "facts": [
+            "FC_hand"
+          ],
+          "cells": {
+            "掌镜": {
+              "relation": "unknown",
+              "reason": "有动作与时点，尚缺当日的分工表。"
+            },
+            "修底": {
+              "relation": "unknown",
+              "reason": "有动作与时点，尚缺当日的分工表。"
+            },
+            "司铃": {
+              "relation": "unknown",
+              "reason": "有动作与时点，尚缺当日的分工表。"
+            }
+          },
+          "attribute": "gesture"
+        }
+      ],
+      "joint": [
+        {
+          "observations": [
+            "KN_duties",
+            "KN_hand"
+          ],
+          "candidate": "司铃",
+          "reason": "司铃负责拉绳，而孟芸在第三声时捏下胶球。"
+        },
+        {
+          "observations": [
+            "KN_duties",
+            "KN_hand"
+          ],
+          "candidate": "修底",
+          "reason": "修底须等出片后用笔，孟芸此时已经在捏球。"
+        }
+      ]
+    }
+  ]
+}

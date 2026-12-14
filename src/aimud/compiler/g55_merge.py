@@ -39,13 +39,53 @@ def merge_structural(
     expansions: Sequence[LayerEnvelope[SceneExpansion]],
     overlay: LayerEnvelope[OverlayArtifact],
 ) -> LayerEnvelope[StructuralScenario]:
-    plan = macro.content
-    topology = g3.content
+    meta = Meta(
+        id=f"gen_{spec.seed}_{seed_card.content_hash[:12]}",
+        title=macro.content.title,
+        schema_version=SCHEMA_VERSION,
+        seed=spec.seed,
+        archetype=spec.archetype,
+        genre_shell=seed_card.content.genre_shell,
+        scale=spec.scale,
+        style_profile="v1.0",
+        difficulty=spec.difficulty,
+        world_anchors=spec.world_anchors,
+    )
+    draft = merge_decisions(
+        meta,
+        truth.content,
+        macro.content,
+        g3.content,
+        [e.content for e in expansions],
+        overlay.content,
+    )
     by_scene = {e.content.scene: e for e in expansions}
+    ids = [c.scene for c in g3.content.contracts]
+    parents = [
+        seed_card.content_hash,
+        truth.content_hash,
+        macro.content_hash,
+        g3.content_hash,
+        *(by_scene[s].content_hash for s in ids),
+        overlay.content_hash,
+    ]
+    return envelope("G5.5", draft, parents)
+
+
+def merge_decisions(
+    meta: Meta,
+    truth: Truth,
+    plan: MacroPlan,
+    topology: G3Artifact,
+    expansions: Sequence[SceneExpansion],
+    overlay: OverlayArtifact,
+) -> StructuralScenario:
+    """G5.5 的唯一合并实现。离线求解可直接传入纯代码产物，无需伪造模型信封。"""
+    by_scene = {e.scene: e for e in expansions}
     ids = [c.scene for c in topology.contracts]
     if set(by_scene) != set(ids) or len(by_scene) != len(expansions) or len(set(ids)) != len(ids):
         raise GateError(issues.E_REF_MISSING, "展开结果须逐场景唯一覆盖合同")
-    parts = [by_scene[s].content for s in ids]
+    parts = [by_scene[s] for s in ids]
     groups = [plan.global_qualities, *(p.local_qualities for p in parts)]
     qualities = DraftQualities.model_validate(
         {
@@ -54,7 +94,7 @@ def merge_structural(
         }
     )
     patches: dict[str, list[DraftVariant]] = {}
-    for patch in overlay.content.label_variants:
+    for patch in overlay.label_variants:
         patches.setdefault(patch.action, []).extend(patch.variants)
     cp_plans = {cp.id: cp for cp in plan.choice_points}
     choices = []
@@ -76,7 +116,7 @@ def merge_structural(
             if len(positions) != len(cp.candidates) or len(members) != len(positions):
                 raise GateError(issues.E_CP_CANDIDATES, "候选与本场景行为不符", cid, part.scene)
             shuffled = [actions[i] for i in positions]
-            Random(stable_hash(spec.seed, cid)).shuffle(shuffled)
+            Random(stable_hash(meta.seed, cid)).shuffle(shuffled)
             for position, member in zip(positions, shuffled, strict=True):
                 actions[position] = member
             choices.append(
@@ -122,19 +162,8 @@ def merge_structural(
     if set(events) != {ev.id for ev in plan.global_events}:
         raise GateError(issues.E_REF_MISSING, "全局事件未完全绑定")
     draft = StructuralScenario(
-        meta=Meta(
-            id=f"gen_{spec.seed}_{seed_card.content_hash[:12]}",
-            title=plan.title,
-            schema_version=SCHEMA_VERSION,
-            seed=spec.seed,
-            archetype=spec.archetype,
-            genre_shell=seed_card.content.genre_shell,
-            scale=spec.scale,
-            style_profile="v1.0",
-            difficulty=spec.difficulty,
-            world_anchors=spec.world_anchors,
-        ),
-        truth=truth.content,
+        meta=meta,
+        truth=truth,
         qualities=qualities,
         structure=DraftStructure(
             start_scene=acts[0].entry_scenes[0],
@@ -151,15 +180,7 @@ def merge_structural(
             *(ev for p in parts for ev in p.local_events),
         ],
         endings=bind_endings(plan, bindings, ids),
-        overlays=overlay.content.scene_overlays,
+        overlays=overlay.scene_overlays,
         codex_entries=[DraftCodexPlan.model_validate(c.model_dump()) for c in plan.codex_plans],
     )
-    parents = [
-        seed_card.content_hash,
-        truth.content_hash,
-        macro.content_hash,
-        g3.content_hash,
-        *(by_scene[s].content_hash for s in ids),
-        overlay.content_hash,
-    ]
-    return envelope("G5.5", draft.model_copy(deep=True), parents)
+    return draft.model_copy(deep=True)

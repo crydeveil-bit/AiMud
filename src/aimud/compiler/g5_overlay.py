@@ -103,8 +103,14 @@ def generate_overlay(
                 previous=conditions[patch.action],
             )
             conditions[patch.action].append(variant.when)
+    validate_overlays(reply.parsed, scopes)
+    return envelope("G5", reply.parsed, parents, reply)
+
+
+def validate_overlays(artifact: OverlayArtifact, scopes: dict[str, SceneScope]) -> None:
+    """G5 与离线求解共用的叠加场景、局部编号和条件检查。"""
     seen = set()
-    for overlay in reply.parsed.scene_overlays:
+    for overlay in artifact.scene_overlays:
         if overlay.id in seen:
             raise GateError(issues.E_ID_DUP, "叠加段编号重复", overlay.id)
         seen.add(overlay.id)
@@ -129,4 +135,3 @@ def generate_overlay(
             overlay.when,
             scene=overlay.scene,
         )
-    return envelope("G5", reply.parsed, parents, reply)
