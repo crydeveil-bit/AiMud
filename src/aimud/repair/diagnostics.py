@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_guidance import _screens
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
@@ -33,6 +34,7 @@ from aimud.validator.text_checks import _visible_knowledge
 @dataclass
 class TextFocus:
     slots: set[Slot] = field(default_factory=set)
+    targets: ChoiceTargets = field(default_factory=dict)
     diagnostics: dict[str, object] = field(default_factory=dict)
     mentions: set[Slot] = field(default_factory=set)
     spoilers: set[Slot] = field(default_factory=set)
@@ -82,7 +84,7 @@ def _grant_outcomes(
         focus.diagnostics["grant_outcomes"] = outcomes
 
 
-def _gap_only(summary: BlindInferenceSummary, size: int) -> bool:
+def gap_only(summary: BlindInferenceSummary, size: int) -> bool:
     """两组各自显著但差距不足。只缩小补丁权限，不替代或放行盲测。"""
     notes, options = summary.with_notes_hits, summary.options_only_hits
     return (
@@ -159,6 +161,8 @@ def _questions(
             # 共享笔记会触发这些题的重抽。只说明依赖，不把别题的材料合并进来。
             shared.append(dict(question, shared_journals=sorted(overlap)))
             continue
+        if cp.id in focus.targets:
+            question["targets"] = focus.targets[cp.id]
         question["journals"] = dict(zip(w.knowledge_ids, w.notes, strict=True))
         if cp.id in labels_only:
             question["labels_only"] = True
@@ -215,9 +219,10 @@ def text_focus(
     turn_feedback: Sequence[dict[str, object]],
     blind_summaries: Sequence[BlindInferenceSummary],
     contracts: Sequence[SceneContract],
+    choice_targets: ChoiceTargets | None = None,
 ) -> TextFocus | None:
     """返回 None 表示缺少可验证的修复前提，禁止盲改整场或整剧。"""
-    focus = TextFocus()
+    focus = TextFocus(targets=choice_targets or {})
     data = sc.structure.archetype_data
     blind: set[str] = set()
     leaks: set[str] = set()
@@ -281,7 +286,7 @@ def text_focus(
         for cp in data.choice_points:
             if cp.id in blind and cp.id in leaks:
                 results = [s for s in blind_summaries if s.choice_point_id == cp.id]
-                if len(results) == 1 and _gap_only(results[0], len(cp.candidates)):
+                if len(results) == 1 and gap_only(results[0], len(cp.candidates)):
                     labels_only.add(cp.id)
         if not _questions(sc, analysis, blind, labels_only, focus, contracts):
             return None
@@ -325,6 +330,36 @@ def text_focus(
     return focus
 
 
+def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) -> None:
+    """保留逐槽禁揭边界。只读对照取本结果确实授予且已获许可的笔记，不能拿事实结论代写。"""
+    grants = {
+        text_slot_id("outcome", a.id, result): [
+            e.k for e in block.effects if isinstance(e, GrantKnowledge)
+        ]
+        for scene in sc.scenes
+        for a in scene.actions
+        for result, block in a.outcomes
+    }
+    knowledge = {k.id: k for k in sc.qualities.knowledge}
+    for row in target["slots"]:
+        slot, i = (
+            (row["knowledge"] + "/journal", 0)
+            if "knowledge" in row
+            else (row["slot"], row["variant_index"])
+        )
+        if (slot, i) not in spoilers or row["allowed_facts"] is None:
+            continue
+        allowed = set(row["allowed_facts"])
+        forbidden = {f.id: f.statement for f in sc.truth.facts if f.id not in allowed}
+        row["do_not_reveal"] = list(forbidden)
+        target.setdefault("forbidden_facts", {}).update(forbidden)
+        for key in grants.get(slot, ()):
+            k = knowledge[key]
+            if key in row["min_knowledge"] and k.fact_refs and allowed.issuperset(k.fact_refs):
+                row.setdefault("grants_knowledge", []).append(key)
+                target.setdefault("grant_journals", {})[key] = k.journal
+
+
 def text_target(
     sc: Scenario,
     analysis: Analysis | None,
@@ -334,6 +369,8 @@ def text_target(
 ) -> tuple[dict[str, Any], set[Slot]]:
     """用当前原文和硬门禁词表复算命中，不复制 issue.message 或自由模型意见。"""
     target = repair_target(sc, analysis, contracts, focus.slots.union(focus.linked))
+    if focus.spoilers:
+        _spoiler_context(sc, target, focus.spoilers)
     allowed: set[Slot] = set()
     for row in target["slots"]:
         key: Slot = (
@@ -343,10 +380,6 @@ def text_target(
         )
         if key in focus.mentions:
             row["check_interaction"] = True
-        if key in focus.spoilers and row["allowed_facts"] is not None:
-            row["do_not_reveal"] = {
-                f.id: f.statement for f in sc.truth.facts if f.id not in row["allowed_facts"]
-            }
         original = row.get("journal") or row.get("text", "")
         forbidden = (*FORBIDDEN_TERMS, *content_prefs, *row["forbidden_terms"], "[DRAFT:")
         if hits := [term for term in dict.fromkeys(forbidden) if term.strip() and term in original]:
@@ -361,5 +394,7 @@ def text_target(
             if any(
                 (slot, i) in allowed for slot in group["labels"] for i in range(len(labels[slot]))
             ):
+                if group["id"] in focus.targets:
+                    group["targets"] = focus.targets[group["id"]]
                 group["current_labels"] = {slot: labels[slot] for slot in group["labels"]}
     return target, allowed

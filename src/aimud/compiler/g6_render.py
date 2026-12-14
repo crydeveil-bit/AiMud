@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from itertools import islice
 
 from pydantic_core import to_jsonable_python
@@ -87,7 +87,9 @@ def _check_keys(
         raise GateError(issues.E_RENDER_INCOMPLETE, "；".join(problems), job.scope)
 
 
-def check_part(job: RenderJob, part: TextRenderBundle) -> None:
+def check_part(
+    job: RenderJob, part: TextRenderBundle, *, align_groups: Collection[str] = ()
+) -> None:
     """键集合、长度、许可词表与可辨认性先在最小重试范围内拦截。"""
     fixed = job.payload["fixed_slots"]
     fixed_values = [(f"{k}/journal", v) for k, v in part.journals.items()]
@@ -125,10 +127,26 @@ def check_part(job: RenderJob, part: TextRenderBundle) -> None:
         for row in job.payload["slots"]:
             if row["slot"] in group["values"]:
                 owners.setdefault(_readable(row["seed"]), set()).add(row["slot"])
+        targets: dict[str, str] = group.get("targets", {})
+        frames: dict[tuple[str, int], tuple[str, str]] = {}
         for slot, index in job.slots:
             if slot not in group["values"]:
                 continue
-            binding = owners.get(_readable(texts[slot, index]))
+            label = _readable(texts[slot, index])
+            if targets:
+                subject = targets[slot.removesuffix("/label")]
+                if label.count(subject) != 1 or any(
+                    other in label for other in targets.values() if other != subject
+                ):
+                    raise GateError(
+                        issues.E_CP_CANDIDATES,
+                        "按 targets 仅写本行动的标的一次，勿从行动名猜位置",
+                        group["id"],
+                        slot,
+                        str(index),
+                    )
+                frames[slot, index] = label.partition(subject)[::2]
+            binding = owners.get(label)
             if binding and slot not in binding:
                 raise GateError(
                     issues.E_CP_CANDIDATES, "标签使用其他候选的原文", group["id"], slot, str(index)
@@ -141,6 +159,13 @@ def check_part(job: RenderJob, part: TextRenderBundle) -> None:
                 raise GateError(
                     issues.E_CP_CANDIDATES,
                     f"同屏候选不可区分 (slot, variant_index) {repeated}",
+                    group["id"],
+                )
+            # 共写或整组去泄题时才要求只替换标的。单槽修补没有权限改写同屏其他行动。
+            if targets and group["id"] in align_groups and len({frames[key] for key in refs}) > 1:
+                raise GateError(
+                    issues.E_CP_CANDIDATES,
+                    "同屏使用相同句式，仅替换 targets 中的标的",
                     group["id"],
                 )
             lengths = [text_length(s) for s in labels]
@@ -192,7 +217,7 @@ def render_part(
         user_prompt=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         run_id=run_id,
     )
-    check_part(job, reply.parsed)
+    check_part(job, reply.parsed, align_groups=[q["id"] for q in job.payload["candidate_groups"]])
     return reply
 
 

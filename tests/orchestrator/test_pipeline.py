@@ -467,6 +467,7 @@ def test_preferences_and_local_repair_feedback(tmp_path, monkeypatch):
         if req.prompt_version == "M8/patch.v2":
             attempts.append(payload)
             assert payload["content_prefs"] == ["旧梦", "红伞"]
+            assert list(payload)[:4] == ["style_guide", "forbidden_terms", "content_prefs", "scope"]
             return dict(
                 scope=payload["scope"],
                 mode="text_only",
@@ -583,6 +584,34 @@ def test_rollback_resets_local_retries_preserving_total_and_cap(tmp_path):
         assert not {"L1", "T"} & run.state.retries.keys()
     with pytest.raises(pipeline.GateError):
         run._rollback(directive, [error])
+
+
+def test_text_safety_cap_survives_rollback_prompt_edit_and_resume(tmp_path, monkeypatch):
+    from aimud.orchestrator import diagnostics
+
+    digest = pipeline.content_digest(SPEC)
+    run = pipeline._Run(
+        SPEC, CATALOG, FakeLLMClient([]), "r", pipeline.Checkpoints(tmp_path, digest)
+    )
+    error = pipeline.GateError(issues.E_STYLE_FORBIDDEN, "style", "SC_a").issues
+    for _ in range(3):
+        run._retry("T", "text", bucket="text")
+    run._rollback(
+        pipeline.RepairDirective(level="L2", action="rollback", target_layer="G6", reason="style"),
+        error,
+    )
+    assert run.state.text_total == 3 and not run.state.text_retries
+    for _ in range(3):
+        run._retry("T", "leak", bucket="blind")
+    versions = run.state.versions | {"prompts/M8/patch.v2.md": "a" * 64}
+    monkeypatch.setattr(diagnostics, "versions", lambda: versions)
+    resumed = pipeline._Run(
+        SPEC, CATALOG, FakeLLMClient([]), "r", pipeline.Checkpoints(tmp_path, digest)
+    )
+    assert not resumed.state.text_retries and resumed.state.retries == {"L2": 1}
+    assert resumed.state.text_total == 6 and resumed.retries == 7
+    with pytest.raises(pipeline.GateError):
+        resumed._retry("T", "text", bucket="text")
 
 
 def test_density_feedback_includes_only_safe_value():

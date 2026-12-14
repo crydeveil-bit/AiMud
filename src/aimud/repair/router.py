@@ -10,6 +10,7 @@ from pydantic import Field, GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.preflight import bounds, possible
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
@@ -24,7 +25,7 @@ from aimud.contracts.pipeline import BlindInferenceSummary, Layer, SceneContract
 from aimud.contracts.scenario import Scenario
 from aimud.llm import load_prompt
 from aimud.repair.deterministic import deterministic_fix
-from aimud.repair.diagnostics import TextFocus, text_focus, text_target
+from aimud.repair.diagnostics import TextFocus, gap_only, text_focus, text_target
 from aimud.repair.menu_conflict import Slot
 from aimud.repair.patcher import PatchScopeError, validate_patch_scope
 from aimud.text_gates.code_gates import FORBIDDEN_TERMS
@@ -207,12 +208,16 @@ def _ask(
         if not writable or writable != focus.slots.union(focus.linked):
             raise PatchScopeError("写入未授权或重复文本位")
         payload["diagnostics"] = focus.diagnostics
-        payload["forbidden_terms"] = FORBIDDEN_TERMS
+        # 把每轮共用的写作规范置于可变的场景、错误和原文之前，便于供应商复用前缀。
+        prefix: dict[str, object] = {
+            "style_guide": (
+                Path(__file__).resolve().parents[3] / "docs/design/style-guide.md"
+            ).read_text(encoding="utf-8"),
+            "forbidden_terms": FORBIDDEN_TERMS,
+        }
         if content_prefs:
-            payload["content_prefs"] = list(content_prefs)
-        payload["style_guide"] = (
-            Path(__file__).resolve().parents[3] / "docs/design/style-guide.md"
-        ).read_text(encoding="utf-8")
+            prefix["content_prefs"] = list(content_prefs)
+        payload = prefix | payload
     with at_call(CallSite(scope)):
         patch = llm_client.generate_structured(
             _TextProposal if mode == "text_only" else PatchSet,
@@ -284,6 +289,26 @@ def _gated_retreats(target: StructuralScenario, issues: Sequence[Issue]) -> list
     return [s.id for s in target.scenes if s.id in exits]
 
 
+def _labels_only(
+    target: Target, issues: Sequence[Issue], summaries: Sequence[BlindInferenceSummary]
+) -> bool:
+    """仅候选泄露，含同题有笔记组已显著、只差组间差距而伴报推理失败的情形。"""
+    if not all(i.code in {codes.M_OPTION_LEAK, codes.M_BLIND_INFERENCE_FAIL} for i in issues):
+        return False
+    leaks = {i.refs[0] for i in issues if i.code == codes.M_OPTION_LEAK and i.refs}
+    sizes = {cp.id: len(cp.candidates) for cp in target.structure.archetype_data.choice_points}
+    for issue in issues:
+        if issue.code != codes.M_BLIND_INFERENCE_FAIL:
+            continue
+        if not issue.refs or issue.refs[0] not in leaks:
+            return False
+        cp = issue.refs[0]
+        rows = [s for s in summaries if s.choice_point_id == cp]
+        if len(rows) != 1 or not gap_only(rows[0], sizes.get(cp, 0)):
+            return False
+    return True
+
+
 def decide_repair(
     target: Target,
     issues: Sequence[Issue],
@@ -299,6 +324,7 @@ def decide_repair(
     allow_rerender: bool = False,
     turn_feedback: Sequence[dict[str, object]] = (),
     blind_summaries: Sequence[BlindInferenceSummary] = (),
+    choice_targets: ChoiceTargets | None = None,
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -307,6 +333,15 @@ def decide_repair(
     scenes = _affected(target, issues)
 
     def rollback(level: Literal["L2", "L3", "L4"], owner: Layer | None = None) -> RepairDirective:
+        if _labels_only(target, issues, blind_summaries):
+            # T 退回最后已发布的 G7，交编排器保留失败检查点，不重做题组或结构。
+            return RepairDirective(
+                level="T",
+                action="rollback",
+                reason=reason,
+                affected_scenes=scenes,
+                target_layer="G7",
+            )
         return RepairDirective(
             level=level,
             action="rollback",
@@ -322,7 +357,9 @@ def decide_repair(
             return rollback("L2", "G6")
         return rollback("L4")
     if kinds <= _TEXT and isinstance(target, Scenario):
-        focus = text_focus(target, issues, analysis, turn_feedback, blind_summaries, contracts)
+        focus = text_focus(
+            target, issues, analysis, turn_feedback, blind_summaries, contracts, choice_targets
+        )
         if focus is None:
             return rollback("L2")
         scope = (

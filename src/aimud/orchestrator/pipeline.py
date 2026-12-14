@@ -23,6 +23,7 @@ from aimud.compiler import (
     render_jobs,
     render_part,
 )
+from aimud.compiler.choice_targets import ChoiceTargets, resolve_targets
 from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_budget import overlong_turns
@@ -100,6 +101,14 @@ from aimud.validator.menu_plan import check_menu_plan
 from aimud.validator.text_checks import text_checks
 
 type Engine = Literal["legacy", "v2"]
+_TEXT_REPAIR_LIMIT = 6
+
+
+def _text_bucket(errors: list[Issue]) -> str:
+    # 同题双码、多题联修都只占一次盲测额度。切换题号不能重开额度。
+    if any(i.code in {codes.M_OPTION_LEAK, codes.M_BLIND_INFERENCE_FAIL} for i in errors):
+        return "blind"
+    return "text"
 
 
 class Review(ContractModel):
@@ -147,7 +156,7 @@ _SCENE_HINTS = {
     codes.E_DEAD_ENDING: "确保每个结局有可达的交付动作或事件，真结局交给终局正确候选。",
     codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
     codes.M_BLIND_INFERENCE_FAIL: "笔记须足以推理候选差异，仅看选项不能猜中答案。",
-    codes.M_OPTION_LEAK: "仅看候选即可猜中答案。保留原命题，对齐语气、具体程度与长度。",
+    codes.M_OPTION_LEAK: "仅看候选即可猜中答案。按行动与笔记映射改写为中性标的，去除判别特征。",
     codes.E_TEXT_DEAD_VARIANT: "删除或调整永远无法命中的条件项，给后续项及默认项留出可达状态。",
     codes.E_CP_GATED: "移除候选对证据或伴随授证写入变量的门控。仅本题候选可将本题消费标记置真。",
     codes.E_DOOM_UNCONTROLLED: "普通 survive 出口只用时钟放行，移除中段消费或远程前置。",
@@ -235,6 +244,7 @@ class _Run:
             raise ValueError("并发度应在 1..8 之间")
         self.workers = workers
         self.jobs: list[RenderJob] = []
+        self.choice_targets: ChoiceTargets = {}
         self.started = perf_counter()
         self.spec = spec
         prefs = spec.content_prefs
@@ -285,12 +295,26 @@ class _Run:
                 self.state.feedback_target = self.state.feedback = ""
             self.store.flush()
 
-    def _retry(self, key: str, reason: str, *, target: str = "") -> None:
+    def _retry(self, key: str, reason: str, *, target: str = "", bucket: str = "") -> None:
         n = self.state.retries.get(key, 0)
-        if n >= 3:
+        if key == "T":
+            attempt = self.state.text_retries.get(bucket, 0) + 1
+            if not bucket or attempt > 3 or self.state.text_total >= _TEXT_REPAIR_LIMIT:
+                raise GateError(codes.E_SCHEMA, "文本修复次数已耗尽")
+            self.state.text_retries[bucket] = attempt
+        elif n >= 3:
             raise GateError(codes.E_SCHEMA, f"{key} 回退次数已耗尽：{reason}")
         self.audit.record(
-            "retry", scope=key, attempt=n + 1, target=target, reason_hash=content_digest(reason)
+            "retry",
+            scope=key,
+            attempt=n + 1,
+            target=target,
+            reason_hash=content_digest(reason),
+            **(
+                {"bucket": bucket, "bucket_attempt": self.state.text_retries[bucket]}
+                if bucket
+                else {}
+            ),
         )
         self.state.retries[key] = n + 1
         if target:
@@ -498,6 +522,12 @@ class _Run:
 
     def _rollback(self, directive: RepairDirective, errors: list[Issue]) -> None:
         level = directive.level
+        if level == "T":
+            # 仅有候选泄题，没有否决整份布局的证据。停在最后一次 G7 判决，不动任何指针。
+            self.audit.record(
+                "exhausted", scope="T", bucket="blind", codes=[i.code for i in errors]
+            )
+            raise GateError.from_issues(errors)
         if self.state.retries.get(level, 0) >= 3:
             raise GateError.from_issues(errors)
         hints = list(dict.fromkeys(h for i in errors if (h := _scene_hint(i))))
@@ -571,7 +601,9 @@ class _Run:
             ):
                 remove.append(key)
         # 只重置作废阶段与局部修复的额度，保留各级回退上限及累计次数。
-        remove.extend(["T"] if rerender else ["L1", "T"])
+        self.state.reset_text_retries()
+        if not rerender:
+            remove.append("L1")
         for key in remove:
             self.state.prior_retries += self.state.retries.pop(key, 0)
         self.audit.record(
@@ -637,6 +669,7 @@ class _Run:
         blind_summaries: tuple[BlindInferenceSummary, ...] = (),
     ) -> T | None:
         stage = "T" if isinstance(target, Scenario) else "L1"
+        bucket = _text_bucket(errors) if stage == "T" else ""
         feedback = ""
         turns = (
             overlong_turns(target, analysis, catalog=self.catalog)
@@ -648,7 +681,20 @@ class _Run:
             else []
         )
         while True:
-            tries = self.state.retries.get(stage, 0)
+            if bucket and self.state.text_total >= _TEXT_REPAIR_LIMIT:
+                self.audit.record(
+                    "exhausted",
+                    scope="T",
+                    bucket=bucket,
+                    total=self.state.text_total,
+                    codes=[i.code for i in errors],
+                )
+                raise GateError.from_issues(errors)
+            tries = (
+                self.state.text_retries.get(bucket, 0)
+                if bucket
+                else self.state.retries.get(stage, 0)
+            )
             try:
                 directive = decide_repair(
                     target,
@@ -664,6 +710,7 @@ class _Run:
                     turn_feedback=turns,
                     blind_summaries=blind_summaries,
                     content_prefs=self.content_prefs,
+                    choice_targets=self.choice_targets,
                 )
                 if directive.action == "rollback":
                     self._rollback(directive, errors)
@@ -682,16 +729,17 @@ class _Run:
                     # L0 已在同一请求内回喂并用尽额度。保留失败审校供修正配置后续跑。
                     raise
                 feedback = _repair_feedback(exc)
-                self._retry(stage, feedback)
+                self._retry(stage, feedback, bucket=bucket)
                 continue
             if isinstance(updated, Scenario):
                 try:
+                    leaks = {i.refs[0] for i in errors if i.code == codes.M_OPTION_LEAK and i.refs}
                     for job, part in self._split(extract_text_bundle(updated)):
-                        check_part(job, part)
+                        check_part(job, part, align_groups=leaks)
                 except GateError as err:
                     self.audit.record("patch_rejected", stage=stage, failure=err.code)
                     feedback = f"{codes.E_PATCH_SCOPE} {_render_feedback(err)}"
-                    self._retry(stage, feedback)
+                    self._retry(stage, feedback, bucket=bucket)
                     continue
             record = dict(
                 before=self.audit.local(target),
@@ -779,6 +827,9 @@ class _Run:
             draft = self.store.save("G5.5", envelope("G5.5", result.product.content, parents))
         if draft.content.truth != bound.truth or draft.content_hash in self.state.rejected:
             raise GateError(codes.E_HASH_MISMATCH, "规划与本轮意图或回退记录不一致")
+        self.choice_targets = resolve_targets(
+            draft.content, semantic.content.intent, self.content_prefs
+        )
         # G3Artifact 是 G5.5 的确定性视图，不伪造模型调用。续跑时同样重建并复核。
         stages = materialize(draft.content)
         graph = envelope("G5.5", stages.graph, [draft.content_hash])
@@ -899,7 +950,12 @@ class _Run:
         self.stage = "G6"
         parents = [draft.content_hash, graph.content_hash]
         self.jobs = render_jobs(
-            draft, graph, analysis, content_prefs=self.content_prefs, catalog=self.catalog
+            draft,
+            graph,
+            analysis,
+            content_prefs=self.content_prefs,
+            catalog=self.catalog,
+            choice_targets=self.choice_targets,
         )
         prior = self.store.load("G6", TextRenderBundle, parents)
         if prior:
@@ -1044,7 +1100,7 @@ class _Run:
                 if fixed is None:
                     break
                 with self.store.publication():
-                    self._retry("T", self.pending_patch)
+                    self._retry("T", self.pending_patch, bucket=_text_bucket(problems))
                     bundle = extract_text_bundle(fixed)
                     # 同步已修复的分片。局部重绘或结构回退时不能把旧的坏文本再拼回来。
                     for job, part in self._split(bundle):

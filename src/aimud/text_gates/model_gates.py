@@ -205,7 +205,7 @@ def run_model_gates(
                 tier="light",
                 system_prompt=prompt,
                 user_prompt=json.dumps(
-                    {"items": items, "forbidden_facts": forbidden}, ensure_ascii=False
+                    {"forbidden_facts": forbidden, "items": items}, ensure_ascii=False
                 ),
                 prompt_version=version,
                 temperature=0.0,

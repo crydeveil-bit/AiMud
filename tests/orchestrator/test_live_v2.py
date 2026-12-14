@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from aimud.contracts.issues import M_BLIND_INFERENCE_FAIL
+from aimud.contracts.issues import M_BLIND_INFERENCE_FAIL, M_OPTION_LEAK, M_SEMANTIC_SPOILER
 from aimud.contracts.pipeline import (
     LayerEnvelope,
     StructuralScenario,
@@ -195,15 +195,14 @@ def test_archive_failed_review_resume_binds_actual_prompts(tmp_path, monkeypatch
     assert again.status == "frozen" and not calls
 
 
-def test_option_leak_without_blind_failure_invalidates_joint_job(tmp_path):
+def test_blind_failure_without_leak_invalidates_joint_job(tmp_path):
     from aimud.compiler.common import GateError
-    from aimud.contracts.issues import M_OPTION_LEAK
     from aimud.orchestrator import pipeline
     from aimud.orchestrator.checkpoints import Checkpoints
     from aimud.repair import decide_repair
     from aimud.seeder import sample_seed_card
 
-    # 仅选项泄题可单独出现。即使 L2 换了布局、题组读集未变，也不能再读旧标签。
+    # 真正的推理失败仍可升级结构回退。即使 L2 换了布局、题组读集未变，也不能再读旧标签。
     client = FakeLLMClient(Archive())
     store = Checkpoints(tmp_path, "0" * 64)
     run = pipeline._Run(SPEC, CATALOG, client, "leak", store, engine="v2")
@@ -211,7 +210,7 @@ def test_option_leak_without_blind_failure_invalidates_joint_job(tmp_path):
     run._render(graph, draft, analysis)
     key = "G6/questions-CP_mid"
     assert key in store.state.entries
-    issue = GateError(M_OPTION_LEAK, "不要传给模型", "CP_final").issues
+    issue = GateError(M_BLIND_INFERENCE_FAIL, "不要传给模型", "CP_final").issues
     decision = decide_repair(
         Scenario.model_validate_json((LIVE / "assembled-latest.json").read_bytes()),
         issue,
@@ -222,4 +221,46 @@ def test_option_leak_without_blind_failure_invalidates_joint_job(tmp_path):
     )
     run._rollback(decision, issue)
     assert key not in store.state.entries
-    assert M_OPTION_LEAK in run._feedback(key) and "不要传给模型" not in run._feedback(key)
+    assert M_BLIND_INFERENCE_FAIL in run._feedback(key) and "不要传给模型" not in run._feedback(key)
+
+
+def test_two_spoiler_repairs_leave_three_blind_repairs_then_stop_and_resume(tmp_path):
+    """重现三幕归档的 9:9 → 9:6，随后注入两次无效补丁；不允许升级或重复抽签。"""
+    from aimud.text_gates.dispatch import site
+
+    archive = Archive()
+    first = "SC_a0_n0/first_visit"
+    start = next(v.text for v in archive.bundle.variants if v.slot == first)
+    texts = {start: "灯依次亮起。", "灯依次亮起。": "灯光落在廊下。"}
+    changed = "按镜里残影补回被涂掉的名字"
+
+    def reply(req):
+        data = json.loads(req.user_prompt)
+        if req.prompt_version == "M12a/spoiler.v1":
+            return {"flagged": [i["id"] for i in data["items"] if i["text"] in texts]}
+        if req.prompt_version == BLIND and site.get().scope == "CP_final":
+            correct = next(i for i, label in enumerate(data["options"]) if "被涂掉" in label)
+            hit = "notes" in data or changed not in data["options"] or site.get().trial < 6
+            return {"pick": correct if hit else (correct + 1) % 3}
+        if req.prompt_version == PATCH:
+            if data["issues"][0]["code"] == M_SEMANTIC_SPOILER:
+                slot, text = first, texts[data["target"]["slots"][0]["text"]]
+            else:
+                slot, text = "AC_a0_n4__west/label", changed
+            return dict(
+                scope=data["scope"],
+                mode="text_only",
+                ops=[dict(op="set_text_slot", slot=slot, variant_index=0, text=text)],
+            )
+        return archive(req)
+
+    stopped, calls = _run(tmp_path, reply)
+    assert stopped.error_code == M_OPTION_LEAK and stopped.retries == 5
+    assert calls[PATCH] == 5 and calls[BLIND] == 54 and not calls[CRITIC]
+    before = _manifest(tmp_path)
+    assert before["retries"] == {"T": 5} and before["text_retries"] == {"text": 2, "blind": 3}
+    assert before["candidate"] == 1 and not before["rejected"]
+    assert {"G5.5", "G6", "G6/questions-CP_mid", "G7"} <= before["entries"].keys()
+    again, calls = _run(tmp_path, [])
+    assert again.error_code == M_OPTION_LEAK and not calls and not again.frozen
+    assert _manifest(tmp_path)["entries"] == before["entries"]

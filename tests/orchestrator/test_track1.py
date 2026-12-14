@@ -207,12 +207,14 @@ def test_interrupted_text_publication_never_commits_partial_shards(tmp_path):
     ckpt.save("original", original)
     with pytest.raises(KeyboardInterrupt), ckpt.publication():
         ckpt.state.retries["T"] = 1
+        ckpt.state.text_retries["blind"] = 1
         ckpt.save("part", original)
         ckpt.invalidate(["original"])
         assert list(Checkpoints(tmp_path, "a" * 64).state.entries) == ["original"]
         raise KeyboardInterrupt()
     ckpt.flush()
     assert list(ckpt.state.entries) == ["original"] and not ckpt.state.retries
+    assert not ckpt.state.text_retries and ckpt.state.text_total == 0
 
 
 def test_offline_and_live_even_with_same_config_never_share_trials():

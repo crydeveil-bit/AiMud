@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_budget import Slot, turn_budget
 from aimud.compiler.g6_context import bind_global, global_context, journal_sources
 from aimud.contracts.analysis import Analysis
@@ -112,6 +113,7 @@ def render_jobs(
     *,
     content_prefs: Sequence[str] = (),
     catalog: Catalog | None = None,
+    choice_targets: ChoiceTargets | None = None,
 ) -> list[RenderJob]:
     """先返回可并行的题组，后返回待绑定术语的普通场景和全局分片。"""
     sc = structural.content
@@ -137,6 +139,8 @@ def render_jobs(
         for cp in sc.structure.archetype_data.choice_points
         for c in cp.candidates
     }
+    targets = choice_targets or {}
+    subjects = {a: subject for group in targets.values() for a, subject in group.items()}
     destinations = {
         f"{a.id}/outcome/{outcome}/text": next(
             (e.type for e in block.effects if isinstance(e, EndScenario | AdvanceAct)), "continue"
@@ -177,6 +181,8 @@ def render_jobs(
             rule["grants_knowledge"] = grants[key[0]]
             if action in choices:
                 rule["choice_stage"] = choices[action]
+                if action in subjects:
+                    rule["subject"] = subjects[action]
                 rule["flow"] = destinations[key[0]]
                 if rule["seed"] == rule["narration_seed"]:
                     rule["author_consequence"] = rule.pop("narration_seed")
@@ -200,6 +206,8 @@ def render_jobs(
         for cp in group:
             witness = witnesses[cp.id]
             question = _question(cp, witness, screens[cp.id])
+            if cp.id in targets:
+                question["targets"] = targets[cp.id]
             place = next(s for s in sc.scenes if s.id == cp.scene)
             question["setting"] = [v.seed for v in place.text.first_visit]
             # 分组按读集并集，作答只能用本题见证实际取得的证明材料。

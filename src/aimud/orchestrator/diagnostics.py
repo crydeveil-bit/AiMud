@@ -173,7 +173,7 @@ class Audit:
                 p.startswith(("prompts/G6/", "prompts/M8/patch.", "prompts/M12a/")) for p in changed
             ):
                 # 新写作或诊断依据才重开本地 T。不能因 M9 评语变化重置，也不清回退和旧账。
-                state.prior_retries += state.retries.pop("T", 0)
+                state.reset_text_retries()
             removed = [k for k in state.entries if k.startswith(invalidate)]
             self.record(
                 "dependencies", changed=changed, invalidated=removed, artifact=self.local(current)

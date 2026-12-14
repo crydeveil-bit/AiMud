@@ -7,7 +7,8 @@ import pytest
 
 from aimud.contracts import issues as codes
 from aimud.contracts.issues import Issue
-from aimud.contracts.pipeline import SceneContract, strip_texts
+from aimud.contracts.pipeline import BlindInferenceSummary, SceneContract, strip_texts
+from aimud.contracts.scenario import Scenario
 from aimud.llm import FakeLLMClient
 from aimud.repair import apply_patch_set
 from aimud.repair.patcher import PatchScopeError
@@ -121,6 +122,36 @@ def test_leak_alone_only_allows_candidate_labels(source):
     assert len(json.loads(client.calls[0].user_prompt)["target"]["slots"]) == 3
     with pytest.raises(PatchScopeError):
         _decide(source, [leak], _text(_label("AC_a__inspect/label"), scope="SC_a"))
+
+
+def test_crop_leaks_stop_at_g7_but_missing_evidence_still_escalates():
+    root = Path(__file__).parents[2] / "docs/reports/live-compile-2026-12-14/v2-live-medium-s1"
+    sc = Scenario.model_validate_json((root / "assembled-clean-pre-crop-m8.json").read_bytes())
+    client = FakeLLMClient([])
+
+    def exhausted(issues, summaries):
+        route = decide_repair(
+            sc,
+            issues,
+            llm_client=client,
+            run_id="crop",
+            retries_in_stage=3,
+            blind_summaries=summaries,
+        )
+        assert route.action == "rollback" and not client.calls
+        return route.level, route.target_layer
+
+    for index in range(3, 8):
+        path = next((root / "G7").glob(f"{index:02}-*.json"))
+        review = json.loads(path.read_bytes())["content"]
+        issues = [Issue.model_validate(i) for i in review["issues"]]
+        summaries = [BlindInferenceSummary.model_validate(s) for s in review["summaries"]]
+        assert exhausted(issues, summaries) == ("T", "G7")
+        # 双码必须证明有笔记组显著。不能把缺证或另一题的真实推理失败误诊成仅泄题。
+        if len(issues) > 1:
+            assert exhausted(issues, []) == ("L2", "G3")
+        other = _issue(codes.M_BLIND_INFERENCE_FAIL, "CP_role")
+        assert exhausted([*issues, other], summaries) == ("L2", "G3")
 
 
 def _menu(graph):

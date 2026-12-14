@@ -80,7 +80,7 @@ def test_light_reviews_and_issue_locations(acts, reject):
                 return {"undeclared": ["钟座", "钟座"]}
             return {"undeclared": []}
         assert request.prompt_version == spoiler and request.system_prompt == system_b
-        assert set(payload) == {"items", "forbidden_facts"}
+        assert list(payload) == ["forbidden_facts", "items"]  # 批次共享的许可边界置于动态正文之前
         items = payload["items"]
         assert 1 <= len(items) <= 12
         assert [i["id"] for i in items] == list(range(len(items)))

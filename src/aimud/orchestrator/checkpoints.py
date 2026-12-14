@@ -60,6 +60,9 @@ class Manifest(BaseModel):
     inputs: Digest
     entries: dict[str, Ref] = Field(default_factory=dict)
     retries: dict[str, int] = Field(default_factory=dict)
+    # retries["T"] 仍是本轮总数，分项不重复计入 provenance。旧索引只有总数。
+    text_retries: dict[str, int] = Field(default_factory=dict)
+    prior_text_retries: int = 0
     # 仅记录末次答卷已被本地门禁拒绝的读集。超时和未发出的第 4 次请求不在此列。
     exhausted: dict[str, tuple[Digest, str]] = Field(default_factory=dict)
     prior_retries: int = 0
@@ -76,6 +79,17 @@ class Manifest(BaseModel):
     l0: int = 0
     prompts: list[tuple[str, str]] = Field(default_factory=list)
     models: list[tuple[str, str]] = Field(default_factory=list)
+
+    @property
+    def text_total(self) -> int:
+        return self.prior_text_retries + self.retries.get("T", 0)
+
+    def reset_text_retries(self) -> None:
+        """新候选或新提示可重开局部额度，保留本次编译的总上限和历史账。"""
+        retired = self.retries.pop("T", 0)
+        self.prior_retries += retired
+        self.prior_text_retries += retired
+        self.text_retries.clear()
 
 
 class Checkpoints:
@@ -119,6 +133,7 @@ class Checkpoints:
             self._defer = False
             self.state.entries = before.entries
             self.state.retries = before.retries
+            self.state.text_retries = before.text_retries
             self.state.repairs = before.repairs
             raise
 
