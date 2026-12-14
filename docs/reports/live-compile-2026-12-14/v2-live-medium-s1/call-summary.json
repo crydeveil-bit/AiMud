@@ -1,0 +1,164 @@
+{
+  "runs": [
+    {
+      "run_index": 1,
+      "engine": "v2",
+      "workers": 4,
+      "requests": {
+        "S1/intent.v1": 1,
+        "G6/joint.v1": 1,
+        "G6/render.v2": 31,
+        "M12a/interactables.v1": 90,
+        "M12a/spoiler.v1": 141,
+        "M8/patch.v2": 2,
+        "M12a/blind.v1": 54
+      },
+      "cache_hits": {
+        "M12a/interactables.v1": 51,
+        "M12a/spoiler.v1": 92
+      },
+      "attempts": 180,
+      "attempt_cost_usd": 0.489363,
+      "input_tokens": 478990,
+      "output_tokens": 336813,
+      "cache_read_tokens": 199020,
+      "patches_committed": 2,
+      "patches_rejected": 0,
+      "truncations": 3,
+      "finish": {
+        "status": "failed",
+        "stage": "G7",
+        "code": "RuntimeError",
+        "spent_usd": 0.48936072,
+        "retries": 5
+      }
+    },
+    {
+      "run_index": 2,
+      "engine": "v2",
+      "workers": 4,
+      "requests": {
+        "M8/patch.v2": 1,
+        "M12a/interactables.v1": 30,
+        "M12a/spoiler.v1": 47,
+        "M12a/blind.v1": 54
+      },
+      "cache_hits": {
+        "M12a/interactables.v1": 29,
+        "M12a/spoiler.v1": 45,
+        "M12a/blind.v1": 36
+      },
+      "attempts": 33,
+      "attempt_cost_usd": 0.085151,
+      "input_tokens": 36317,
+      "output_tokens": 66928,
+      "cache_read_tokens": 20608,
+      "patches_committed": 1,
+      "patches_rejected": 0,
+      "truncations": 11,
+      "finish": {
+        "status": "failed",
+        "stage": "G7",
+        "code": "RuntimeError",
+        "spent_usd": 0.574510668,
+        "retries": 17
+      }
+    },
+    {
+      "run_index": 3,
+      "engine": "v2",
+      "workers": 4,
+      "requests": {
+        "M8/patch.v2": 1,
+        "M12a/interactables.v1": 30,
+        "M12a/spoiler.v1": 47,
+        "M12a/blind.v1": 22
+      },
+      "cache_hits": {
+        "M12a/interactables.v1": 29,
+        "M12a/spoiler.v1": 45,
+        "M12a/blind.v1": 18
+      },
+      "attempts": 13,
+      "attempt_cost_usd": 0.036757,
+      "input_tokens": 21210,
+      "output_tokens": 28180,
+      "cache_read_tokens": 11642,
+      "patches_committed": 1,
+      "patches_rejected": 0,
+      "truncations": 6,
+      "finish": {
+        "status": "failed",
+        "stage": "G7",
+        "code": "StructuredOutputError",
+        "spent_usd": 0.61126692,
+        "retries": 23
+      }
+    },
+    {
+      "run_index": 4,
+      "engine": "v2",
+      "workers": 4,
+      "requests": {
+        "M12a/interactables.v1": 90,
+        "M12a/spoiler.v1": 141,
+        "M12a/blind.v1": 162,
+        "M8/patch.v2": 2
+      },
+      "cache_hits": {
+        "M12a/interactables.v1": 88,
+        "M12a/spoiler.v1": 137,
+        "M12a/blind.v1": 126
+      },
+      "attempts": 59,
+      "attempt_cost_usd": 0.121281,
+      "input_tokens": 57646,
+      "output_tokens": 93617,
+      "cache_read_tokens": 28416,
+      "patches_committed": 2,
+      "patches_rejected": 0,
+      "truncations": 15,
+      "finish": {
+        "status": "failed",
+        "stage": "G7",
+        "code": "RuntimeError",
+        "spent_usd": 0.732546816,
+        "retries": 40
+      }
+    }
+  ],
+  "by_prompt": {
+    "S1/intent.v1": {
+      "logical_requests": 1,
+      "disk_cache_hits": 0
+    },
+    "G6/joint.v1": {
+      "logical_requests": 1,
+      "disk_cache_hits": 0
+    },
+    "G6/render.v2": {
+      "logical_requests": 31,
+      "disk_cache_hits": 0
+    },
+    "M12a/interactables.v1": {
+      "logical_requests": 240,
+      "disk_cache_hits": 197
+    },
+    "M12a/spoiler.v1": {
+      "logical_requests": 376,
+      "disk_cache_hits": 319
+    },
+    "M8/patch.v2": {
+      "logical_requests": 6,
+      "disk_cache_hits": 0
+    },
+    "M12a/blind.v1": {
+      "logical_requests": 292,
+      "disk_cache_hits": 180
+    }
+  },
+  "truncations_by_layer": {
+    "G1": 1,
+    "G7": 34
+  }
+}
