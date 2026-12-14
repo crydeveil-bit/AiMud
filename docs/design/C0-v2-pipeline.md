@@ -105,7 +105,7 @@ class LLMClient(Protocol):
 
 **写死的行为约束**：
 1. **L0 结构化重试**：调用厂商原生结构化输出 / 工具调用并用 `schema.model_validate(...)` 校验；失败时把 Pydantic 错误路径与错误码回喂重试，最多重试 `max_retries`（默认 3）次，总计最多 `max_retries + 1` 次尝试。每次尝试都写一条 `LLMCallLog` 到本地 JSONL。
-2. **预算熔断**：M4 维护单次 `run_id` 的累计费用；发起下一次调用前若累计费用已 ≥ 预算上限，立即抛 `BudgetLimitExceeded`（写一条 `status="budget_abort"` 日志）。**预算中止必须留在批量通过率分母中。**
+2. **预算熔断与原子预占（2026-12-14 L1 裁定修订）**：M4 维护单次 `run_id` 与批次累计费用；发起下一次调用前按保守上界原子预占预算，若累计已用加预占超出预算上限，立即抛 `BudgetLimitExceeded`（写一条 `status="budget_abort"` 日志）；网络请求应在全局批次锁外执行以支持受控并发，返回后按实结算（传输中断无用量时记待核敞口）。**预算中止必须留在批量通过率分母中。**
 3. **双适配器与无硬编码密钥**：M4 内置 `openai_compatible`（覆盖 OpenAI、DeepSeek、各类中转站与本地服务）与 `anthropic` 原生双适配器；密钥仅从 `ProviderEndpoint.api_key_env` 指定的环境变量读取，禁止出现在代码、配置文件或日志中。测试环境注入确定性 `FakeLLMClient`，不发起真实网络请求。
 4. **模型分层默认映射**（通过配置注入，可在不改代码时更换厂商）：
    - `strong`：G1 真相圣经、G2 宏观结构、M9 Critic；
@@ -280,8 +280,8 @@ class MacroPlan(ContractModel):
 
 ### 4.4 G3：场景骨架与场景合同（M7b，代码出骨架 + 中模型填语义）
 
-- **分工写死**：
-  - **代码层**（固定种子可复现）：根据 `SeedCard.spatial_structure` 与 `MacroPlan` 生成场景 ID 列表、每幕连通拓扑（`exits`）、打断场景槽位、入口槽绑定（`entry_slot -> SceneId`）、抉择点落位，并按冗余度阈值（小档 2/3，中档 3/3）把每条关键知识的独立途径分配到不同场景，从构造上保证连通性与冗余分布。
+- **分工写死（2026-12-14 L1 裁定修订，见 `docs/reports/live-compile-2026-12-14/L1-RULING-COMPILER-V2.md`）**：
+  - **代码层**（固定种子可复现）：根据 `SeedCard.spatial_structure`、容量试算与谜题意图生成场景 ID 列表、幕内有向/多入口可达拓扑（`exits`）、可选打断场景槽位（每幕 0 或 1 个，不再强制每幕必有打断或普通场双向全连通；仅要求本幕全部 `normal` 场景从至少一个合法入口槽可达，允许中段抉择经 `advance_act` 进入下一幕不同入口并含独占支场后汇合）、入口槽绑定（`entry_slot -> SceneId`）、抉择点落位及独立途径分配。编译器可维护私有绑定索引，但严禁随 `PlayPackage` 下发。
   - **中模型层**：只为每个场景填充语义摘要（`summary`）、情绪节拍（`tone_beat`）、`related_facts`、`must_not_reveal` 与 `interactables` 白名单，**不得修改拓扑、出口或途径落位**。
 
 ```python
@@ -383,7 +383,9 @@ class OverlayArtifact(ContractModel):
   4. 抉择点候选：对每个 `ChoicePoint`，按 `stable_hash(meta.seed, cp.id)` 确定性打乱其在 `scene.actions` 中的相对位置，非候选行为位置不动。
 - **G5.5 门禁**：`materialize_structural_preview` → M2 `validate`（全量 V1–V4、多开局、三重预算、分幕性质、调查插件 §6.5）+ M3 `check(..., full_text=False)`（角色矩阵 + 除 `turn_chars_p95` 外的全部硬指标）。未通过转 M8 结构修复（L1–L4）；通过后**冻结结构 `LayerEnvelope[StructuralScenario]`**。
 
-### 4.8 G6：全量文本渲染（M7c，中模型，按场景并行）
+### 4.8 G6：全量文本渲染（M7c，中模型，支持先共写再并行）
+
+> **2026-12-14 L1 裁定补充**：结构冻结后，允许 G6 内部先按共享知识题组在真实见证前缀上联合共写“笔记（`journals`）+ 抉择候选标签（`/label`）”，并结合高频同回合 `TextRef` 组合分配 `turn_chars_p95` 预算，再渲染其余场景/事件/目标/档案/结局；最终仍统一组装为标准 `TextRenderBundle` 并校验剥离文本后结构严格相等。
 
 ```python
 class RenderedVariant(ContractModel):
@@ -449,6 +451,7 @@ class BlindInferenceSummary(ContractModel):
   - 判定阈值（以单题候选数 $m \ge 3$、均匀随机 $p_0 = 1/m$ 计，精确单侧二项检验 $\alpha = 0.05$）：
     - **有笔记组通过**：命中率显著高于 $p_0$（例如 $m=3, n=9$ 时命中 $\ge 6/9$）且严格高于仅候选组至少 2 题；否则报 `M_BLIND_INFERENCE_FAIL`。
     - **选项泄题判定**：仅候选组命中率显著高于 $p_0$（$m=3, n=9$ 时命中 $\ge 6/9$）→ 报 `M_OPTION_LEAK`；未显著高于 $p_0$ 时仍记入人工抽查清单。
+  - **盲测审计与缓存复用粒度（2026-12-14 L1 裁定补充）**：以 `(run_id/batch, seed, cp.id, witness_input_hash, relevant_journals_and_labels_hash, model_route_and_prompt_hash, trial_index, group)` 为最小审计单位；单题 9 对试次继续严格独立无记忆且不可合并，但修改无关结局或无关场景文字（未改变该题见证输入、相关笔记与候选标签）时允许复用该题既有试次；凡改动该题相关笔记、候选或见证须全量重跑该题 9 对并保留历史审计记录。
 - **G7 文本模型门禁**：
   - `M_UNDECLARED_INTERACTABLE`（轻模型）：从场景与结果文本抽取暗示可交互的实体，对照 `SceneContract.interactables` 白名单报出未覆盖项。
   - `M_SEMANTIC_SPOILER`（轻模型）：对照该文本位最小知识集之外的事实陈述，检测同义改写式剧透。
@@ -501,6 +504,7 @@ class RepairDirective(ContractModel):
 1. `scope` 为某 `SceneId` 时，所有操作目标必须归属该场景（含其行为、局部事件、局部变量、场景文本与叠加段）；任一操作越界则整体拒绝整份 `PatchSet`。
 2. `mode == "text_only"` 时，只允许 `SetTextSlot` 与 `SetJournal`；出现任何结构操作一律报 `E_PATCH_SCOPE` 整体拒绝。
 3. 补丁翻译为 RFC 6902 并应用后，必须立刻通过 V1/V2 校验，否则回滚原对象并计入重试次数（每层最多 3 轮）。
+4. **原因驱动路由（2026-12-14 L1 裁定补充）**：`M_BLIND_INFERENCE_FAIL`（证据已合法授予且事实获准、仅措辞未表达区分信息时）与 `E_NO_MENU_PLAN`（冲突历史已有合法可观察差异槽时）允许优先走 `T` 级纯文本修复，仅在缺证据、无合法差异槽或 `T` 重试耗尽后升级结构修复/回退；结构修复须可持久化复算或重放，避免重新合并上层时丢失，且严格遵守 N29。
 
 ---
 
