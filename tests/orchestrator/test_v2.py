@@ -27,9 +27,10 @@ FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
 
 
 class Offline:
-    def __init__(self, spec, *, repair=False):
+    def __init__(self, spec, *, repair=False, blind_limit=2048):
         self.semantic = offline_semantic(spec)
         self.repair = repair
+        self.blind_limit = blind_limit
         self.medium = spec.scale == "medium"
         # 普通叙事取样本文字，候选标签必须按求解后的新绑定输出。
         self.texts = {}
@@ -82,7 +83,7 @@ class Offline:
             assert request.output_limit == 32768
             return self._render(data)
         if request.prompt_version == "M12a/blind.v1":
-            assert request.output_limit == 2048
+            assert request.output_limit == self.blind_limit
             assert data.keys() <= {"options", "notes"}
             # 复现探针中仅看候选便固定选 0 的偏好，不重抽排列。
             if "notes" not in data:

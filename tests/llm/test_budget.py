@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier, Event
 from unittest.mock import Mock
 from uuid import uuid4
@@ -140,26 +141,33 @@ def test_text_patch_truncation_raises_only_this_call_limit(tmp_path, ceiling, re
     assert cfg.tiers["mid"].max_tokens == ceiling
 
 
-def test_only_explicit_truncation_upgrades_text_patch(tmp_path):
+@pytest.mark.parametrize("prompt,thinking", [("M8/patch.v2", None), ("M12a/blind.v1", "enabled")])
+def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking):
     transport = Mock(side_effect=[ok("{"), ok(finish="max_tokens"), ok("{}"), ok()])
-    cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2)
+    cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)
     client = DefaultLLMClient(cfg, transport=transport)
-    call(client, retries=3, prompt="M8/patch.v2")
+    call(client, retries=3, prompt=prompt)
     limits = [json.loads(t.args[0].data)["max_tokens"] for t in transport.call_args_list]
     assert limits == [4096, 4096, 8192, 8192]
 
 
 @pytest.mark.parametrize(
-    "prompt,ceiling,requested,limits",
+    "prompt,thinking,ceiling,requested,limits",
     [
-        ("M12a/blind.v1", 32768, None, [2048, 4096, 4096]),
-        ("M12a/blind.v1", 3000, None, [2048, 3000, 3000]),
-        ("M9/critic.v1", 32768, 26000, [16384, 24576, 26000]),
-        ("M9/critic.v1", 18000, None, [16384, 18000, 18000]),
+        ("M12a/blind.v1", None, 32768, None, [2048, 4096, 8192]),
+        ("M12a/blind.v1", "disabled", 3000, None, [2048, 3000, 3000]),
+        ("M12a/blind.v1", "enabled", 32768, None, [4096, 8192, 12288]),
+        ("M12a/blind.v1", "enabled", 9000, 7000, [4096, 7000, 7000]),
+        ("M12a/blind.v1", "enabled", 6000, 8000, [4096, 6000, 6000]),
+        ("M8/patch.v2", "enabled", 32768, None, [8192, 16384, 16384]),
+        ("M9/critic.v1", None, 32768, 26000, [16384, 24576, 26000]),
+        ("M9/critic.v1", None, 18000, None, [16384, 18000, 18000]),
     ],
 )
-def test_review_truncation_stays_in_budget_and_resets(tmp_path, prompt, ceiling, requested, limits):
-    cfg = config(tmp_path, max_tokens=ceiling, output_usd_per_mtok=2)
+def test_review_truncation_stays_in_budget_and_resets(
+    tmp_path, prompt, thinking, ceiling, requested, limits
+):
+    cfg = config(tmp_path, max_tokens=ceiling, output_usd_per_mtok=2, thinking=thinking)
     transport = Mock(side_effect=[ok(finish="length"), ok(finish="max_tokens"), ok(), ok()])
     client = DefaultLLMClient(cfg, transport=transport)
     call(client, retries=2, prompt=prompt, output_limit=requested)
@@ -172,12 +180,35 @@ def test_review_truncation_stays_in_budget_and_resets(tmp_path, prompt, ceiling,
         assert reservation["estimate_usd"] == limit * 2 / 1e6
 
 
-def test_text_patch_rechecks_budget_before_sending_larger_retry(tmp_path):
-    cfg = config(tmp_path, run=0.01, max_tokens=32768, output_usd_per_mtok=2)
+def test_medium_blind_empty_truncations_remain_bounded_and_fail_closed(tmp_path):
+    archive = Path(__file__).resolve().parents[2] / "docs/reports/live-compile-2026-12-14"
+    events = (archive / "v2-live-medium-s1/events.jsonl").read_bytes().splitlines()
+    rows = [json.loads(line) for line in events]
+    (failed,) = [row["request"] for row in rows if row["event"] == "call_failed"]
+    history = [row for row in rows if row.get("request") == failed]
+    request = next(row for row in history if row["event"] == "request")
+    assert (request["scope"], request["group"]) == ("CP_crop", "notes")
+    attempts = [row for row in history if row.get("phase") == "attempt"]
+    assert [row["output_limit"] for row in attempts] == [2048, 4096, 4096, 4096]
+    assert all(row["output_length"] == 0 and row["finish_reason"] == "length" for row in attempts)
+    # 重放空正文截断，即使新档也不足时仍以失败退出，不得计入一次有效作答。
+    transport = Mock(side_effect=[ok("", finish=row["finish_reason"]) for row in attempts])
+    cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2, thinking="enabled")
+    client = DefaultLLMClient(cfg, transport=transport)
+    with pytest.raises(StructuredOutputError, match="output_truncated"):
+        call(client, retries=10, prompt=request["prompt"])
+    limits = [json.loads(sent.args[0].data)["max_tokens"] for sent in transport.call_args_list]
+    assert limits == [4096, 8192, 12288, 12288]
+    assert client.batch.reserved["a"] == client.pending_usd("a") == 0
+
+
+@pytest.mark.parametrize("prompt,thinking", [("M8/patch.v2", None), ("M12a/blind.v1", "enabled")])
+def test_larger_retry_rechecks_budget_before_sending(tmp_path, prompt, thinking):
+    cfg = config(tmp_path, run=0.01, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)
     transport = Mock(return_value=ok(finish="length"))
     client = DefaultLLMClient(cfg, transport=transport)
     with pytest.raises(BudgetLimitExceeded):
-        call(client, retries=3, prompt="M8/patch.v2")
+        call(client, retries=3, prompt=prompt)
     transport.assert_called_once()
     assert [r.status for r in client.last_call_logs()] == ["schema_retry", "budget_abort"]
     assert client.batch.reserved["a"] == client.pending_usd("a") == 0
@@ -234,18 +265,26 @@ def test_anthropic_uses_single_call_limit_for_wire_and_reservation(tmp_path):
     assert wire["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(data), 3072)
 
 
-def test_four_blind_calls_fit_shared_budget_and_fifth_cannot_send(tmp_path):
+@pytest.mark.parametrize("thinking,limit", [(None, 2048), ("enabled", 4096)])
+def test_four_blind_calls_fit_shared_budget_and_fifth_cannot_send(tmp_path, thinking, limit):
     barrier = Barrier(5, timeout=5)
     release = Event()
 
     def transport(req, timeout):
-        assert json.loads(req.data)["max_tokens"] == 2048
+        assert json.loads(req.data)["max_tokens"] == limit
         barrier.wait()
         assert release.wait(5)
         return ok()
 
-    budget = 4 * 2048 * 2 / 1e6
-    cfg = config(tmp_path, run=budget, batch=budget, max_tokens=65536, output_usd_per_mtok=2)
+    budget = 4 * limit * 2 / 1e6
+    cfg = config(
+        tmp_path,
+        run=budget,
+        batch=budget,
+        max_tokens=65536,
+        output_usd_per_mtok=2,
+        thinking=thinking,
+    )
     client = DefaultLLMClient(cfg, transport=transport)
     with ThreadPoolExecutor(max_workers=4) as pool:
         tasks = [pool.submit(call, client, prompt="M12a/blind.v1") for _ in range(4)]
@@ -262,7 +301,7 @@ def test_four_blind_calls_fit_shared_budget_and_fifth_cannot_send(tmp_path):
     assert client.batch.reserved["a"] == client.pending_usd("a") == 0
     assert client.batch.total_usd == 4 * 3 * 2 / 1e6
     held = [e for e in read_audit(tmp_path) if e["event"] == "reserved"]
-    assert [r["output_limit"] for r in held] == [2048] * 4
+    assert [r["output_limit"] for r in held] == [limit] * 4
 
 
 def test_transport_does_not_hold_batch_lock_and_exceptions_belong_to_caller(tmp_path):

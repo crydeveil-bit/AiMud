@@ -16,7 +16,7 @@ DEFAULT_MAX_TOKENS = 8192
 
 # 盲测与 G6 共用 mid 端点。按提示词用途区分，给 G6 的思考和正文共留足空间。
 _OUTPUT_LIMITS = {
-    "M12a/blind": (2048, 4096),
+    "M12a/blind": (2048, 4096, 8192),
     "M12a/interactables": (4096,),
     "M12a/spoiler": (4096,),
     "M9/critic": (16384, 24576, 32768),
@@ -38,10 +38,13 @@ def resolve_output_limit(
     purpose = re.sub(r"\.v[1-9][0-9]*\Z", "", prompt_version)
     # 仅明确的 length/max_tokens 计数，普通格式纠错沿用原档。
     steps = _OUTPUT_LIMITS.get(purpose)
-    if purpose == "S1/intent" and endpoint.max_tokens is None:
+    # 思考与正文共用输出额度。盲测两组必须同档，不检查笔记有无、题目或答案。
+    if purpose == "M12a/blind" and endpoint.thinking == "enabled":
+        steps = (4096, 8192, 12288)
+    elif purpose == "S1/intent" and endpoint.max_tokens is None:
         steps = (32768,)
     elif prompt_version == "M8/patch.v2":
-        steps = (4096, 8192, 16384)
+        steps = (8192, 16384) if endpoint.thinking == "enabled" else (4096, 8192, 16384)
     purpose_limit = steps[min(truncations, len(steps) - 1)] if steps else None
     limits = (purpose_limit, endpoint.max_tokens, output_limit)
     return min((value for value in limits if value is not None), default=DEFAULT_MAX_TOKENS)
