@@ -19,7 +19,7 @@ from aimud.llm import (
     OpenAICompatibleAdapter,
     StructuredOutputError,
 )
-from aimud.llm.budget import upper_cost
+from aimud.llm.budget import resolve_output_limit, upper_cost
 
 KEY_ENV = "AIMUD_TEST_BUDGET_KEY"
 SECRET = uuid4().hex
@@ -141,14 +141,17 @@ def test_text_patch_truncation_raises_only_this_call_limit(tmp_path, ceiling, re
     assert cfg.tiers["mid"].max_tokens == ceiling
 
 
-@pytest.mark.parametrize("prompt,thinking", [("M8/patch.v2", None), ("M12a/blind.v1", "enabled")])
-def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking):
+@pytest.mark.parametrize(
+    "prompt,thinking,first,second",
+    [("M8/patch.v2", None, 4096, 8192), ("M12a/blind.v1", "enabled", 8192, 12288)],
+)
+def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking, first, second):
     transport = Mock(side_effect=[ok("{"), ok(finish="max_tokens"), ok("{}"), ok()])
     cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)
     client = DefaultLLMClient(cfg, transport=transport)
     call(client, retries=3, prompt=prompt)
     limits = [json.loads(t.args[0].data)["max_tokens"] for t in transport.call_args_list]
-    assert limits == [4096, 4096, 8192, 8192]
+    assert limits == [first, first, second, second]
 
 
 @pytest.mark.parametrize(
@@ -156,10 +159,12 @@ def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking):
     [
         ("M12a/blind.v1", None, 32768, None, [2048, 4096, 8192]),
         ("M12a/blind.v1", "disabled", 3000, None, [2048, 3000, 3000]),
-        ("M12a/blind.v1", "enabled", 32768, None, [4096, 8192, 12288]),
-        ("M12a/blind.v1", "enabled", 9000, 7000, [4096, 7000, 7000]),
-        ("M12a/blind.v1", "enabled", 6000, 8000, [4096, 6000, 6000]),
-        ("M8/patch.v2", "enabled", 32768, None, [8192, 16384, 16384]),
+        ("M12a/blind.v1", "enabled", 32768, None, [8192, 12288, 12288]),
+        ("M12a/blind.v1", "enabled", 9000, 8500, [8192, 8500, 8500]),
+        ("M12a/blind.v1", "enabled", 6000, 8000, [6000] * 3),
+        ("M8/patch.v2", "enabled", 32768, None, [16384] * 3),
+        ("M8/patch.v2", "enabled", 12000, None, [12000] * 3),
+        ("M8/patch.v2", "enabled", 32768, 7000, [7000] * 3),
         ("M9/critic.v1", None, 32768, 26000, [16384, 24576, 26000]),
         ("M9/critic.v1", None, 18000, None, [16384, 18000, 18000]),
     ],
@@ -173,7 +178,8 @@ def test_review_truncation_stays_in_budget_and_resets(
     call(client, retries=2, prompt=prompt, output_limit=requested)
     call(client, prompt=prompt)
     held = [r for r in read_audit(tmp_path) if r["event"] == "reserved"]
-    assert [r["output_limit"] for r in held] == [*limits, limits[0]]
+    reset = resolve_output_limit(cfg.tiers["mid"], prompt)
+    assert [r["output_limit"] for r in held] == [*limits, reset]
     for reservation, sent in zip(held, transport.call_args_list, strict=True):
         limit = json.loads(sent.args[0].data)["max_tokens"]
         assert limit == reservation["output_limit"]
@@ -198,13 +204,32 @@ def test_medium_blind_empty_truncations_remain_bounded_and_fail_closed(tmp_path)
     with pytest.raises(StructuredOutputError, match="output_truncated"):
         call(client, retries=10, prompt=request["prompt"])
     limits = [json.loads(sent.args[0].data)["max_tokens"] for sent in transport.call_args_list]
-    assert limits == [4096, 8192, 12288, 12288]
+    assert limits == [8192, 12288, 12288, 12288]
     assert client.batch.reserved["a"] == client.pending_usd("a") == 0
 
 
-@pytest.mark.parametrize("prompt,thinking", [("M8/patch.v2", None), ("M12a/blind.v1", "enabled")])
-def test_larger_retry_rechecks_budget_before_sending(tmp_path, prompt, thinking):
-    cfg = config(tmp_path, run=0.01, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)
+def test_medium_v2_thinking_initial_limits_cover_observed_successes(tmp_path):
+    archive = Path(__file__).resolve().parents[2] / "docs/reports/live-compile-2026-12-14"
+    events = (archive / "v2-live-medium-s1-v2/events.jsonl").read_bytes().splitlines()
+    rows = [json.loads(line) for line in events]
+    requests = {r["request"]: r for r in rows if r["event"] == "request"}
+    endpoint = config(tmp_path, thinking="enabled", max_tokens=32768).tiers["mid"]
+    for prompt, old_limit in [("M12a/blind.v1", 4096), ("M8/patch.v2", 8192)]:
+        largest = max(
+            r["output_tokens"]
+            for r in rows
+            if r["event"] == "attempt"
+            and r["status"] == "ok"
+            and requests[r["request"]]["prompt"] == prompt
+        )
+        assert old_limit < largest <= resolve_output_limit(endpoint, prompt)
+
+
+@pytest.mark.parametrize(
+    "prompt,thinking,budget", [("M8/patch.v2", None, 0.01), ("M12a/blind.v1", "enabled", 0.02)]
+)
+def test_larger_retry_rechecks_budget_before_sending(tmp_path, prompt, thinking, budget):
+    cfg = config(tmp_path, run=budget, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)
     transport = Mock(return_value=ok(finish="length"))
     client = DefaultLLMClient(cfg, transport=transport)
     with pytest.raises(BudgetLimitExceeded):
@@ -265,7 +290,7 @@ def test_anthropic_uses_single_call_limit_for_wire_and_reservation(tmp_path):
     assert wire["estimate_usd"] == upper_cost(cfg.tiers["mid"], len(data), 3072)
 
 
-@pytest.mark.parametrize("thinking,limit", [(None, 2048), ("enabled", 4096)])
+@pytest.mark.parametrize("thinking,limit", [(None, 2048), ("enabled", 8192)])
 def test_four_blind_calls_fit_shared_budget_and_fifth_cannot_send(tmp_path, thinking, limit):
     barrier = Barrier(5, timeout=5)
     release = Event()

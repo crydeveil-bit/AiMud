@@ -269,7 +269,7 @@ def measure(folder, key, stress):
     finally:
         sys.path.pop(0)
     spec = GenSpec(scale="medium", difficulty="D2", seed=1, catalog_version=CATALOG.version)
-    client = Probe(folder / "logs", key, Offline(spec, blind_limit=4096), stress)
+    client = Probe(folder / "logs", key, Offline(spec, blind_limit=8192), stress)
     run = folder / "medium"
     start = perf_counter()
     result = compile_scenario(

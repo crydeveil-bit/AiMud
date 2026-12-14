@@ -40,11 +40,12 @@ def resolve_output_limit(
     steps = _OUTPUT_LIMITS.get(purpose)
     # 思考与正文共用输出额度。盲测两组必须同档，不检查笔记有无、题目或答案。
     if purpose == "M12a/blind" and endpoint.thinking == "enabled":
-        steps = (4096, 8192, 12288)
+        steps = (8192, 12288)
     elif purpose == "S1/intent" and endpoint.max_tokens is None:
         steps = (32768,)
     elif prompt_version == "M8/patch.v2":
-        steps = (8192, 16384) if endpoint.thinking == "enabled" else (4096, 8192, 16384)
+        # 三幕补丁常在思考阶段耗尽 8192，起档沿用原封顶，避免反复重传诊断。
+        steps = (16384,) if endpoint.thinking == "enabled" else (4096, 8192, 16384)
     purpose_limit = steps[min(truncations, len(steps) - 1)] if steps else None
     limits = (purpose_limit, endpoint.max_tokens, output_limit)
     return min((value for value in limits if value is not None), default=DEFAULT_MAX_TOKENS)

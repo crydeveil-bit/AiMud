@@ -58,9 +58,9 @@ def test_medium_global_repair_and_critic_recover_from_truncation(tmp_path):
     assert by_prompt["G6/joint.v1"]["requests"] == 1
     assert by_prompt["G6/render.v2"]["requests"] == 31
     assert by_prompt["M12a/blind.v1"]["requests"] == 2 * 3 * 18
-    assert by_prompt["M12a/blind.v1"]["limits"] == 4096
+    assert by_prompt["M12a/blind.v1"]["limits"] == 8192
     assert by_prompt["M8/patch.v2"]["largest"] == "global"
-    assert by_prompt["M8/patch.v2"]["limits"] == [8192, 16384, 16384]
+    assert by_prompt["M8/patch.v2"]["limits"] == [16384] * 3
     assert by_prompt["M9/critic.v1"]["limits"] == [16384, 24576, 32768]
     assert by_prompt["M9/critic.v1"]["max_user_bytes"] < report["scenario_bytes"]
     assert 0 < report["cached_usd"] < report["cold_usd"] < report["budget_with_inflight_usd"]
