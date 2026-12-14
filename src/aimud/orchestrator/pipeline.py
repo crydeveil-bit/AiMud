@@ -104,6 +104,9 @@ _SCENE_HINTS = {
     codes.E_NO_MENU_PLAN: "相同可见历史须有同一安全菜单位置，或用可见叙事区分不同路线。",
     codes.M_BLIND_INFERENCE_FAIL: "笔记须足以推理候选差异，仅看选项不能猜中答案。",
     codes.E_TEXT_DEAD_VARIANT: "删除或调整永远无法命中的条件项，给后续项及默认项留出可达状态。",
+    codes.E_CP_GATED: "移除候选对证据或伴随授证写入变量的门控。仅本题候选可将本题消费标记置真。",
+    codes.E_DOOM_UNCONTROLLED: "普通 survive 出口只用时钟放行，移除中段消费或远程前置。",
+    codes.E_EVENT_AT_INIT: "首幕条件事件须在所有入口初态为假，增加实际行动后才满足的条件。",
     codes.E_CP_MID_NO_EFFECT: "中段题正误分支须改变可达场景或触发不同事件，仅消费标记无效。",
     codes.E_CP_FINAL_NO_EFFECT: "终局题须在可推理状态下仅正确项能通往真结局。",
     codes.E_CP_CROSS_ACT: "中段题正误分支须通向不同且非空的后幕安全场景集合。",
@@ -495,13 +498,12 @@ class _Run:
         while True:
             graph, draft = self._generate(card)
             try:
-                check_sources(draft.content)
+                preview = materialize_structural_preview(draft.content)
+                check_sources(draft.content, preview=preview)
             except GateError as exc:
                 analysis, errors = None, exc.issues
             else:
-                analysis, errors = self._gates(
-                    materialize_structural_preview(draft.content), graph.content, False
-                )
+                analysis, errors = self._gates(preview, graph.content, False)
             if not errors and analysis is not None:
                 return graph, draft, analysis
             updated = self._repair(draft.content, errors, graph.content, analysis)

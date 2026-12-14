@@ -6,8 +6,11 @@ from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Literal
 
+from aimud.compiler.preflight import bounds, possible
 from aimud.contracts import issues as codes
 from aimud.contracts.analysis import Analysis
+from aimud.contracts.effects import EndScenario, EnterInterrupt, ExitInterrupt, MoveTo
+from aimud.contracts.enums import EndingType
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.llm import LLMClient
@@ -158,6 +161,41 @@ def _ask(
     return patch
 
 
+def _gated_retreats(target: StructuralScenario, issues: Sequence[Issue]) -> list[str]:
+    """仅当 M2 已证实移动会陷入结构死局，且所有普通生还出口都依赖中段题时重做出口。"""
+    if len(target.structure.acts) != 1:
+        return []
+    points = target.structure.archetype_data.choice_points
+    candidates = {c.action for cp in points for c in cp.candidates}
+    mid = {cp.consume_flag: (0, 0) for cp in points if cp.stage == "mid"}
+    survive = {e.id for e in target.endings if e.type == EndingType.survive}
+    if not mid or not survive:
+        return []
+    domain = bounds(target.structure.acts[0].time.ticks - 1, target.qualities) | mid
+    exits: set[str] = set()
+    moves: set[str] = set()
+    for scene in target.scenes:
+        for action in scene.actions:
+            if action.id in candidates:
+                continue
+            effects = [e for _, block in action.outcomes for e in block.effects]
+            if action.check is None and any(
+                isinstance(e, MoveTo | EnterInterrupt | ExitInterrupt) for e in effects
+            ):
+                moves.add(action.id)
+            if not any(isinstance(e, EndScenario) and e.ending in survive for e in effects):
+                continue
+            if (
+                possible(domain, action.visible_when, action.enabled_when, scene=scene.id)
+                is not False
+            ):
+                return []  # 至少有一条替代路线，或无法证明中段消费是必要条件。
+            exits.add(scene.id)
+    if not all(moves.intersection(i.refs) for i in issues):
+        return []
+    return [s.id for s in target.scenes if s.id in exits]
+
+
 def decide_repair(
     target: Target,
     issues: Sequence[Issue],
@@ -214,6 +252,19 @@ def decide_repair(
         )
     if kinds & _MACRO:
         return rollback("L3")
+    if kinds == {codes.E_CP_GATED}:
+        # 改候选门槛即可解除跨场景的变相门控，保留供证行为和其他场景。
+        owners = {cp.id: cp.scene for cp in target.structure.archetype_data.choice_points}
+        if all(i.refs and i.refs[0] in owners for i in issues):
+            scenes = list(dict.fromkeys(owners[i.refs[0]] for i in issues))
+            return rollback("L2", "G4")
+    if (
+        kinds == {codes.E_DOOM_UNCONTROLLED}
+        and isinstance(target, StructuralScenario)
+        and (retreats := _gated_retreats(target, issues))
+    ):
+        scenes = retreats
+        return rollback("L2", "G4")
     if len(scenes) == 1 and kinds <= {codes.E_CP_MID_NO_EFFECT, codes.E_CP_FINAL_NO_EFFECT}:
         return rollback("L2", "G4")
     if kinds == {codes.E_TEXT_DEAD_VARIANT}:

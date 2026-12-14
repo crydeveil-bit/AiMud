@@ -1,12 +1,17 @@
 为调查型文字冒险展开单个场景。输入是不可修改的场景合同和上下文。只输出一个严格合法的 SceneExpansion JSON 对象，无围栏、注释或尾逗号。字符串内对白写作「别动」或“别动”，严禁未转义的英文双引号。所有文本位只填简短 seed，完整叙事留待渲染。若有 feedback，修正所列问题，继续遵守原合同。
 
 - 场景与幕归属、事实、锚点、抉择安排和全局变量均已冻结。只新增本场景知识、进度、标记和条件事件，局部编号为类型前缀加下划线、场景 slug、双下划线和小写短名。事件条件使用 all 并直接包含本场景 at_scene。变量仅可从本幕、上一幕接口和本场景局部定义中选用。档位引用遵守 allowed_tiered。
+- **local_events 每项的 act 必须为 null**，即使知道所属幕也不填幕 ID。起点局部事件须在所有开局组合下为假，仅有 at_scene(起点) 不够。
+- **consume_flag 只允许所属题的候选写 true**。按 consume_flag_owners 核对。其他动作和所有事件严禁写入，连重置为 false 也不允许。另设分支标记，不要复用消费标记。
+- 候选的 visible_when 和 enabled_when 不可用推理证据或其摘要材料门控。若其他动作（所有结果合并）或事件授予该证据，也不能在其中写入候选门控所用的 FL_、PG_、IT_。
 - `scene_slug` 是场景 ID 去掉 `SC_` 后的完整字符串，**必须原样保留其中的下划线**。例如 `SC_a0_n0` 的局部编号必须写作 `AC_a0_n0__xxx` / `KN_a0_n0__xxx` / `PG_a0_n0__xxx` / `FL_a0_n0__xxx` / `EV_a0_n0__xxx`（G5 叠加段为 `OV_a0_n0__xxx`），严禁写成 `AC_a0n0__xxx`。
 - 对 exits 逐一提供移动行为。按 targets 中的目标种类使用 move_to 或 enter_interrupt，指定 advances_act 的出口只用 advance_act 进入该目标场景。保留出口门槛与 must_gate，不新增出口。普通场景至少一个可重复、恒可见、无启用条件、耗时且不触发打断的行为。打断场景的所有结果都须以退出、合法移动、换幕或结局收尾，至少一个恒可用行为全部结果以 exit_interrupt 结束。
 - 逐项履行 must_provide。不同 independent_group 须用不同来源，且不共享前置变量。survival_safe 要求无检定或每个结果均授予。禁止授予钩子物品。按 budgets 控制行为数、有效果的 once、局部变量与耗时。
 - 按合同中抉择点的顺序拼接 choice_candidates。每个候选匹配一个不同的本地行为，照录计划的 value 与正确标记。候选门槛、耗时、重复方式及检定统一，visible_when 使用 all 并直接含本题消费标记为假，每个结果均置该标记为真或结束剧本。不要用推理材料限制候选出现。
 - stage=mid：各候选 visible_when、enabled_when、time_cost、repeat、check 完全一致，但正误项 effects 必须真正分化。禁止全部只写 set_flag(消费标记,true)。按 consequence_note 设置能触发 conditional_events 的分支标记，或通过合同内不同 move_to 改变可达范围。须使至少一个全候选可用状态下，后续可达场景集合或事件集合（含当次触发）不同。仅改文案或最终仍可遍历同一集合不算。
-- 终局题和所有安全结局行为禁止开局几步直达。用本幕 mid_consume_flags 中的消费标记为真和/或时钟门槛统一限制 enabled_when，保留候选可推理窗口。禁止用 has(KN_...) 限制候选。clock_cmp 比较已完成格数，门槛须小于 ticks。例：4×3 时用 {"op":"clock_cmp","cmp":"ge","value":2} 从第 6 步完成后放行中段，结合中段消费与移动安排第 8 步通关。
+- 终局题可用本幕 mid_consume_flags 中的消费标记为真及 clock_cmp 统一限制 enabled_when，保留候选可推理窗口。禁止用 has(KN_...) 限制候选。clock_cmp 比较已完成格数，门槛须小于 ticks。例：4×3 时用 {"op":"clock_cmp","cmp":"ge","value":2} 从第 6 步完成后放行中段，结合中段消费与移动安排第 8 步通关。
+- **普通 survive 保底出口**只用 clock_cmp 延后放行，visible_when 和 enabled_when 均不得依赖中段消费、远程标记或一次性机关，撤离无需检定或代价。单幕从各处保留 3–4 步内的撤离路线（含出口动作），征兆前即可撤离。5×3 时可用 ge 3，第 9 步后开放，不等第 12 步征兆。中段答错也须保留生还退路。
+- 若某分支会切断所有安全路线，当步致险的 OutcomeBlock 或事件必须标 is_doom_omen=true，并在 narration_seed 给出危险信号。后续 tick 警告不能代替本次征兆。普通移动优先修通撤离路线，禁止一律标危险。
 - 真结局目标耗时占比 50%–70%（硬范围 40%–75%）。小档目标 8–10 步，12 步钟最迟第 9 步。保证安全的最短路线目标至少 8 个行动回合，遵守 survival，保底无代价、无检定。全剧至少安排 2 个不同的可选非展示行为，在同一结果块内既 grant_knowledge 或 give_item，又带指向已声明 CS_ 的 mid 或 heavy 强度 cost_tags，才计入 cost_dilemmas。
 - 授予知识的调查行为**必须优先用 `repeatable`**。知识授予天然幂等，重复授予不会新增状态。仅一次性道具消耗、抉择题或不可逆机关才用 `once`。单场景有效果的 `once` 尽量为 0，至多 1 个，且不得超过 `budgets.max_effectful_once`。
 - `local_qualities.progress` 默认留空 `[]`，无明确计数机制不要创建，单场景严禁超过 1 个。无须凑满局部知识或标记预算，用不到的局部变量一律不建。

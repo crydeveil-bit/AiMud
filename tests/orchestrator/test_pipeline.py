@@ -687,3 +687,76 @@ def test_local_structural_repair_must_still_fit_original_contract(tmp_path):
     scene.actions.clear()
     with pytest.raises(PatchScopeError, match=issues.E_DIM_LIMIT):
         run._check_local_patch(draft.content, graph.content, scene.id)
+
+
+def test_clock_only_escape_repairs_movement_doom_at_exit(tmp_path, repairs):
+    # 5×3 环形地图。撤离和终局都依赖中段消费时，远端普通移动触发真实 M2 死局。
+    def gated(req):
+        data = respond(req)
+        if req.layer == "G2":
+            data["acts"][0]["time"]["steps_per_tick"] = 3
+        if req.layer == "G4":
+            payload = json.loads(req.user_prompt)
+            assert payload["consume_flag_owners"] == {"FL_mid": "CP_mid", "FL_final": "CP_final"}
+            assert "第 12 步" in payload["timing_guidance"]
+            mid = dict(op="flag", var="FL_mid", value=True)
+            members = {c["action"] for c in data["choice_candidates"]}
+            for action in data["actions"]:
+                if action["id"].endswith("__escape"):
+                    action["enabled_when"] = (
+                        dict(op="clock_cmp", cmp="ge", value=3) if payload.get("feedback") else mid
+                    )
+                elif "CP_final" in payload["contract"]["choice_points"] and action["id"] in members:
+                    action["enabled_when"] = mid
+        return data
+
+    client = FakeLLMClient(gated)
+    assert_frozen(compile_run(tmp_path, client))
+    assert [(r.level, r.target_layer, r.affected_scenes) for r in repairs] == [
+        ("L2", "G4", ["SC_a0_n0"])
+    ]
+    scenes = [json.loads(r.user_prompt) for r in client.calls if r.layer == "G4"]
+    assert len(scenes) == 12
+    assert issues.E_DOOM_UNCONTROLLED in scenes[-1]["feedback"]
+    assert "survive" in scenes[-1]["feedback"]
+    assert sum(r.layer == "G2" for r in client.calls) == 1
+
+
+def test_cross_scene_evidence_gate_retries_only_candidates(tmp_path, repairs, monkeypatch):
+    original = pipeline.validate
+
+    def validate_only_after_preflight(sc, *args, **kwargs):
+        for room in sc.scenes:
+            for action in room.actions:
+                assert action.enabled_when is None
+        return original(sc, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "validate", validate_only_after_preflight)
+
+    def gated(req):
+        data = respond(req)
+        if req.layer == "G4":
+            payload = json.loads(req.user_prompt)
+            if not payload.get("feedback"):
+                members = {c["action"] for c in data["choice_candidates"]}
+                for action in data["actions"]:
+                    if action["id"].endswith("__stamp") and data["scene"] == "SC_a0_n0":
+                        action["outcomes"][0][1]["effects"].append(
+                            dict(type="set_progress", var="PG_lamp", value=1)
+                        )
+                    elif (
+                        "CP_mid" in payload["contract"]["choice_points"] and action["id"] in members
+                    ):
+                        action["enabled_when"] = dict(
+                            op="progress_cmp", var="PG_lamp", cmp="eq", value=1
+                        )
+        return data
+
+    client = FakeLLMClient(gated)
+    assert_frozen(compile_run(tmp_path, client))
+    assert [(r.level, r.target_layer, r.affected_scenes) for r in repairs] == [
+        ("L2", "G4", ["SC_a0_n1"])
+    ]
+    scenes = [json.loads(r.user_prompt) for r in client.calls if r.layer == "G4"]
+    assert len(scenes) == 12 and issues.E_CP_GATED in scenes[-1]["feedback"]
+    assert "PG_lamp" in scenes[-1]["feedback"]

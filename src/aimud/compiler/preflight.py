@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 
+from aimud.archetypes.investigation import InvestigationPlugin
 from aimud.compiler.common import GateError
 from aimud.contracts import issues
 from aimud.contracts.conditions import (
@@ -16,9 +17,11 @@ from aimud.contracts.conditions import (
     CondTrue,
     referenced_ids,
 )
+from aimud.contracts.config import MEDIUM_SCALE, SMALL_SCALE
 from aimud.contracts.effects import (
     AddProgress,
     AdvanceAct,
+    Effect,
     EndScenario,
     GiveItem,
     GrantKnowledge,
@@ -26,7 +29,7 @@ from aimud.contracts.effects import (
     SetProgress,
     TakeItem,
 )
-from aimud.contracts.enums import Direction
+from aimud.contracts.enums import Direction, ScaleTier
 from aimud.contracts.pipeline import (
     DraftEvent,
     DraftOutcomeBlock,
@@ -34,7 +37,9 @@ from aimud.contracts.pipeline import (
     DraftVariant,
     MacroPlan,
     StructuralScenario,
+    materialize_structural_preview,
 )
+from aimud.contracts.scenario import Scenario
 
 type Bounds = dict[str, tuple[int, int]]
 _NEGATE = {"lt": "ge", "le": "gt", "gt": "le", "ge": "lt", "eq": "ne", "ne": "eq"}
@@ -174,8 +179,65 @@ def requires_final(
     return None if reachable is None else not reachable
 
 
-def check_sources(draft: StructuralScenario) -> None:
+def _initial_values(q: DraftQualities) -> dict[str, int]:
+    initial = {p.id: p.initial for p in q.progress}
+    initial.update({i.id: i.initial for i in q.items})
+    initial.update({f.id: int(f.initial) for f in q.flags})
+    initial.update({t.id: t.initial for t in q.tiered if not t.entry_binding})
+    initial.update({k.id: 0 for k in q.knowledge})
+    return initial
+
+
+def check_start_event(
+    plan: MacroPlan, local: DraftQualities, scene: str, event: DraftEvent
+) -> None:
+    """起点局部事件不能在任何入口初态为真。G2 已校验钩子见证及物品独占性。"""
+    q = plan.global_qualities
+    fixed = _initial_values(q) | _initial_values(local) | {"clock": 0}
+    domain = {key: (v, v) for key, v in fixed.items()}
+    domain.update({hook.grants_item: (0, 1) for hook in plan.entry_hooks})
+    bound = [t.id for t in q.tiered if t.entry_binding]
+    # 所有侵蚀绑定共享同一入口档。
+    for band in range(3 if bound else 1):
+        domain.update({key: (band, band) for key in bound})
+        if possible(domain, event.when, scene=scene) is True:
+            raise GateError(
+                issues.E_EVENT_AT_INIT,
+                "起点事件在开局即满足，请增加行动后才成立的条件",
+                scene,
+                event.id,
+            )
+
+
+def check_consume_writes(
+    owners: dict[str, str], source: str, effects: Sequence[Effect], candidate_of: str | None = None
+) -> None:
+    """生成合同比一般的变相门控更严格。即使不授予知识也不能代写消费标记。"""
+    for effect in effects:
+        if (
+            isinstance(effect, SetFlag)
+            and (cp := owners.get(effect.var))
+            and (candidate_of != cp or not effect.value)
+        ):
+            raise GateError(
+                issues.E_CP_GATED,
+                "消费标记仅本题候选可置 true，其他行为和事件不得写入，禁止置 false",
+                cp,
+                source,
+                effect.var,
+            )
+
+
+def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None) -> None:
     """G4 全部完成后才能断言缺少写入点。只看未终止路径能留下的值。"""
+    if preview is None:
+        preview = materialize_structural_preview(draft)
+    # 复用 V3 的证据闭包与按动作合并结果的写入规则（与规模阈值无关）。
+    plugin = InvestigationPlugin(
+        SMALL_SCALE if draft.meta.scale == ScaleTier.small else MEDIUM_SCALE
+    )
+    if gated := plugin._check_gated(preview, preview.structure.archetype_data):
+        raise GateError.from_issues(gated)
     q = draft.qualities
     written = {h.grants_item for h in draft.structure.entry_hooks}
     destinations: set[str] = set()
@@ -224,11 +286,7 @@ def check_sources(draft: StructuralScenario) -> None:
     for ending in draft.endings:
         if ending.id not in destinations:
             raise GateError(issues.E_DEAD_ENDING, "所有动作和事件都未交付该结局", ending.id)
-    initial = {p.id: p.initial for p in q.progress}
-    initial.update({i.id: i.initial for i in q.items})
-    initial.update({f.id: int(f.initial) for f in q.flags})
-    initial.update({t.id: t.initial for t in q.tiered if not t.entry_binding})
-    initial.update({k.id: 0 for k in q.knowledge})
+    initial = _initial_values(q)
     fixed = {key: (v, v) for key, v in initial.items() if key not in written}
     if not fixed:
         return

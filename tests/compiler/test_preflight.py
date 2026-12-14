@@ -476,3 +476,213 @@ def test_tick_text_can_only_see_its_own_cell():
     first["text_variants"].insert(0, dict(when=clock("ge", 2), seed="下一格"))
     with pytest.raises(GateError, match=issues.E_TEXT_DEAD_VARIANT):
         _generate(plan)
+
+
+def consume(var="FL_mid", value=True):
+    return dict(type="set_flag", var=var, value=value)
+
+
+@pytest.mark.parametrize("kind", ["conditional", "tick", "tier_cross"])
+@pytest.mark.parametrize("value", [False, True])
+def test_global_events_never_own_consume_flags(kind, value):
+    plan = deepcopy(macro())
+    if kind == "conditional":
+        plan["global_events"].append(conditional(clock("ge", 1)))
+    elif kind == "tier_cross":
+        t = tier()
+        plan["global_qualities"]["tiered"].append(t)
+        crossing(plan, t, 1, "up")
+    event = plan["global_events"][0 if kind == "tick" else -1]
+    event["effects"].append(consume(value=value))
+    with pytest.raises(GateError, match=issues.E_CP_GATED) as error:
+        _generate(plan)
+    assert error.value.issues[0].refs == ["CP_mid", event["id"], "FL_mid"]
+
+
+@pytest.mark.parametrize("writer", ["investigate", "local", "ordinary", "foreign", "reset"])
+def test_g4_exclusive_consume_writer(compiled, writer):
+    raw, run = _scene(compiled, final=writer in {"ordinary", "foreign", "reset"})
+    candidates = {c["action"] for c in raw["choice_candidates"]}
+    if writer == "local":
+        raw["local_events"] = [local_event(clock("ge", 1), [consume()])]
+    else:
+        action = next(
+            a for a in raw["actions"] if (a["id"] in candidates) == (writer in {"foreign", "reset"})
+        )
+        effects = action["outcomes"][0][1]["effects"]
+        if writer == "reset":
+            effects[0] = consume("FL_final", False)  # 即使同时结束也不能清空
+        else:
+            effects.insert(0, consume(value=writer != "investigate"))
+    with pytest.raises(GateError, match=issues.E_CP_GATED):
+        run()
+
+
+def test_g4_read_only_condition_and_terminal_candidate_allowed(compiled):
+    raw, run = _scene(compiled, final=True)
+    for row in raw["choice_candidates"]:
+        a = next(a for a in raw["actions"] if a["id"] == row["action"])
+        a["enabled_when"] = flag(True, "FL_mid")
+        a["outcomes"][0][1]["effects"].pop(0)
+    run()
+
+
+def _gate_draft(compiled, gate):
+    from aimud.contracts.pipeline import StructuralScenario
+
+    data = merge_structural(SPEC, *compiled).content.model_dump(mode="json")
+    points = data["structure"]["archetype_data"]
+    # 推理链跨结论，并通过摘要依赖 KN_mark。
+    kn = data["qualities"]["knowledge"]
+    kn += [
+        dict(kn[0], id="KN_other"),
+        dict(kn[0], id="KN_extra"),
+        dict(kn[0], id="KN_summary", summary_of=["KN_mark", "KN_other"]),
+    ]
+    points["conclusions"][0]["support_sets"] = [["KN_summary"]]
+    points["conclusions"].append(
+        dict(points["conclusions"][0], id="CN_outer", support_sets=[["CN_stamp"]])
+    )
+    mid = next(cp for cp in points["choice_points"] if cp["stage"] == "mid")
+    mid["infer_from"] = ["CN_outer"]
+    members = {c["action"] for c in mid["candidates"]}
+    for room in data["scenes"]:
+        for action in room["actions"]:
+            if action["id"] in members:
+                action["enabled_when"] = gate
+    return StructuralScenario.model_validate(data)
+
+
+@pytest.mark.parametrize("writer", ["direct", "event", "split", "other_cp"])
+def test_proof_gate_uses_all_materials_and_all_outcomes(compiled, writer):
+    from aimud.contracts.effects import GrantKnowledge, SetProgress
+    from aimud.contracts.pipeline import DraftAction
+
+    guard = dict(op="progress_cmp", var="PG_lamp", cmp="eq", value=1)
+    if writer == "direct":
+        guard = dict(op="has", k="KN_mark")
+    draft = _gate_draft(compiled, guard)
+    effects = [
+        SetProgress(type="set_progress", var="PG_lamp", value=1),
+        GrantKnowledge(type="grant_knowledge", k="KN_mark"),
+    ]
+    if writer == "event":
+        draft.events[0].effects.extend(effects)
+    elif writer == "split":
+        # 同一动作不同结果分别写入和授证也构成门控。
+        action = draft.scenes[0].actions[0].model_dump(mode="json")
+        action["check"] = dict(tag="RQ_lore", risk="low", outcomes_allowed=["success", "failure"])
+        action["outcomes"].append(["failure", dict(action["outcomes"][0][1], effects=[effects[0]])])
+        draft.scenes[0].actions[0] = DraftAction.model_validate(action)
+    elif writer == "other_cp":
+        cp = next(c for c in draft.structure.archetype_data.choice_points if c.stage == "final")
+        a = next(a for s in draft.scenes for a in s.actions if a.id == cp.candidates[0].action)
+        a.outcomes[0][1].effects[:0] = effects
+    with pytest.raises(GateError, match=issues.E_CP_GATED) as exc:
+        check_sources(draft)
+    assert exc.value.issues[0].refs[0] == "CP_mid"
+    assert "KN_mark" in exc.value.issues[0].refs
+
+
+def test_proof_gating_excludes_self_and_unrelated_knowledge(compiled):
+    from aimud.contracts.effects import GrantKnowledge, SetProgress
+
+    draft = _gate_draft(compiled, dict(op="progress_cmp", var="PG_lamp", cmp="eq", value=1))
+    mid = next(c for c in draft.structure.archetype_data.choice_points if c.stage == "mid")
+    a = next(a for s in draft.scenes for a in s.actions if a.id == mid.candidates[0].action)
+    write = SetProgress(type="set_progress", var="PG_lamp", value=1)
+    a.outcomes[0][1].effects[:0] = [write, GrantKnowledge(type="grant_knowledge", k="KN_mark")]
+    draft.events[0].effects.extend([write, GrantKnowledge(type="grant_knowledge", k="KN_extra")])
+    check_sources(draft)
+
+
+@pytest.mark.parametrize("guard", [clock("eq", 0), flag(False, "FL_mid"), dict(op="true")])
+def test_local_event_must_not_hold_at_start(compiled, guard):
+    raw, run = _scene(compiled)
+    raw["local_events"] = [local_event(guard)]
+    with pytest.raises(GateError, match=issues.E_EVENT_AT_INIT):
+        run()
+    raw["local_events"] = [local_event(clock("ge", 1))]
+    run()
+
+
+def test_non_start_scene_can_trigger_on_arrival(compiled):
+    raw, run = _scene(compiled, final=True)
+    ev = local_event(dict(op="true"))
+    ev["id"] = "EV_" + raw["scene"][3:] + "__arrived"
+    ev["when"]["args"][0]["scene"] = raw["scene"]
+    raw["local_events"] = [ev]
+    run()
+
+
+@pytest.mark.parametrize("case", ["or", "other_exit", "non_move", "checked_move"])
+def test_doom_does_not_blame_escape_without_matching_evidence(compiled, case):
+    from aimud.contracts.pipeline import DraftAction
+    from aimud.repair.router import decide_repair
+
+    draft = merge_structural(SPEC, *compiled).content.model_copy(deep=True)
+    start = draft.scenes[0]
+    escape = start.actions[1]
+    assert escape.id.endswith("__escape")
+    guard = flag(True, "FL_mid")
+    if case == "or":
+        guard = dict(op="any", args=[guard, clock("ge", 3)])
+    if case == "other_exit":
+        start.actions.append(escape.model_copy(update={"id": "AC_a0_n0__other"}))
+    start.actions[1] = escape.model_copy(
+        update={"visible_when": TypeAdapter(Condition).validate_python(guard)}
+    )
+    room = draft.scenes[5]
+    index = next(i for i, a in enumerate(room.actions) if a.id.endswith("__walk0"))
+    if case == "checked_move":
+        action = room.actions[index].model_dump(mode="json")
+        action["check"] = dict(tag="RQ_lore", risk="low", outcomes_allowed=["success", "failure"])
+        action["outcomes"].append(["failure", dict(action["outcomes"][0][1], effects=[])])
+        room.actions[index] = DraftAction.model_validate(action)
+    source = start.actions[0] if case == "non_move" else room.actions[index]
+    problem = GateError(
+        issues.E_DOOM_UNCONTROLLED,
+        "无征兆",
+        source.id,
+        "failure" if case == "checked_move" else "success",
+    )
+    result = decide_repair(
+        draft, problem.issues, llm_client=FakeLLMClient([]), run_id="r", retries_in_stage=0
+    )
+    assert result.target_layer != "G4"
+
+
+@pytest.mark.parametrize("operation", ["give_item", "take_item"])
+def test_item_writer_cannot_gate_evidence(compiled, operation):
+    from aimud.contracts.effects import Effect
+    from aimud.contracts.qualities import ItemDef
+
+    draft = _gate_draft(compiled, dict(op="item_cmp", var="IT_key", cmp="eq", value=1))
+    draft.qualities.items.append(
+        ItemDef.model_validate(
+            dict(id="IT_key", name="铜匙", act="AT_hall", max=1, initial=0, note="钥匙")
+        )
+    )
+    stamp = draft.scenes[0].actions[0]
+    stamp.outcomes[0][1].effects.append(
+        TypeAdapter(Effect).validate_python(dict(type=operation, var="IT_key", count=1))
+    )
+    with pytest.raises(GateError, match=issues.E_CP_GATED) as exc:
+        check_sources(draft)
+    assert exc.value.issues[0].refs == ["CP_mid", "IT_key", stamp.id, "KN_mark"]
+
+
+def test_start_event_checks_optional_hook_entry(compiled):
+    plan = deepcopy(macro())
+    plan["global_qualities"]["items"].append(
+        dict(id="IT_key", name="铜匙", act="AT_hall", max=1, initial=0, note="钥匙")
+    )
+    plan["entry_hooks"] = [
+        dict(id="HK_key", requires_tag="TG_key", grants_item="IT_key", consume_on_use=True)
+    ]
+    graph = compiled[3].content
+    contract = graph.contracts[0]
+    raw = scene(contract.model_dump(mode="json"))
+    raw["local_events"] = [local_event(dict(op="item_cmp", var="IT_key", cmp="eq", value=1))]
+    with pytest.raises(GateError, match=issues.E_EVENT_AT_INIT):
+        validate_expansion(SceneExpansion.model_validate(raw), contract, _generate(plan), graph)

@@ -6,7 +6,14 @@ from itertools import combinations
 from pydantic import ValidationError
 
 from aimud.compiler.common import GateError, envelope, invoke
-from aimud.compiler.preflight import bounds, check_variants, require_possible, requires_final
+from aimud.compiler.preflight import (
+    bounds,
+    check_consume_writes,
+    check_start_event,
+    check_variants,
+    require_possible,
+    requires_final,
+)
 from aimud.contracts import issues
 from aimud.contracts.conditions import (
     CondAll,
@@ -95,6 +102,7 @@ class SceneScope:
             }
             for e in macro.endings
         }
+        self.protected = {cp.consume_flag: cp.id for cp in macro.choice_points}
         self.hooks = {h.grants_item for h in macro.entry_hooks}
 
     def check_ref(self, ref: str, *, budget: bool = False) -> None:
@@ -337,6 +345,7 @@ def _check_choices(
                 ]
             )
             for _, block in action.outcomes:
+                check_consume_writes(scope.protected, action.id, block.effects, cp_id)
                 if not any(
                     isinstance(e, EndScenario)
                     or (isinstance(e, SetFlag) and e.var == plan.consume_flag and e.value)
@@ -362,6 +371,9 @@ def _check_choices(
 
     true_ids = {e.id for e in macro.endings if e.type == EndingType.true_end}
     for action in expansion.actions:
+        if action.id not in used:
+            for _, block in action.outcomes:
+                check_consume_writes(scope.protected, action.id, block.effects)
         if final.get(action.id):
             if all(
                 any(isinstance(e, EndScenario) and e.ending not in true_ids for e in block.effects)
@@ -470,6 +482,7 @@ def validate_expansion(
     check_variants(scope.domain, scene, "first_visit", expansion.first_visit_variants, scene=scene)
     check_variants(scope.domain, scene, "revisit", expansion.revisit_variants, scene=scene)
     for ev in expansion.local_events:
+        check_consume_writes(scope.protected, ev.id, ev.effects)
         if (
             ev.kind != EventKind.conditional
             or not isinstance(ev.when, CondAll)
@@ -482,6 +495,10 @@ def validate_expansion(
         _check_block(scope, contract, ev, g3, ev.id)
         require_possible(scope.domain, issues.E_DEAD_EVENT, ev.id, "when", ev.when, scene=scene)
         check_variants(scope.domain, ev.id, "text", ev.text, ev.when, scene=scene)
+        if scope.act.order == 0 and scene == g3.bound_macro.entry_slot_bindings.get(
+            scope.act.entry_slots[0].slot_id
+        ):
+            check_start_event(macro, local, scene, ev)
     always = False
     for action in expansion.actions:
         time = scope.act.time
@@ -577,6 +594,7 @@ def generate_scene(
     payload = {
         "contract": contract,
         "survival": plan.survival,
+        "consume_flag_owners": {cp.consume_flag: cp.id for cp in plan.choice_points},
         "final_consume_flags": [
             cp.consume_flag for cp in plan.choice_points if cp.stage == "final"
         ],
@@ -606,7 +624,9 @@ def generate_scene(
     if len(plan.acts) == 1 and total >= 10:
         payload["timing_guidance"] = (
             f"本幕共 {total} 步，真结局最早耗时须在 {(2 * total + 4) // 5}–{3 * total // 4} 步。"
-            "终局候选和安全出口需防止早通关，保证安全的最短路线目标至少 8 回合。"
+            f"倒数第二格在第 {total - act.time.steps_per_tick} 步完成。"
+            "终局题可要求中段消费。普通 survive 撤离只用时钟放行，不依赖中段题、远程机关或检定。"
+            "保证安全的最短路线目标至少 8 回合，征兆前从各处保留 3–4 步内的生还路线。"
         )
     reply = invoke(
         SceneExpansion,

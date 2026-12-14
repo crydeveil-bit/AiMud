@@ -10,7 +10,13 @@ from pydantic_core import PydanticCustomError
 from aimud.archetypes.planning import required_redundancy, validate_macro_investigation
 from aimud.compiler.common import GateError, envelope, invoke
 from aimud.compiler.g3_skeleton import build_topology_skeleton
-from aimud.compiler.preflight import bounds, check_variants, require_possible, requires_final
+from aimud.compiler.preflight import (
+    bounds,
+    check_consume_writes,
+    check_variants,
+    require_possible,
+    requires_final,
+)
 from aimud.contracts import issues
 from aimud.contracts.conditions import CondAll, CondHas, knowledge_polarity, referenced_ids
 from aimud.contracts.config import ScaleConfig
@@ -145,7 +151,9 @@ def _clock(plan: MacroPlan) -> None:
     fails = {e.id for e in plan.endings if e.type == EndingType.fail}
     placed: Counter[str] = Counter()
     true_ids = {e.id for e in plan.endings if e.type == EndingType.true_end}
+    protected = {cp.consume_flag: cp.id for cp in plan.choice_points}
     for e in plan.global_events:
+        check_consume_writes(protected, e.id, e.effects)
         if is_local_id(e.id) or (e.act is not None and e.act not in order):
             raise GateError(issues.E_ACT_SCOPE, "全局事件归属非法", e.id)
         for effect in e.effects:

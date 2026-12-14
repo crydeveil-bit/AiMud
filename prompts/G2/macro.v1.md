@@ -12,9 +12,12 @@
 - scene_budget、action_budget 均为 [下限,上限]，下限不大于上限。各幕区间之和须能满足 scale.scenes 和 scale.actions。场景数覆盖本幕入口数，入口占位不得互相冲突或撞用其他场景编号。G3 为每场预留至少 max(1,出口数) 个行为，再加全部候选数和单条知识最多的独立供给次数。按 redundancy_key、redundancy_final 给关键证据及摘要材料留足独立途径。
 - 按 scale 检查 acts、ticks_per_act、max_steps_per_act（格数×每格步数）、max_interface_vars（接口去重）、max_knowledge、max_knowledge_per_act（含传入）、每幕可逆与不可逆标记各自上限、max_tiered_vars、max_entry_bindings 和 max_hooks。progress_spines 只引用已定义进度且不重复。进度 min≤initial≤max，物品 0≤initial≤max≤99，exportable 非空时 initial 必须为 0。每个钩子独占一个物品。
 - acts[].ticks 的 tick 从 1 到 time.ticks 连续有序，每格 events 非空，只列本幕 tick 事件 ID，所有 tick 事件各出现一次。末格唯一终止效果须在最后一个事件末尾。超时失败时，倒数第二格和末格各至少一个 is_doom_omen=true。advance_act 只指向下一幕已声明入口。EndingPlan 与 GlobalEventDraft 的 text_variants 各有且仅有一个默认项，必须置末。
-- 抉择总数 ≥ scale.min_choice_points，mid、final 都要有。consume_flag 专属且本幕可见，不可逆标记 initial=false。infer_from 只列已声明结论 ID，展开后的知识均在该幕可见。candidates 每项仅 value、is_correct、consequence_note 三字段，value 互异，禁止 action、effects 等额外字段。
+- 抉择总数 ≥ scale.min_choice_points，mid、final 都要有。consume_flag 专属且本幕可见，不可逆标记 initial=false。只有本题候选可写 true，所有全局事件（tick、conditional、tier_cross）均严禁写任何消费标记，包括写 false。infer_from 只列已声明结论 ID，展开后的知识均在该幕可见。candidates 每项仅 value、is_correct、consequence_note 三字段，value 互异，禁止 action、effects 等额外字段。
 - 每道 mid 在 consequence_note 写清正误分支的机制区别。预留独立分支标记和读取它的 conditional 事件或后继门槛，让正误选项的后续可达场景集合或触发事件集合确实不同。只置相同消费标记、只换文案或写入无人读取的变量都不够。
-- 在 survival.steps 和候选后果中落实节奏。终局题与安全出口不能开局几步直达，用中段消费标记和/或 clock_cmp(ge,已完成格数) 延后，门槛严格早于超时，不能以知识 has 限制候选。保底步骤只引用本幕可见知识，uses_check=false，safe_endings 仅安全命运。hidden 若非安全命运，奖励必须 none。
+- 在 survival.steps 和候选后果中落实节奏。终局题可用中段消费标记和 clock_cmp 延后真结局，不能以知识 has 限制候选。保底步骤只引用本幕可见知识，uses_check=false，safe_endings 仅安全命运。hidden 若非安全命运，奖励必须 none。
+- 普通 survive 保底出口与终局题分开。只用 clock_cmp 延后放行，不绑定中段题、远程标记、检定或一次性机关。单幕须在超时征兆前开放撤离路线（从任何场景移动加撤离共 3–4 步以内，可设多个出口）。中段答错也要能安全撤离。5×3 时可用 ge 3（第 9 步后开放），不要等到第 12 步才允许撤离。
+- 进入无法再获救的分支时，当步的致险事件或行为结果块须标 is_doom_omen=true 并在种子中给出可感知的危险征兆。后续格的警告不能补救，禁止给普通移动统一贴征兆。
+- 首幕 conditional 的 when 在所有开局组合（起点、格 0、钩子有无、侵蚀入口档）均须为假。事件若授予推理知识或摘要材料，勿同时写入限制该题候选的标记、进度或物品。
 - clock_pressure 为各条真结局路径中最小的「各幕退出耗时占比最大值」，硬范围 0.40–0.75，目标 50%–70%。保证安全的最短路线另计回合数，目标至少 8 回合。小档可让关键行为每次耗时 1 步，12 步钟目标第 8 步、15 步钟目标第 8–10 步通关。预留 cost 档位给至少两处可选的有代价收益，保底线无代价、无检定。
 
 DSL 速查（仅填写本阶段允许的字段，括号内为参数）：
