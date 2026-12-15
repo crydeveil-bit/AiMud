@@ -238,6 +238,20 @@ def advance(
 ) -> RunSave:
     """只可在已验证的最新检查点追加。文件层负责拒绝旧档分叉。"""
     session = replay(save, package, catalog, config)
+    return advance_verified(session, package, catalog, config, action, saved_at=saved_at).save
+
+
+def advance_verified(
+    session: Session,
+    package: PlayPackage,
+    catalog: Catalog,
+    config: MetaConfig,
+    action: str,
+    *,
+    saved_at: str,
+) -> Session:
+    """消费存储层独占的已验证会话。成功和失败都会消耗原会话中的随机流。"""
+    save = session.save
     if save.settled_at is not None or save.heir is not None:
         raise ValueError("已进入结算")
     result = step(package.play, session.idx, session.state, action, session.oracle)
@@ -247,9 +261,5 @@ def advance(
             "oracle_answers": [*save.oracle_answers, result.log.trace],
         }
     )
-    return _checkpoint(
-        Session(updated, session.idx, session.initial, (*session.steps, result), session.oracle),
-        saved_at,
-        catalog,
-        config,
-    )
+    current = replace(session, save=updated, steps=(*session.steps, result))
+    return replace(current, save=_checkpoint(current, saved_at, catalog, config))

@@ -138,6 +138,8 @@ class Hub:
             heir = self.spec()
             summary = submit(heir)
             self.current = heir.profile_id
+        if summary.reason:
+            self.show(summary.reason)
         self.show(f"结算完成 · 积分 {summary.points_delta:+d} · 侵蚀 {summary.erosion_delta:+d}")
 
     def play(self, p: Profile, package: PlayPackage | None = None) -> None:
@@ -184,6 +186,9 @@ class Hub:
             load=lambda: self.store.load(pid),
             act=lambda a: self.store.play(pid, a, saved_at=self.clock()),
             log_path=log,
+            commit_turn=lambda current, action, ms: self.store.play_turn(
+                pid, action, saved_at=self.clock(), active_ms=ms, expected=current
+            ),
             input_fn=self.ask,
             output_fn=self.show,
         )

@@ -1,11 +1,15 @@
-"""单进程世界存储。世界文件是角色锁、在用清单和全部账本的唯一提交点。"""
+"""跨进程串行事务。世界文件是角色锁、在用清单和全部账本的唯一提交点。"""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from copy import deepcopy
+from dataclasses import replace
+from functools import wraps
 from pathlib import Path
+from typing import Concatenate
 
 from aimud.contracts import issues
 from aimud.contracts.constants import CONTRACTS_VERSION, SCHEMA_VERSION
@@ -21,10 +25,13 @@ from aimud.meta.library import (
     prepare_library,
     sync_library,
 )
+from aimud.meta.locking import world_lock
 from aimud.meta.operations import active_profile, checked
 from aimud.meta.settlement import HeirRequired, settle, settle_missing
+from aimud.meta.turn_log import recover_turn, stage_turn
 from aimud.runtime.replay import (
-    advance,
+    Session,
+    advance_verified,
     make_run_id,
     new_run,
     pending_settlement,
@@ -40,12 +47,33 @@ def _locked(world: World) -> None:
         )
 
 
+def _transaction[**P, T](
+    method: Callable[Concatenate[Store, P], T],
+) -> Callable[Concatenate[Store, P], T]:
+    @wraps(method)
+    def run(store: Store, /, *args: P.args, **kwargs: P.kwargs) -> T:
+        with world_lock(store.root):
+            return method(store, *args, **kwargs)
+
+    return run
+
+
 class Store:
     def __init__(
         self, root: Path, catalog: Catalog, config: MetaConfig, packages: Sequence[PlayPackage]
     ) -> None:
         self.root = root
         self.world_path = root / "world.json"
+        # 每个观察者独立跟踪局档版本。字节摘要覆盖动作序号、检查点和结算意向，
+        # 同回合不同轨迹也不会被当成同一个版本。只有显式读档才能接收外部推进。
+        self._observed: dict[str, bytes] = {}
+        self._session: Session | None = None
+        self._session_context = ""
+        self._open(catalog, config, packages)
+
+    @_transaction
+    def _open(self, catalog: Catalog, config: MetaConfig, packages: Sequence[PlayPackage]) -> None:
+        root = self.root
         self.catalog = catalog.model_copy(deep=True)
         self.config = config.model_copy(deep=True)
         selected = package_map(packages)
@@ -82,6 +110,11 @@ class Store:
         if not existing:
             atomic_write(self.world_path, canonical_bytes(self.world))
 
+        for profile in self.world.profiles:
+            run_id = profile.active_run
+            if run_id and (path := self.run_path(run_id)).is_file():
+                self._observed[run_id] = hashlib.sha256(path.read_bytes()).digest()
+
     def run_path(self, run_id: str) -> Path:
         # 局号包含可变长度的来源 ID；文件名保持固定长度，不接受路径分隔符。
         return self.root / "runs" / (hashlib.sha256(run_id.encode()).hexdigest() + ".json")
@@ -103,6 +136,7 @@ class Store:
         atomic_write(self.world_path, canonical_bytes(world))
         self.world = world
 
+    @_transaction
     def commit(self, world: World) -> None:
         """提交主神空间中的纯函数变更，不允许绕过局档登记或结算修改锁定角色。"""
         before = [p for p in self.world.profiles if p.active_run]
@@ -111,6 +145,7 @@ class Store:
             raise ValueError("局内角色锁及历史只能由开局或结算修改")
         self._write(world)
 
+    @_transaction
     def upgrade(
         self,
         *,
@@ -151,6 +186,7 @@ class Store:
         )
         return removed
 
+    @_transaction
     def start(
         self, profile_id: str, scenario_id: str, *, oracle_seed: int, saved_at: str
     ) -> RunSave:
@@ -172,11 +208,18 @@ class Store:
         locked = profile.model_copy(update={"active_run": run_id})
         profiles = [locked if p.profile_id == profile_id else p for p in self.world.profiles]
         # 第一步中断只会留下孤立局档，绝不会留下无局档的锁。
-        atomic_write(self.run_path(run_id), canonical_bytes(save))
+        self._put(save)
         self._write(self.world.model_copy(update={"profiles": profiles}))
         return save
 
-    def _read(self, profile_id: str) -> tuple[RunSave, PlayPackage]:
+    def _put(self, save: RunSave) -> None:
+        data = canonical_bytes(save)
+        atomic_write(self.run_path(save.run_id), data)
+        self._observed[save.run_id] = hashlib.sha256(data).digest()
+
+    def _read(
+        self, profile_id: str, *, refresh: bool = False, incremental: bool = False
+    ) -> tuple[Session, PlayPackage]:
         self._current()
         profile = active_profile(self.world, profile_id, locked=True)
         run_id = profile.active_run
@@ -189,7 +232,8 @@ class Store:
             package = self.packages.get(sid)
             if package is None or package.sha256 != digest:
                 raise ScenarioLoadError(issues.E_VERSION_LOCK, "局号对应的发行包不在当前清单")
-            raw = json.loads(path.read_bytes())
+            data = path.read_bytes()
+            raw = json.loads(data)
             locks = {
                 "schema_version": SCHEMA_VERSION,
                 "contracts_version": CONTRACTS_VERSION,
@@ -208,23 +252,84 @@ class Store:
             update={"active_run": None}
         ):
             raise ScenarioLoadError(issues.E_REPLAY_DIVERGED, "局存档与锁定的角色快照不一致")
-        return save, package
+        revision = hashlib.sha256(data).digest()
+        cached = self._session
+        # 命中条件包含完整包、目录和规则，不能只信任对象上自报的版本或摘要。
+        context = hashlib.sha256()
+        for obj in (package, self.catalog, self.config):
+            context.update(obj.model_dump_json().encode())
+        if (
+            incremental
+            and cached is not None
+            and self._session_context == context.hexdigest()
+            and cached.save == save
+        ):
+            session = cached
+        else:
+            session = replay(save, package, self.catalog, self.config)
+        if not refresh and revision != self._observed.get(run_id, revision):
+            raise ScenarioLoadError(issues.E_VERSION_LOCK, "局存档已改变，请重新读档后选择行动")
+        recover_turn(self.root, save)
+        self._observed[run_id] = revision
+        self._session, self._session_context = session, context.hexdigest()
+        return session, package
 
+    @_transaction
     def load(self, profile_id: str) -> RunSave:
-        save, package = self._read(profile_id)
-        return replay(save, package, self.catalog, self.config).save
+        session, _ = self._read(profile_id, refresh=True)
+        return session.save.model_copy(deep=True)
 
     def play(self, profile_id: str, action: str, *, saved_at: str) -> RunSave:
-        save, package = self._read(profile_id)
-        updated = advance(save, package, self.catalog, self.config, action, saved_at=saved_at)
-        atomic_write(self.run_path(save.run_id), canonical_bytes(updated))
-        return updated
+        return self.play_turn(profile_id, action, saved_at=saved_at, active_ms=0).save
 
+    @_transaction
+    def play_turn(
+        self,
+        profile_id: str,
+        action: str,
+        *,
+        saved_at: str,
+        active_ms: int,
+        expected: RunSave | None = None,
+    ) -> Session:
+        """在显示的版本上推进一步。待提交日志先落盘，局档的替换是唯一提交点。"""
+        before, package = self._read(profile_id, incremental=True)
+        if expected is not None and before.save != expected:
+            raise ScenarioLoadError(issues.E_VERSION_LOCK, "菜单已过期，请重新读档")
+        # 消费前清除可变的随机流，写入中断后只能从已提交的旧/新局档重新验证。
+        self._session = None
+        updated = advance_verified(
+            before, package, self.catalog, self.config, action, saved_at=saved_at
+        )
+        stage_turn(self.root, package, before, updated, active_ms)
+        self._put(updated.save)
+        recover_turn(self.root, updated.save)
+        self._session = updated
+        # UI 不持有缓存的可变随机流或日志列表。
+        return replace(
+            updated,
+            save=updated.save.model_copy(deep=True),
+            steps=deepcopy(updated.steps),
+            oracle=deepcopy(updated.oracle),
+        )
+
+    @_transaction
     def finish(
         self, profile_id: str, *, abandon: bool, settled_at: str, heir: HeirSpec | None = None
     ) -> SettlementSummary:
-        save, package = self._read(profile_id)
-        session = replay(save, package, self.catalog, self.config)
+        session, package = self._read(profile_id)
+        return self._finish(session, package, abandon=abandon, settled_at=settled_at, heir=heir)
+
+    def _finish(
+        self,
+        session: Session,
+        package: PlayPackage,
+        *,
+        abandon: bool,
+        settled_at: str,
+        heir: HeirSpec | None,
+    ) -> SettlementSummary:
+        save = session.save
         if type(abandon) is not bool or abandon != (session.state.ended is None):
             raise ValueError("未到终局只能放弃，抵达终局后只能正常结算")
         if save.heir is not None and heir is not None and save.heir != heir:
@@ -238,7 +343,7 @@ class Store:
             session, self.catalog, self.config, settled_at=settled_at, heir=heir
         )
         if pending != save:
-            atomic_write(self.run_path(save.run_id), canonical_bytes(pending))
+            self._put(pending)
         world, summary = settle(
             self.world,
             pending,
@@ -250,9 +355,12 @@ class Store:
             heir=heir,
         )
         self._write(world)
+        self._observed.pop(save.run_id, None)
+        self._session = None
         self.run_path(save.run_id).unlink(missing_ok=True)
         return summary
 
+    @_transaction
     def finish_missing(
         self, profile_id: str, *, settled_at: str, heir: HeirSpec | None = None
     ) -> SettlementSummary:
@@ -268,7 +376,10 @@ class Store:
         self._write(world)
         return summary
 
-    def recover(self, *, now: str) -> dict[str, str]:
+    @_transaction
+    def recover(
+        self, *, now: str, show_ending: Callable[[PlayPackage, Session], None] | None = None
+    ) -> dict[str, str]:
         """只整理未引用局档与已终局/已确认放弃的局档，其他角色的锁独立保留。"""
         self._current()
         diagnostics: dict[str, str] = {}
@@ -281,11 +392,15 @@ class Store:
                 path.unlink()
         for pid in active.values():
             try:
-                save, package = self._read(pid)
-                session = replay(save, package, self.catalog, self.config)
+                session, package = self._read(pid)
+                save = session.save
                 terminal = session.state.ended is not None
+                if terminal and save.settled_at is None and show_ending is not None:
+                    show_ending(package, session)
                 if terminal or save.settled_at is not None:
-                    self.finish(pid, abandon=not terminal, settled_at=now, heir=save.heir)
+                    self._finish(
+                        session, package, abandon=not terminal, settled_at=now, heir=save.heir
+                    )
             except (FileNotFoundError, ScenarioLoadError, HeirRequired) as exc:
                 diagnostics[pid] = str(exc)
         return diagnostics

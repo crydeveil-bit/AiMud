@@ -5,7 +5,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Literal
 
-from aimud.contracts.enums import EndingType
+from aimud.contracts.enums import EndingType, ScaleTier
 from aimud.contracts.interpreter_api import MenuItem, ScenarioFault, StepResult
 from aimud.contracts.meta import Catalog, Loadout, MetaConfig, RunSave
 from aimud.contracts.oracle import Oracle
@@ -19,7 +19,6 @@ from aimud.contracts.state import (
     cur_act,
     get_item,
     get_tier,
-    is_hook_spent,
     knowledge_set,
     seen_knowledge_set,
 )
@@ -32,6 +31,8 @@ from aimud.interpreter import (
     resolve_text,
     step,
 )
+from aimud.meta.eligibility import incomplete_evidence
+from aimud.runtime.costs import preview, receipt, remaining_uses, spent_reservations
 from aimud.runtime.logs import log_turn, start_log
 from aimud.runtime.replay import Session, replay
 
@@ -81,13 +82,21 @@ class TranscriptRecorder:
             f.write(text)
 
 
-def _show_menu(items: Sequence[MenuItem], output_fn: Callable[[str], None]) -> list[MenuItem]:
+def _show_menu(
+    items: Sequence[MenuItem],
+    output_fn: Callable[[str], None],
+    previews: dict[str, str] | None = None,
+    clock_line: str = "",
+) -> list[MenuItem]:
     output_fn(SEPARATOR)
+    if clock_line:
+        output_fn(clock_line)
     enabled: list[MenuItem] = []
     for it in items:
         if it.enabled:
             enabled.append(it)
-            output_fn(f"{len(enabled)}. {it.label}")
+            suffix = f"　〔{previews[it.action]}〕" if previews else ""
+            output_fn(f"{len(enabled)}. {it.label}{suffix}")
         else:
             output_fn(f"· {it.label}（暂不可行）")
     return enabled
@@ -230,21 +239,16 @@ def _status(sc: PlayScenario, session: Session, out: _Output) -> None:
 def _carry(sc: PlayScenario, session: Session, catalog: Catalog, out: _Output) -> None:
     out("【携带】")
     save = session.save
-    spent = {
-        save.hook_instance[h.id]
-        for h in sc.structure.entry_hooks
-        if h.id in save.hook_instance
-        and h.consume_on_use
-        and is_hook_spent(session.idx, session.state, h.id)
-    }
-    for item, left, reserve in zip(save.carried, save.numeric_state, save.reserved, strict=True):
+    left = remaining_uses(session)
+    spent = spent_reservations(session, session.state)
+    for item, reserve in zip(save.carried, save.reserved, strict=True):
         name = catalog.lookup(item.item).name
-        if left is None:
+        if item.instance_id not in left:
             out(f"· {name}（被动）")
         else:
             held = bool(reserve and item.instance_id not in spent)
             note = "，含预留 1 次" if held else ""
-            out(f"· {name}（余 {left + int(held)} 次{note}）")
+            out(f"· {name}（余 {left[item.instance_id]} 次{note}）")
     items = [
         f"{it.name} × {n}"
         for it in sc.qualities.items
@@ -303,12 +307,32 @@ def _show_latest(sc: PlayScenario, session: Session, catalog: Catalog, out: _Out
     _show_text(sc, refs[:1], out)
     for effect in result.log.modifiers_applied:
         item = next(i for i in session.save.carried if i.instance_id == effect.instance_id)
-        left = effect.uses_left_after
+        left = remaining_uses(session).get(effect.instance_id)
         suffix = "" if left is None else f"，余 {left} 次"
         out(f"[{catalog.lookup(item.item).name}生效{suffix}]")
+    action = next(a for scene in sc.scenes for a in scene.actions if a.id == result.log.action)
+    out(f"〔本次行动 · {receipt(session, action, catalog)}〕")
     if len(refs) > 1:
         out("")
         _show_text(sc, refs[1:], out)
+
+
+def _clock_line(session: Session) -> str:
+    idx, state = session.idx, session.state
+    act = cur_act(idx, state)
+    time = idx.act_time[act]
+    ticks = completed_ticks(idx, state)
+    line = f"第 {idx.act_order[act] + 1} 幕 · 时钟 {ticks}/{time.ticks} 格"
+    if ticks < time.ticks:
+        line += f" · 距下一格 {time.steps_per_tick - state.step % time.steps_per_tick} 步"
+    return line
+
+
+def ending_label(package: PlayPackage, session: Session) -> str:
+    ending = next(e for e in package.play.endings if e.id == session.state.ended)
+    if ending.type == EndingType.true_end and incomplete_evidence(package, session):
+        return "【结局：猜中脱身】"
+    return f"【结局：{ENDING_NAMES[ending.type]}】"
 
 
 def play_session(
@@ -319,43 +343,57 @@ def play_session(
     load: Callable[[], RunSave],
     act: Callable[[str], RunSave],
     log_path: Path,
+    commit_turn: Callable[[RunSave, str, int], Session] | None = None,
     input_fn: Callable[[str], str] = input,
     output_fn: _Output = print,
     clock: Callable[[], float] = monotonic,
 ) -> Literal["quit", "abandon", "ended"]:
-    """发行入口。存档回调先提交，日志再记一次。上层在返回后处理结算。
+    """发行入口。正式世界由同一事务提交存档和日志。内存试玩保留独立日志回调。
 
     活跃耗时只累计菜单等待输入的时间，含思考、查看笔记和输错后的等待。
     暂停等待、确认、重放及磁盘 I/O 不计。读档、退出时丢弃尚未提交的计时。
     纯展示也保存并记录，但 time_cost 为零，不算耗时回合。
     """
     current = replay(load(), package, catalog, config)
-    start_log(log_path, package, current.save)
+    if commit_turn is None:
+        start_log(log_path, package, current.save)
     sc = package.play
-    costs = {a.id: a.time_cost for scene in sc.scenes for a in scene.actions}
+    actions = {a.id: a for scene in sc.scenes for a in scene.actions}
     out = output_fn
     out(f"《{sc.meta.title}》")
     out("输入编号行动，输入“帮助”查看常驻命令。")
+    out("菜单列出本步消耗。结局另计侵蚀，死亡或失踪还可能遗失携带物。")
+    if sc.meta.scale == ScaleTier.medium:
+        out("每幕提交前请集齐本幕关键证据。猜中脱身不会获得真相通关奖励。")
     _show_latest(sc, current, catalog, out)
     active = 0.0
     try:
         while current.state.ended is None:
             items = menu(sc, current.idx, current.state)
-            enabled = _show_menu(items, out)
+            previews = {
+                it.action: preview(current, actions[it.action], catalog)
+                for it in items
+                if it.enabled
+            }
+            enabled = _show_menu(items, out, previews, _clock_line(current))
             start = clock()
             raw = input_fn("> ").strip()
             active += clock() - start
             if _valid_number(raw, len(enabled)):
                 action = enabled[int(raw) - 1].action
-                current = replay(act(action), package, catalog, config)
-                log_turn(
-                    log_path,
-                    current.save,
-                    items,
-                    current.steps[-1].log,
-                    costs[action],
-                    round(active * 1000),
-                )
+                active_ms = round(active * 1000)
+                if commit_turn is not None:
+                    current = commit_turn(current.save, action, active_ms)
+                else:
+                    current = replay(act(action), package, catalog, config)
+                    log_turn(
+                        log_path,
+                        current.save,
+                        items,
+                        current.steps[-1].log,
+                        actions[action].time_cost,
+                        active_ms,
+                    )
                 active = 0
                 _show_latest(sc, current, catalog, out)
             elif raw == "笔记本":
@@ -390,6 +428,5 @@ def play_session(
     except EOFError:
         out(EOF_LINE)
         return "quit"
-    ending = next(e for e in sc.endings if e.id == current.state.ended)
-    out(f"【结局：{ENDING_NAMES[ending.type]}】")
+    out(ending_label(package, current))
     return "ended"

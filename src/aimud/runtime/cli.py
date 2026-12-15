@@ -15,11 +15,13 @@ from aimud.contracts.freeze import ScenarioLoadError
 from aimud.contracts.interpreter_api import IllegalAction, ScenarioFault
 from aimud.contracts.issues import E_SCHEMA
 from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, MetaConfig
+from aimud.contracts.play import PlayPackage
 from aimud.meta.store import Store
 from aimud.oracle import ReferenceOracle
-from aimud.runtime.game import TranscriptRecorder, run_game
+from aimud.runtime.game import TranscriptRecorder, _show_latest, ending_label, run_game
 from aimud.runtime.hub import Hub, utc_now
 from aimud.runtime.loader import load_development_scenario, load_scenario
+from aimud.runtime.replay import Session
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -76,7 +78,13 @@ def _run(args: argparse.Namespace, rec: TranscriptRecorder) -> int:
     )
     store = Store(args.world, catalog, config, packages)
     old_history = len(store.world.history)
-    for pid, message in store.recover(now=utc_now()).items():
+
+    def show_ending(package: PlayPackage, session: Session) -> None:
+        rec.output(f"《{package.play.meta.title}》· 恢复终局")
+        _show_latest(package.play, session, catalog, rec.output)
+        rec.output(ending_label(package, session))
+
+    for pid, message in store.recover(now=utc_now(), show_ending=show_ending).items():
         rec.output(f"调查员 {pid} · 只读诊断 · {message}")
     hub = Hub(store, args.world, input_fn=rec.input, output_fn=rec.output, seed=seed)
     if args.profile:

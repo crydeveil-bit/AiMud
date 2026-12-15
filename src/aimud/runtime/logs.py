@@ -68,20 +68,21 @@ def start_log(path: Path, package: PlayPackage, save: RunSave) -> None:
             raise ValueError("对局日志属于另一局或另一发行包")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    _append(
-        path,
-        LogHeader(
-            timestamp=save.saved_at,
-            run_id=save.run_id,
-            scenario_id=package.play.meta.id,
-            source_sha256=package.source_sha256,
-            package_sha256=package.sha256,
-            catalog_version=save.catalog_version,
-            rules_version=save.rules_version,
-            contracts_version=save.contracts_version,
-            executor_version=version("aimud"),
-            entry_context=save.entry_context,
-        ),
+    _append(path, header_for(package, save))
+
+
+def header_for(package: PlayPackage, save: RunSave) -> LogHeader:
+    return LogHeader(
+        timestamp=save.saved_at,
+        run_id=save.run_id,
+        scenario_id=package.play.meta.id,
+        source_sha256=package.source_sha256,
+        package_sha256=package.sha256,
+        catalog_version=save.catalog_version,
+        rules_version=save.rules_version,
+        contracts_version=save.contracts_version,
+        executor_version=version("aimud"),
+        entry_context=save.entry_context,
     )
 
 
@@ -93,22 +94,25 @@ def log_turn(
     time_cost: int,
     active_ms: int,
 ) -> None:
-    _append(
-        path,
-        Turn(
-            timestamp=save.saved_at,
-            turn=len(save.actions),
-            action=log.action,
-            time_cost=time_cost,
-            menu=list(menu),
-            trace=log.trace,
-            outcome=log.outcome,
-            scene_before=log.scene_before,
-            scene_after=log.scene_after,
-            knowledge_granted=log.knowledge_granted,
-            ended=log.ended,
-            active_ms=active_ms,
-        ),
+    _append(path, turn_for(save, menu, log, time_cost, active_ms))
+
+
+def turn_for(
+    save: RunSave, menu: Sequence[MenuItem], log: StepLog, time_cost: int, active_ms: int
+) -> Turn:
+    return Turn(
+        timestamp=save.saved_at,
+        turn=len(save.actions),
+        action=log.action,
+        time_cost=time_cost,
+        menu=list(menu),
+        trace=log.trace,
+        outcome=log.outcome,
+        scene_before=log.scene_before,
+        scene_after=log.scene_after,
+        knowledge_granted=log.knowledge_granted,
+        ended=log.ended,
+        active_ms=active_ms,
     )
 
 
@@ -118,7 +122,7 @@ def read_log(path: Path) -> tuple[LogHeader, list[Turn]]:
         turns: list[Turn] = []
         for line in stream:
             turn = Turn.model_validate_json(line)
-            if turns and (turn.turn <= turns[-1].turn or turns[-1].ended is not None):
-                raise ValueError(f"{path} 回合序号倒退或已终局")
+            if turn.turn != len(turns) + 1 or (turns and turns[-1].ended is not None):
+                raise ValueError(f"{path} 回合序号不连续或已终局")
             turns.append(turn)
     return header, turns

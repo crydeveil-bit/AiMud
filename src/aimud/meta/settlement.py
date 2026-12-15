@@ -38,10 +38,11 @@ from aimud.contracts.state import (
     get_export_bank,
     get_item,
     get_tier,
-    is_hook_spent,
     seen_knowledge_set,
 )
+from aimud.meta.eligibility import incomplete_evidence
 from aimud.meta.operations import active_profile, checked, new_profile
+from aimud.runtime.costs import remaining_uses
 from aimud.runtime.replay import Session, replay, run_identity
 
 
@@ -59,22 +60,10 @@ def _check_versions(world: World, catalog: Catalog, config: MetaConfig) -> None:
 
 
 def _consume(p: Profile, session: Session, summary: SettlementSummary) -> Profile:
-    save, idx, state = session.save, session.idx, session.state
-    spent = {
-        save.hook_instance[h.id]
-        for h in idx.scenario.structure.entry_hooks
-        if h.id in save.hook_instance and h.consume_on_use and is_hook_spent(idx, state, h.id)
-    }
-    left: dict[str, int] = {}
-    for item, reserved, remaining in zip(
-        save.carried, save.reserved, save.numeric_state, strict=True
-    ):
-        if remaining is None:
-            continue
-        key = item.instance_id
-        left[key] = remaining + reserved - int(reserved == 1 and key in spent)
-        if left[key] != item.uses_left:
-            summary.items_consumed.append(key)
+    left = remaining_uses(session)
+    for item in session.save.carried:
+        if left.get(item.instance_id) != item.uses_left:
+            summary.items_consumed.append(item.instance_id)
     inventory = [
         item.model_copy(update={"uses_left": left[item.instance_id]})
         if item.instance_id in left
@@ -169,6 +158,8 @@ def _rewards(
     """返回领取收益后的角色、结算条目和休整资格，保留本局开局时的评级。"""
     sc = package.play
     sid, difficulty = sc.meta.id, sc.meta.difficulty
+    if ending.type == EndingType.true_end and (reason := incomplete_evidence(package, session)):
+        return p, summary.model_copy(update={"reason": reason}), False
     knowledge = seen_knowledge_set(session.idx, session.state)
     if ending.type in (EndingType.survive, EndingType.hidden):
         knowledge = knowledge.difference(session.logs[-1].knowledge_granted)

@@ -29,6 +29,14 @@ def atomic_write(path: Path, data: bytes) -> None:
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(scratch, path)
+        # 先持久化局档目录项，再允许后续的世界文件提交角色锁。
+        # Windows 不支持通过 os.open 打开目录，保留文件刷盘与同卷原子替换。
+        if os.name == "posix":
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         scratch.unlink(missing_ok=True)
 
