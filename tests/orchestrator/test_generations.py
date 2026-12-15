@@ -1,5 +1,6 @@
 """断点重开的 T 额度归属实际写作版本。补丁只在同一结构基线上重放。"""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,21 @@ def test_writer_revision_and_reversion_preserve_each_cap(tmp_path, monkeypatch, 
     assert (latest.state.spent, latest.state.pending_usd) == (0.34, 0.29)
 
 
+def test_adding_writer_files_does_not_refresh_older_pre_upgrade_cap(tmp_path, monkeypatch):
+    store = _checkpoint(tmp_path)
+    # 旧程序只对当时存在的写作模块取摘要。
+    store.state.writer = content_digest(
+        [BASE[p] for p in diagnostics._G6_WRITERS + diagnostics._S1_WRITERS if p in BASE]
+    )
+    store.flush()
+    new = BASE | {
+        "src/aimud/compiler/inscriptions.py": "0" * 64,
+        "src/aimud/compiler/planner/draft.py": "1" * 64,
+    }
+    assert _resume(tmp_path, monkeypatch, new).state.text_total == 0
+    assert _resume(tmp_path, monkeypatch, BASE).state.text_total == 6
+
+
 @pytest.mark.parametrize(
     "path", ["prompts/M9/critic.v1.md", "prompts/M8/patch.v2.md", "src/aimud/runtime/game.py"]
 )
@@ -104,3 +120,105 @@ def test_interrupted_patch_retirement_keeps_committed_chain(tmp_path):
         raise KeyboardInterrupt
     assert not store.state.retired_repairs and store.state.repairs == ["4" * 64]
     assert store.state == Checkpoints(tmp_path, INPUT).state
+
+
+def test_probe_render_and_shared_gate_update_keeps_paid_fragments_pending_recheck(
+    tmp_path, monkeypatch
+):
+    probe = Path(__file__).resolve().parents[2] / (
+        "docs/reports/live-compile-2026-12-14/v4-live-medium-s1-probe"
+    )
+    events = [json.loads(line) for line in (probe / "events.jsonl").read_bytes().splitlines()]
+    update = next(e for e in events if e["event"] == "dependencies" and e["candidate"] == 2)
+    # 归档末态早已清空这些指针。用实际失效清单和第一代重试记录重建更新前的索引。
+    store = Checkpoints(tmp_path, INPUT)
+    state = store.state
+    current = json.loads((probe / "checkpoints.json").read_bytes())["versions"]
+    state.versions = current | dict.fromkeys(update["changed"], "0" * 64)
+    state.entries = {
+        key: Ref(layer=key.partition("/")[0], digest="7" * 64, parents=["8" * 64])
+        for key in update["invalidated"]
+    }
+    state.retries = {
+        e["scope"]: e["attempt"] for e in events if e["event"] == "retry" and e["candidate"] == 1
+    }
+    halted = "G6/SC_ruler"
+    state.exhausted[halted] = ("1" * 64, "stale")
+    state.scene_feedback[halted] = "old hint"
+    state.spent, state.pending_usd = 0.200156496, 0.032433
+    store.flush()
+    resumed = _resume(tmp_path, monkeypatch, current).state
+    assert len(resumed.entries) == 21 and resumed.entries == state.entries
+    assert resumed.spent == state.spent and resumed.pending_usd == state.pending_usd
+    assert not resumed.exhausted and not resumed.scene_feedback and halted not in resumed.retries
+    assert resumed.prior_retries == 3 and sum(resumed.retries.values()) == 9
+
+
+@pytest.mark.parametrize(
+    ("path", "retained"),
+    [
+        ("src/aimud/llm/adapters.py", {"G1/S1", "G5.5", "G6"}),
+        ("src/aimud/compiler/planner/evidence.py", {"G1/S1", "G5.5"}),
+        ("src/aimud/compiler/inscriptions.py", {"G1/S1", "G5.5"}),
+        ("src/aimud/orchestrator/pipeline.py", set()),
+        ("src/aimud/compiler/planner/draft.py", set()),
+    ],
+)
+def test_merged_draft_never_skips_generation_or_review_dependencies(
+    tmp_path, monkeypatch, path, retained
+):
+    store = _checkpoint(tmp_path)
+    store.state.versions[path] = "9" * 64
+    store.flush()
+    state = _resume(tmp_path, monkeypatch, BASE | {path: "0" * 64}).state
+    assert state.entries.keys() == retained
+    if path.endswith(("adapters.py", "evidence.py")):
+        assert state.text_total == 6
+
+
+def test_replanning_after_gate_change_can_still_recheck_author(tmp_path, monkeypatch):
+    path = "src/aimud/text_gates/narrative.py"
+    store = _checkpoint(tmp_path)
+    store.state.versions[path] = "9" * 64
+    store.state.rejected = {"b" * 64: "menu"}
+    store.invalidate(["G5.5", "G6", "G7"])
+    updated = _resume(tmp_path, monkeypatch, BASE | {path: "0" * 64}).state
+    assert set(updated.entries) == {"G1/S1"} and updated.rejected == store.state.rejected
+
+
+def test_new_gate_rejecting_cached_s1_discards_children_and_consumes_l4(tmp_path):
+    from aimud.compiler.planner.semantic import Semantic
+    from aimud.contracts import issues
+    from aimud.llm import FakeLLMClient
+    from aimud.orchestrator import compile_scenario
+    from compiler.sample import CATALOG, SPEC
+    from planner.test_semantic import offline_semantic
+
+    opts = dict(catalog=CATALOG, workdir=tmp_path, run_id="validate", engine="v2")
+    paused = compile_scenario(
+        SPEC, llm_client=FakeLLMClient([offline_semantic(SPEC), TimeoutError()]), **opts
+    )
+    assert paused.stage == "G6"
+    folder = tmp_path / "validate"
+    store = Checkpoints(folder, json.loads((folder / "checkpoints.json").read_bytes())["inputs"])
+    state = store.state
+    assert "G5.5" in state.entries
+    # 摘要完全正确，但按新版 S1 语义不再合格的旧产物。
+    original = store.load("G1/S1", Semantic, state.entries["G1/S1"].parents)
+    old = offline_semantic(SPEC)
+    old["truth"]["agenda"] = ""
+    invalid = Semantic.model_validate(old)
+    state.versions["src/aimud/compiler/planner/evidence.py"] = "0" * 64
+    state.repairs = ["b" * 64]
+    store.save(
+        "G1/S1",
+        original.model_copy(update={"content": invalid, "content_hash": content_digest(invalid)}),
+    )
+    client = FakeLLMClient([TimeoutError()])
+    result = compile_scenario(SPEC, llm_client=client, **opts)
+    assert result.stage == "G1" and result.retries == 1
+    assert client.calls[0].prompt_version == "S1/intent.v1"
+    assert issues.E_SEED_EMPTY in json.loads(client.calls[0].user_prompt)["feedback"]
+    updated = Checkpoints(folder, state.inputs).state
+    assert set(updated.entries) == {"G0"} and updated.retries == {"L4": 1}
+    assert updated.retired_repairs == [["b" * 64]] and not updated.repairs

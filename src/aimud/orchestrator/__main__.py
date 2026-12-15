@@ -38,6 +38,11 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
             help="v2 使用 S1 和路线 B 联合规划",
         )
         cmd.add_argument("--llm-config", type=Path, required=True, help="LLMConfig JSON 文件")
+        cmd.add_argument(
+            "--s1-effort",
+            choices=("low", "medium", "high"),
+            help="仅覆盖 v2/v2-four 的 S1 推理强度，要求 strong 为 OpenAI 兼容且已开启思考",
+        )
         cmd.add_argument("--catalog", type=Path, required=True, help="冻结目录 JSON 文件")
         cmd.add_argument("--workdir", type=Path, default=Path("runs"), help="运行记录目录")
         cmd.add_argument(
@@ -80,7 +85,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         catalog = Catalog.model_validate_json(args.catalog.read_bytes())
         spec = _spec(args, catalog)
-        client = DefaultLLMClient(load_llm_config(args.llm_config))
+        config = load_llm_config(args.llm_config)
+        if args.s1_effort is None:
+            client = DefaultLLMClient(config)
+        else:
+            strong = config.tiers.get("strong")
+            if (
+                args.engine == "legacy"
+                or strong is None
+                or strong.adapter != "openai_compatible"
+                or strong.thinking != "enabled"
+            ):
+                raise ValueError(
+                    "--s1-effort 要求 v2/v2-four 且 strong 为 openai_compatible、thinking=enabled"
+                )
+            client = DefaultLLMClient(config, s1_effort=args.s1_effort)
         if args.command == "compile":
             result = compile_scenario(
                 spec,

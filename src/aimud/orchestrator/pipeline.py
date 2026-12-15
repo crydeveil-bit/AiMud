@@ -46,6 +46,7 @@ from aimud.compiler.planner.semantic import (
     Semantic,
     bind_semantic,
     capacity_digest,
+    check_room_table,
     generate_semantic,
     load_module,
     planning_intent,
@@ -796,22 +797,39 @@ class _Run:
         self.audit.record(
             "capacity", digest=capacity_digest(options), artifact=self.audit.local(options)
         )
-        semantic = self._get(
-            "G1/S1",
-            Semantic,
-            semantic_parents(card, module, options),
-            lambda: generate_semantic(
-                self.spec,
-                card,
-                module,
-                options,
-                llm_client=self.meter,
-                run_id=self.run_id,
-                feedback=self._feedback("G1/S1"),
-            ),
-        )
+        while True:
+            restoring = "G1/S1" in self.state.entries
+            semantic = self._get(
+                "G1/S1",
+                Semantic,
+                semantic_parents(card, module, options),
+                lambda: generate_semantic(
+                    self.spec,
+                    card,
+                    module,
+                    options,
+                    llm_client=self.meter,
+                    run_id=self.run_id,
+                    feedback=self._feedback("G1/S1"),
+                ),
+            )
+            try:
+                bound = bind_semantic(module, semantic.content, self.spec, card.content)
+                if restoring and self.spec.scale == ScaleTier.medium:
+                    check_room_table(module, semantic.content)
+                break
+            except GateError as exc:
+                if not restoring or exc.code in (codes.E_HASH_MISMATCH, codes.E_PATCH_SCOPE):
+                    raise
+                # 新证据或布景门禁否决旧稿时，沿用有上限的 L4，清除全部下游及旧补丁。
+                self.audit.gate("G1/S1", exc.issues)
+                self._rollback(
+                    RepairDirective(
+                        level="L4", action="rollback", target_layer="G1", reason="旧语义稿复核失败"
+                    ),
+                    exc.issues,
+                )
         self.stage = "G5.5"
-        bound = bind_semantic(module, semantic.content, self.spec, card.content)
         intent = planning_intent(module, semantic.content.intent)
         parents = [*semantic.parents, semantic.content_hash]
         draft = self.store.load("G5.5", StructuralScenario, parents)
@@ -1280,6 +1298,9 @@ def _input_hash(
     routes = [route(client, "strong"), route(client, "mid"), route(client, "light")]
     if engine not in ("legacy", "v2", "v2-four"):
         raise ValueError("未知编译引擎")
+    # 与原端点相同的显式档位不改变旧任务身份。S1 的独立配置不影响 legacy。
+    if engine != "legacy" and (author := route(client, "strong", "S1/intent.v1")) != routes[0]:
+        routes.append(author)
     return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes, engine])
 
 

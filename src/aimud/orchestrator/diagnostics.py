@@ -21,17 +21,15 @@ from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_direct
 SRC = Path(__file__).resolve().parents[1]
 ROOT = SRC.parents[1]
 
-# v2 尚未合并 G6 时，可在渲染提示更新后按输入摘要和当前门禁复核已完成分片。
-# 不包含 S1、规划器、联合共写提示、合同或风格变更。
+# 传输实现不决定稿件内容。实际模型、端点和生成参数另由 route 绑定。
+_ADAPTER = "src/aimud/llm/adapters.py"
+# 两个门禁同时参与 S1 和 G6。仅 v2 可保留稿件，由 _joint 重新绑定检查，
+# 随后 _render_group 逐片验证直接输入摘要与当前门禁。编排器自身不在白名单内。
+_SHARED_GATES = {"src/aimud/compiler/planner/evidence.py", "src/aimud/text_gates/narrative.py"}
 _RENDER_UPDATE = {
     "prompts/G6/render.v2.md",
-    "prompts/M8/patch.v2.md",
-    "prompts/M9/critic.v1.md",
-    "prompts/M12a/interactables.v1.md",
-    "prompts/M12a/spoiler.v1.md",
     "src/aimud/compiler/g6_render.py",
-    "src/aimud/orchestrator/diagnostics.py",
-    "src/aimud/orchestrator/pipeline.py",
+    *_SHARED_GATES,
 }
 _REVIEW_PROMPTS = ("prompts/M12a/", "prompts/M9/", "prompts/M8/", "src/aimud/critic/")
 # 只计入实际参与 S1 / G6 写作的版本。M8、M12a、M9 的变化不能重开六轮总额。
@@ -42,32 +40,36 @@ _G6_WRITERS = (
     "src/aimud/compiler/g6_context.py",
     "src/aimud/compiler/g6_budget.py",
     "src/aimud/compiler/g6_render.py",
+    "src/aimud/compiler/inscriptions.py",
 )
-_S1_WRITERS = ("prompts/S1/intent.v1.md", "src/aimud/compiler/planner/semantic.py")
+_S1_WRITERS = (
+    "prompts/S1/intent.v1.md",
+    "src/aimud/compiler/planner/semantic.py",
+    "src/aimud/compiler/planner/draft.py",
+)
 _OUTSIDE_COMPILER = ("src/aimud/runtime/", "src/aimud/meta/", "src/aimud/tools/")
 
 
-def route(client: LLMClient, tier: ModelTier) -> str:
+def route(client: LLMClient, tier: ModelTier, prompt_version: str = "") -> str:
     identity = [type(client).__module__, type(client).__qualname__, tier]
-    if isinstance(client, DefaultLLMClient):
-        endpoint = client.config.tiers.get(tier)
-        if endpoint is not None:
-            return content_digest(
-                [
-                    identity,
-                    client.injected_transport,
-                    endpoint.model_dump(
-                        exclude={
-                            "api_key_env",
-                            "input_usd_per_mtok",
-                            "output_usd_per_mtok",
-                            "cache_read_usd_per_mtok",
-                            "timeout_sec",
-                            "stream_deadline_sec",
-                        }
-                    ),
-                ]
-            )
+    if isinstance(client, DefaultLLMClient) and tier in client.config.tiers:
+        endpoint = client.endpoint_for(tier, prompt_version)
+        return content_digest(
+            [
+                identity,
+                client.injected_transport,
+                endpoint.model_dump(
+                    exclude={
+                        "api_key_env",
+                        "input_usd_per_mtok",
+                        "output_usd_per_mtok",
+                        "cache_read_usd_per_mtok",
+                        "timeout_sec",
+                        "stream_deadline_sec",
+                    }
+                ),
+            ]
+        )
     return content_digest(identity)
 
 
@@ -144,30 +146,36 @@ class Audit:
             relevant = [p for p in changed if not p.startswith(_OUTSIDE_COMPILER)]
             invalidate: tuple[str, ...]
             reset: list[str] = []
-            pending = [
-                key
-                for key in state.retries
-                if key.startswith(("G6/SC_", "G6/global")) and key not in state.entries
-            ]
+            generation = {
+                p for p in relevant if p != _ADAPTER and not p.startswith(_REVIEW_PROMPTS)
+            }
+            has_author = "G1/S1" in state.entries
             # 没有已知读集的旧检查点按冷启动处理。只改文字模板不重生成结构。
             if not relevant:
                 invalidate = ()
+            elif not generation:
+                invalidate = ("G7",)
             elif (
-                pending
-                and "prompts/G6/render.v2.md" in relevant
-                and set(relevant) <= _RENDER_UPDATE
+                has_author
+                and "G5.5" in state.entries
+                and generation <= _RENDER_UPDATE
                 and state.versions.keys() == current.keys()
-                and {"G1/S1", "G5.5"} <= state.entries.keys()
                 and "G6" not in state.entries
+                and not any(k.startswith("G6/patch-") for k in state.entries)
             ):
                 invalidate = ("G7",)
-                # 新提示下仅给未完成的普通分片重开额度，历史次数仍计入总账。
-                reset = pending
-            elif all(p.startswith(_REVIEW_PROMPTS) for p in relevant):
-                invalidate = ("G7",)
+                # 单改普通渲染模板不重开共写题。已成功的分片保留历史重试次数。
+                scopes: tuple[str, ...] = ("G6/SC_", "G6/global")
+                if generation != {"prompts/G6/render.v2.md"}:
+                    scopes += ("G6/questions-",)
+                reset = [
+                    k for k in state.retries if k.startswith(scopes) and k not in state.entries
+                ]
             elif all(
-                p in _G6_WRITERS or p.startswith(("prompts/G6/", "docs/design/", *_REVIEW_PROMPTS))
-                for p in relevant
+                p in _G6_WRITERS
+                or p.startswith(("prompts/G6/", "docs/design/"))
+                or (has_author and p in _SHARED_GATES)
+                for p in generation
             ):
                 invalidate = ("G6", "G7")
             else:
@@ -195,9 +203,10 @@ class Audit:
                 or any(k.startswith("G6") for k in state.entries)
             )
             if state.versions and has_draft and any(p in writers for p in relevant):
+                # 新增写作模块不能给旧版本摘要插入空占位，否则回切时会重开六轮。
                 state.change_writer(
-                    content_digest([state.versions.get(p) for p in writers]),
-                    content_digest([current.get(p) for p in writers]),
+                    content_digest([state.versions[p] for p in writers if p in state.versions]),
+                    content_digest([current[p] for p in writers if p in current]),
                 )
                 state.candidate += 1
             elif state.versions and any(

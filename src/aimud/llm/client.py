@@ -21,6 +21,7 @@ from aimud.contracts.llm import (
     LLMResponse,
     ModelTier,
     ProviderEndpoint,
+    ReasoningEffort,
 )
 from aimud.contracts.pipeline import Layer
 from aimud.llm.adapters import (
@@ -266,7 +267,11 @@ class DefaultLLMClient:
         *,
         transport: Transport | None = None,
         batch: BatchBudget | None = None,
+        s1_effort: ReasoningEffort | None = None,
     ):
+        if s1_effort is not None and s1_effort not in ("low", "medium", "high"):
+            raise ValueError("S1 推理强度仅支持 low、medium 或 high")
+        self._s1_effort = s1_effort
         self._local = local()
         self.injected_transport = transport is not None
         self.config = config
@@ -276,6 +281,19 @@ class DefaultLLMClient:
             "openai_compatible": OpenAICompatibleAdapter(transport=transport),
             "anthropic": AnthropicAdapter(transport=transport),
         }
+
+    def endpoint_for(self, tier: ModelTier, prompt_version: str = "") -> ProviderEndpoint:
+        """出站和路由摘要共用同一份有效参数。S1 不改写共用 strong 的终审与复核。"""
+        endpoint = self.config.tiers[tier]
+        if (
+            self._s1_effort is not None
+            and tier == "strong"
+            and prompt_version == "S1/intent.v1"
+            and endpoint.adapter == "openai_compatible"
+            and endpoint.thinking == "enabled"
+        ):
+            return endpoint.model_copy(update={"reasoning_effort": self._s1_effort})
+        return endpoint
 
     def _send(self, endpoint: ProviderEndpoint, req: Request) -> Completion:
         adapter = self._adapters[endpoint.adapter]
@@ -349,7 +367,7 @@ class DefaultLLMClient:
         self._local.events = []
         if max_retries < 0:
             raise ValueError("max_retries 不得为负")
-        endpoint = self.config.tiers[tier]
+        endpoint = self.endpoint_for(tier, prompt_version)
         truncations = 0
         limit = resolve_output_limit(endpoint, prompt_version, output_limit)
         call_id = uuid4().hex

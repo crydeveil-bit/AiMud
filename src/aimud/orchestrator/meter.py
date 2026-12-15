@@ -61,10 +61,9 @@ class Meter:
         self.audit.record("review", parents=parents)
 
     def _limit(self, tier: ModelTier, prompt_version: str) -> int | None:
-        if isinstance(self.client, DefaultLLMClient):
-            endpoint = self.client.config.tiers.get(tier)
-            if endpoint is not None:
-                return resolve_output_limit(endpoint, prompt_version)
+        if isinstance(self.client, DefaultLLMClient) and tier in self.client.config.tiers:
+            endpoint = self.client.endpoint_for(tier, prompt_version)
+            return resolve_output_limit(endpoint, prompt_version)
         return None
 
     def review_context(self, parents: list[str]) -> str:
@@ -80,7 +79,13 @@ class Meter:
         for tier, layer, name in stages:
             version, prompt = load_prompt(layer, name, 1)
             prompts.append(
-                (tier, route(self.client, tier), self._limit(tier, version), version, prompt)
+                (
+                    tier,
+                    route(self.client, tier, version),
+                    self._limit(tier, version),
+                    version,
+                    prompt,
+                )
             )
         return content_digest([self.engine, parents, prompts])
 
@@ -126,6 +131,7 @@ class Meter:
                         "uncertain",
                         "result_kind",
                         "output_length",
+                        "reasoning_tokens",
                         "status",
                         "spent_usd",
                         "pending_usd",
@@ -168,7 +174,7 @@ class Meter:
         point = site.get(CallSite(layer))
         model_prompt = content_digest(
             [
-                route(self.client, tier),
+                route(self.client, tier, prompt_version),
                 self._limit(tier, prompt_version),
                 tier,
                 prompt_version,
