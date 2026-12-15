@@ -188,3 +188,32 @@ def test_required_places_destinations_clock_and_handoff(archive):
             update={"text": corrected}
         )
         check_narrative(payload, part)
+
+
+@pytest.mark.parametrize(
+    ("text", "accepted"),
+    [
+        ("沿遮光帘道走到 底片抽屉", True),
+        ("你走到 底片抽屉 前", True),
+        ("沿遮光帘道看见 底片抽屉", False),
+        ("沿遮光帘道走到 底片柜", False),
+    ],
+)
+def test_destination_requires_verb_and_exact_place_with_whitespace(archive, text, accepted):
+    from aimud.compiler.common import GateError
+    from aimud.contracts.pipeline import extract_text_bundle
+    from aimud.text_gates.narrative import check_narrative
+
+    part = extract_text_bundle(archive[0])
+    slot = "AC_gate__ticket/label"
+    row = next(v for v in part.variants if v.slot == slot and v.variant_index == 0)
+    part.variants[part.variants.index(row)] = row.model_copy(update={"text": text})
+    payload = dict(
+        places={"SC_gate": "底片抽屉"},
+        slots=[dict(slot=slot, variant_index=0, destination="底片抽屉")],
+    )
+    if accepted:
+        check_narrative(payload, part)
+    else:
+        with pytest.raises(GateError, match="须明确移动到"):
+            check_narrative(payload, part)

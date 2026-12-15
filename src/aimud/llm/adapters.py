@@ -65,6 +65,10 @@ class _StreamTimeout(TimeoutError):
     pass
 
 
+class _StreamEOF(AdapterError):
+    pass
+
+
 def _http(request: Request, timeout: int, *, deadline: float | None = None) -> tuple[int, bytes]:
     with urllib.request.urlopen(request, timeout=timeout) as response:
         if request.get_header("Accept") != "text/event-stream":
@@ -107,7 +111,9 @@ def _sse_chunks(body: bytes, audit: Attempt | None = None) -> Iterator[dict[str,
         if not isinstance(chunk, dict) or chunk.get("error") is not None:
             raise AdapterError("模型 SSE 响应错误")
         yield chunk
-    raise AdapterError("模型 SSE 响应未收到 [DONE]")
+    if not body.strip():
+        raise AdapterError("模型 SSE 响应未收到 [DONE]")
+    raise _StreamEOF("模型 SSE 响应未收到 [DONE]")
 
 
 def _stream_completion(body: bytes, audit: Attempt | None = None) -> dict[str, Any]:
@@ -287,6 +293,38 @@ def _post(
             raise AdapterError("模型 HTTP 请求失败") from None
 
         if status is not None and 200 <= status < 300:
+            if audit is not None:
+                audit.response(body, stream=bool(payload.get("stream")), status=status)
+            try:
+                if payload.get("stream") and not body.lstrip().startswith(b"{"):
+                    envelope = _stream_completion(body, audit)
+                else:
+                    # 部分兼容端点即使请求流式输出也会返回完整 JSON。
+                    envelope = json.loads(body)
+            except _StreamEOF:
+                if audit is not None:
+                    audit.details.setdefault("parse_error", "invalid_sse")
+                if (
+                    status != 200
+                    or timeout_retries >= max_timeout_retries
+                    or attempt >= max_http_retries
+                ):
+                    raise
+                if audit is not None:
+                    audit.rejected(None, "sse_eof")
+                timeout_retries += 1
+                sleep(backoff_base_sec * (2**attempt))
+                continue
+            except AdapterError:
+                if audit is not None:
+                    audit.details.setdefault(
+                        "parse_error", "invalid_sse" if body.strip() else "empty_sse"
+                    )
+                raise
+            except (ValueError, RecursionError) as exc:
+                if audit is not None:
+                    audit.parse_error(exc)
+                raise AdapterError("模型 HTTP 响应不是合法 JSON") from None
             break
         if audit is not None:
             cause_name = "http" if status is not None else "connection"
@@ -309,23 +347,6 @@ def _post(
             sleep(retry_after or min(60.0, rate_limit_backoff_base_sec * (2**attempt)))
         else:
             sleep(backoff_base_sec * (2**attempt))
-    assert status is not None
-    if audit is not None:
-        audit.response(body, stream=bool(payload.get("stream")), status=status)
-    try:
-        if payload.get("stream") and not body.lstrip().startswith(b"{"):
-            envelope = _stream_completion(body, audit)
-        else:
-            # 部分兼容端点即使请求流式输出也会返回完整 JSON。
-            envelope = json.loads(body)
-    except AdapterError:
-        if audit is not None:
-            audit.details.setdefault("parse_error", "invalid_sse" if body.strip() else "empty_sse")
-        raise
-    except (ValueError, RecursionError) as exc:
-        if audit is not None:
-            audit.parse_error(exc)
-        raise AdapterError("模型 HTTP 响应不是合法 JSON") from None
     if isinstance(envelope, dict) and envelope.get("error") is not None:
         raise AdapterError("模型 HTTP 响应错误")
     if not isinstance(envelope, dict) or not isinstance(envelope.get("usage"), dict):

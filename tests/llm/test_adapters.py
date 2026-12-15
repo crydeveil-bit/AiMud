@@ -751,6 +751,53 @@ def test_stream_rejects_incomplete_or_invalid_data(credential, body, reason):
     assert "secret" not in str(error.value)
 
 
+@pytest.mark.parametrize("complete", [True, False])
+def test_stream_eof_retries_with_uncertain_exposure(credential, tmp_path, complete):
+    body = _sse(
+        _delta(content=json.dumps(_OUTPUT)),
+        {"usage": {"prompt_tokens": 1, "completion_tokens": 2}},
+    )
+    first_frame = _sse(_delta(content="{")).split(b"data: [DONE]")[0]
+    transport = Mock(side_effect=[(200, first_frame), (200, body if complete else first_frame)])
+    config = LLMConfig(
+        tiers={"strong": _stream_endpoint()},
+        log_dir=str(tmp_path),
+        run_budget_usd=1,
+        batch_budget_usd=1,
+    )
+    client = DefaultLLMClient(config, transport=transport)
+    delays = []
+    client._adapters["openai_compatible"] = OpenAICompatibleAdapter(transport, sleep=delays.append)
+
+    def generate():
+        return client.generate_structured(
+            TickPlan,
+            run_id="offline",
+            layer="G2",
+            tier="strong",
+            system_prompt="system",
+            user_prompt="user",
+            prompt_version="G2/macro.v1",
+        )
+
+    if complete:
+        generate()
+        assert client.logs[-1].status == "ok"
+    else:
+        with pytest.raises(AdapterError, match=r"\[DONE\]"):
+            generate()
+        assert client.last_call_events()[-1]["parse_error"] == "invalid_sse"
+
+    assert transport.call_count == 2 and delays == [2.0]
+    reserved, interrupted, retried, settled = client.last_call_events()
+    assert interrupted["event"] == "transport_failure"
+    assert interrupted["failure"] == "sse_eof" and interrupted["uncertain"]
+    assert interrupted["pending_usd"] == pytest.approx(reserved["estimate_usd"])
+    assert retried["http_retry"] == 1
+    pending = reserved["estimate_usd"] + (0 if complete else retried["estimate_usd"])
+    assert settled["pending_usd"] == pytest.approx(pending)
+
+
 def test_stream_accepts_normal_completion(credential):
     adapter = OpenAICompatibleAdapter(Mock(return_value=(200, b"  " + _openai({"content": "{}"}))))
     reply = adapter.send(_stream_endpoint(), TickPlan, "s", "u", None)

@@ -173,6 +173,37 @@ def test_every_direct_grant_including_summary_event_uses_the_same_evidence(live)
     assert any(name.startswith("AC_") for name in checked)
 
 
+@pytest.mark.parametrize(
+    ("detail", "covered"),
+    [
+        ("同为右袖磨白", True),
+        ("非右袖磨白", False),
+        ("同为非右袖磨白", False),
+        ("同为右袖口磨白", False),
+        ("右袖处磨白", False),
+        ("同为都是右袖磨白", False),
+    ],
+)
+def test_affirmative_connector_preserves_exact_evidence(detail, covered):
+    rows = [{"素边片": "右袖磨白", "青边片": "右袖磨白", "褐边片": "左袖磨白"}]
+    assert (
+        covers_evidence(
+            f"留样右袖磨白。 素边片、青边片{detail}， 褐边片左袖磨白。",
+            rows,
+            ["留样右袖磨白"],
+        )
+        is covered
+    )
+
+
+def test_affirmative_connector_preserves_unique_abbreviation():
+    rows = [{"灰袋": "底缝双线", "白袋": "底缝双线", "蓝袋": "底缝单线"}]
+    assert covers_evidence("底缝双线。灰袋、白袋均为双线，蓝袋单线。", rows, ["底缝双线"])
+    assert not covers_evidence(
+        "底缝双线。灰袋、白袋均为底缝留有双线X，蓝袋单线。", rows, ["底缝双线"]
+    )
+
+
 def test_s1_explicit_detail_is_bound_to_observation_fact_reason_and_polarity():
     intent, draft = archive()
     row = intent.questions[0].observations[1]

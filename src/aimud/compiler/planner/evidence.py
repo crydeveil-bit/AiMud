@@ -11,6 +11,20 @@ type EvidenceRow = dict[str, str]
 
 _SEP = re.compile(r"[，。；：,;:\n]")
 _JOIN = frozenset("、与和")
+_AFFIRMATIVE = (
+    "同为",
+    "均为",
+    "皆为",
+    "都是",
+    "同是",
+    "各为",
+    "各是",
+    "为",
+    "是",
+    "均",
+    "都",
+    "各",
+)
 
 
 def _subjects(clause: str, names: Sequence[str]) -> tuple[list[str], str]:
@@ -110,7 +124,7 @@ def _abbreviations(row: EvidenceRow, criteria: Sequence[str]) -> dict[str, str]:
 
 def covers_evidence(text: str, rows: Sequence[EvidenceRow], criteria: Sequence[str] = ()) -> bool:
     """原件、摘要和直接授证各自独立验收。每个标的与属性必须同句配对，逐行计数。"""
-    clauses = _SEP.split(text)
+    clauses = [clause.strip() for clause in _SEP.split(text)]
     if not set(criteria).issubset(clauses):
         return False  # 对照须独立可见，不能借某个候选属性中的同一串字充数。
     expected = Counter((name, detail) for row in rows for name, detail in row.items())
@@ -126,6 +140,19 @@ def covers_evidence(text: str, rows: Sequence[EvidenceRow], criteria: Sequence[s
             if not expected[n, detail]:
                 # 只允许能唯一还原到该候选某一条原属性的省写。
                 options = {a[detail] for a in aliases if detail in a and expected[n, a[detail]]}
+                if not options and not any(word in detail for word in "不非未无没否"):
+                    prefix = next((word for word in _AFFIRMATIVE if detail.startswith(word)), "")
+                    if prefix:
+                        stripped = detail[len(prefix) :]
+                        options = (
+                            {stripped}
+                            if expected[n, stripped]
+                            else {
+                                a[stripped]
+                                for a in aliases
+                                if stripped in a and expected[n, a[stripped]]
+                            }
+                        )
                 if len(options) != 1:
                     return False
                 expected[n, options.pop()] -= 1

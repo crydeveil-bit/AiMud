@@ -144,11 +144,12 @@ def check_narrative(payload: Row, part: TextRenderBundle) -> None:
                 if any(t not in text for t in payload.get("stage_objects", ())):
                     reject("须在首访布景中逐一放置全部 stage_objects")
             dest = row.get("destination")
+            compact = "".join(text.split())
             if (
                 dest
                 and row.get("transition") != "advance_act"
                 and not any(
-                    verb + dest in text
+                    verb + dest in compact
                     for verb in ("去", "往", "进", "到", "向", "入", "抵", "穿过", "移至", "来到")
                 )
             ):
