@@ -12,6 +12,7 @@ from pydantic_core import to_jsonable_python
 from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g6_guidance import RenderJob, bind_terms, render_groups, render_jobs
 from aimud.compiler.planner.criteria import has_details
+from aimud.compiler.planner.evidence import covers_evidence
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.llm import LLMClient, LLMResponse
@@ -26,11 +27,13 @@ from aimud.contracts.pipeline import (
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.text import text_length
 from aimud.llm import load_prompt
+from aimud.text_gates.narrative import check_narrative
 
 __all__ = [
     "RenderJob",
     "bind_terms",
     "check_part",
+    "check_prefixes",
     "combine_parts",
     "render_bundle",
     "render_groups",
@@ -88,6 +91,28 @@ def _check_keys(
         raise GateError(issues.E_RENDER_INCOMPLETE, "；".join(problems), job.scope)
 
 
+def _check_notes(cp: str, keys: list[str], part: TextRenderBundle) -> None:
+    if len(keys) > 1 and len({_readable(part.journals[k]) for k in keys}) == 1:
+        notes = [(f"{k}/journal", 0) for k in keys]
+        raise GateError(
+            issues.E_RENDER_INCOMPLETE,
+            f"真实前缀中的笔记全部雷同 (slot, variant_index) {notes}",
+            cp,
+        )
+
+
+def check_prefixes(jobs: Sequence[RenderJob], bundle: TextRenderBundle) -> None:
+    """每条完整见证还可能读到其他分片的历史笔记，只能在合并或回放后校验。"""
+    for job in jobs:
+        for group in job.payload["candidate_groups"]:
+            keys = group["prefix"]["journals"]
+            if missing := [k for k in keys if k not in bundle.journals]:
+                raise GateError(
+                    issues.E_RENDER_INCOMPLETE, "完整前缀缺少笔记", group["id"], *missing
+                )
+            _check_notes(group["id"], keys, bundle)
+
+
 def check_part(
     job: RenderJob, part: TextRenderBundle, *, align_groups: Collection[str] = ()
 ) -> None:
@@ -98,6 +123,7 @@ def check_part(
     for entry in part.codex:
         fixed_values.extend([(f"{entry.id}/title", entry.title), (f"{entry.id}/text", entry.text)])
     _check_keys(job, part, fixed_values)
+    check_narrative(job.payload, part)
     texts = {(v.slot, v.variant_index): v.text for v in part.variants}
     texts.update({(slot, 0): text for slot, text in fixed_values})
     forbidden = [*job.payload["forbidden_terms"], *job.payload["content_prefs"]]
@@ -120,17 +146,23 @@ def check_part(
         if any(t in text for t in row["forbidden_terms"]):
             raise GateError(issues.E_SPOILER_TERM, "含未获准的剧透词", key[0], str(key[1]))
     lost = []
-    for row in fixed:
-        if not row.get("criteria"):
+    for row in [*job.payload["slots"], *fixed]:
+        rows = row.get("evidence_rows", [])
+        quotes = [_readable(c) for c in row.get("criteria", ())]
+        if not quotes and not rows:
             continue
-        note = _readable(texts[row["slot"], 0])
-        quotes = [_readable(c) for c in row["criteria"]]
-        if any(c not in note for c in quotes) or not has_details(note, quotes):
+        note = _readable(texts[row["slot"], row["variant_index"]])
+        if (
+            any(c not in note for c in quotes)
+            or (quotes and not has_details(note, quotes))
+            or (rows and not covers_evidence(note, rows, quotes))
+        ):
             lost.append(row["slot"])
     if lost:
         raise GateError(
             issues.E_CP_UNINFERABLE,
-            "笔记须保留本槽 criteria 短语并另写候选差异，摘要也要保留",
+            "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，"
+            "同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
             *lost,
         )
     for group in job.payload["candidate_groups"]:
@@ -143,19 +175,33 @@ def check_part(
             if row["slot"] in group["values"]:
                 owners.setdefault(_readable(row["seed"]), set()).add(row["slot"])
         targets: dict[str, str] = group.get("targets", {})
+        # 具名证据的 S1 命题是行为契约。每个变体和单槽补丁都要核对，不能只靠同屏比较。
+        locked = {
+            (r["slot"], r["variant_index"]): _readable(r["seed"].rpartition(" ")[2])
+            for r in job.payload["slots"]
+            if r["slot"] in group["values"]
+            and targets.get(r["slot"].removesuffix("/label")) == group["values"][r["slot"]]
+            and any(f.get("criteria") or f.get("evidence_rows") for f in fixed)
+        }
         frames: dict[tuple[str, int], tuple[str, str]] = {}
         for slot, index in job.slots:
             if slot not in group["values"]:
                 continue
             label = _readable(texts[slot, index])
             if targets:
-                subject = targets[slot.removesuffix("/label")]
-                if label.count(subject) != 1 or any(
-                    other in label for other in targets.values() if other != subject
+                subject = _readable(targets[slot.removesuffix("/label")])
+                if (
+                    label != locked.get((slot, index), label)
+                    or label.count(subject) != 1
+                    or any(
+                        _readable(other) in label
+                        for other in targets.values()
+                        if _readable(other) != subject
+                    )
                 ):
                     raise GateError(
                         issues.E_CP_CANDIDATES,
-                        "按 targets 仅写本行动的标的一次，勿从行动名猜位置",
+                        "按 targets 仅写本行动的标的一次，具名命题照抄 seed 空格后的动作",
                         group["id"],
                         slot,
                         str(index),
@@ -191,14 +237,8 @@ def check_part(
                     f"同屏字数不对称 (slot, variant_index, 字数) {sizes}，最长须 ≤ 最短 × 1.3",
                     group["id"],
                 )
-        keys = group["prefix"]["journals"]
-        if len(keys) > 1 and len({_readable(part.journals[k]) for k in keys}) == 1:
-            notes = [(f"{k}/journal", 0) for k in keys]
-            raise GateError(
-                issues.E_RENDER_INCOMPLETE,
-                f"真实前缀中的笔记全部雷同 (slot, variant_index) {notes}",
-                group["id"],
-            )
+        keys = [k for k in group["prefix"]["journals"] if k in part.journals]
+        _check_notes(group["id"], keys, part)
     sampled = set(job.payload.get("sampled_labels", []))
     labels = [texts[key] for key in job.slots if key in sampled]
     labels.extend(
@@ -284,6 +324,7 @@ def render_bundle(
             )
             parts.append(reply.parsed)
     bundle = combine_parts(parts)
+    check_prefixes(jobs, bundle)
     assemble_scenario(structural.content, bundle)
     return envelope("G6", bundle, [structural.content_hash, g3.content_hash], reply)
 

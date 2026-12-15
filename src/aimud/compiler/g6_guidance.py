@@ -27,6 +27,7 @@ from aimud.contracts.state import ScenarioIndex, build_index
 from aimud.interpreter import select_variant
 from aimud.text_gates.code_gates import FORBIDDEN_TERMS
 from aimud.text_gates.guidance import scene_rules, slot_rules
+from aimud.text_gates.narrative import Evidence, enrich, identity
 from aimud.text_gates.witness import Witness, build_witnesses
 
 
@@ -46,12 +47,10 @@ def render_groups(jobs: Sequence[RenderJob]) -> Iterator[list[RenderJob]]:
     yield [j for j in jobs if j.scope == "global"]
 
 
-def _groups(
-    sc: Scenario, witnesses: dict[str, Witness]
-) -> Iterator[tuple[list[ChoicePoint], set[str]]]:
-    """按共享证明材料和见证实得笔记的传递闭包分组，每条笔记仅一个作者。"""
+def _groups(sc: Scenario) -> Iterator[tuple[list[ChoicePoint], set[str]]]:
+    """仅按共享证明材料分组，历史读集不合并写权限，每条笔记仅一个作者。"""
     pending = list(sc.structure.archetype_data.choice_points)
-    reads = {cp.id: proof_closure(sc, cp).union(witnesses[cp.id].knowledge_ids) for cp in pending}
+    reads = {cp.id: proof_closure(sc, cp) for cp in pending}
     while pending:
         group = [pending.pop(0)]
         keys = set(reads[group[0].id])
@@ -115,6 +114,7 @@ def render_jobs(
     catalog: Catalog | None = None,
     choice_targets: ChoiceTargets | None = None,
     criteria: dict[str, list[str]] | None = None,
+    evidence: Evidence | None = None,
 ) -> list[RenderJob]:
     """先返回可并行的题组，后返回待绑定术语的普通场景和全局分片。"""
     sc = structural.content
@@ -128,6 +128,8 @@ def render_jobs(
     screens = _screens(preview, idx, analysis)
     budget = turn_budget(preview, analysis, catalog=catalog)
     rules = slot_rules(preview, analysis)
+    enrich(preview, analysis, g3.content.contracts, rules, evidence)
+    rooms = {c.scene: identity(c.summary) for c in contracts.values() if identity(c.summary)[0]}
     owner = {s.id: s.id for s in sc.scenes}
     owner.update({a.id: s.id for s in sc.scenes for a in s.actions})
     owner.update({ov.id: ov.scene for ov in sc.overlays})
@@ -171,6 +173,12 @@ def render_jobs(
         for a in scene.actions
         for outcome, block in a.outcomes
     }
+    grants.update(
+        {
+            e.id + "/text": [x.k for x in e.effects if isinstance(x, GrantKnowledge)]
+            for e in sc.events
+        }
+    )
     expected: dict[Slot, str] = {}
     for key, row, _ in _slots(sc.model_dump(mode="json", by_alias=True)):
         expected[key] = row["seed"] if "seed" in row else row["narration_seed"]
@@ -205,6 +213,13 @@ def render_jobs(
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
         if contract and contract.must_not_reveal:
             blocked = set(contract.must_not_reveal)
+            if "evidence_rows" in rule and any(
+                not knowledge_facts[k].isdisjoint(blocked) for k in grants.get(key[0], ())
+            ):
+                from aimud.compiler.common import GateError
+                from aimud.contracts import issues
+
+                raise GateError(issues.E_FACT_CONFLICT, "授证与场景禁揭条款矛盾", key[0])
             rule["allowed_facts"] = sorted(set(rule["allowed_facts"]) - blocked)
             extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
             rule["forbidden_terms"] = sorted(set(rule["forbidden_terms"]).union(extra))
@@ -220,7 +235,7 @@ def render_jobs(
     label_owner: dict[str, str] = {}
     journal_owner: dict[str, str] = {}
     questions: dict[str, list[dict[str, Any]]] = {}
-    for group, knowledge in _groups(preview, witnesses):
+    for group, knowledge in _groups(preview):
         group_id = "questions-" + group[0].id
         questions[group_id] = []
         for cp in group:
@@ -237,6 +252,7 @@ def render_jobs(
                 for k in witness.knowledge_ids
                 if k in materials
             }
+            question["history_only"] = sorted(set(witness.knowledge_ids) - knowledge)
             questions[group_id].append(question)
         label_owner.update({c.action + "/label": group_id for cp in group for c in cp.candidates})
         journal_owner.update({k: group_id for k in sorted(knowledge)})
@@ -354,6 +370,19 @@ def render_jobs(
                     and rules[key]["sampled"]
                 ]
             if scope in contracts:
+                if scope in rooms:
+                    payload["places"] = {
+                        s: rooms[s][0]
+                        for s in sorted({scope, *(e.target_scene for e in contracts[scope].exits)})
+                        if s in rooms
+                    }
+                    payload["foreign_landmarks"] = [m for s, (_, m) in rooms.items() if s != scope]
+                    payload["stage_objects"] = [
+                        t
+                        for cp in sc.structure.archetype_data.choice_points
+                        if cp.scene == scope
+                        for t in targets.get(cp.id, {}).values()
+                    ]
                 guidance = scene_rules(preview, g3.content.contracts, scope)
                 payload["interactables"] = guidance["interactables"]
                 payload["must_not_reveal"] = guidance["must_not_reveal"]

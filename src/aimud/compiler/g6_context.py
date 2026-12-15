@@ -94,6 +94,7 @@ def global_context(sc: StructuralScenario, analysis: Analysis) -> Row:
         },
         "ending_only": {
             "facts": {f.id: f.statement for f in sc.truth.facts},
+            "laws": [x.statement for x in sc.truth.laws],
             "twists": [t.statement for t in sc.truth.twists],
         },
     }

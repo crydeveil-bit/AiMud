@@ -139,6 +139,7 @@ def test_joint_exclusion_cannot_borrow_another_proof():
 
 def test_s1_recovery_and_summary_repair_precede_any_scene_render(tmp_path):
     fixed = grounded()
+    fixed["scenes"] = offline_semantic(SPEC)["scenes"]
     criteria = journal_criteria(Semantic.model_validate(fixed).intent, bind(fixed))
     assert criteria["KN_index"] == [QUOTES["KN_holes"], QUOTES["KN_seam"]]
     assert "KN_rule" not in criteria
@@ -156,16 +157,17 @@ def test_s1_recovery_and_summary_repair_precede_any_scene_render(tmp_path):
         payload = json.loads(call.user_prompt)
         assert call.prompt_version == "G6/joint.v1"
         rows = {r["knowledge"]: r for r in payload["fixed_slots"]}
-        assert {k: row["criteria"] for k, row in rows.items()} == criteria
+        assert {k: row["criteria"] for k, row in rows.items()} == {k: criteria[k] for k in rows}
         assert "FC_rule" not in payload["facts"] and "KN_rule" not in rows
         assert all(f'"{k}"' not in call.user_prompt for k in ("answer", "is_correct", "cells"))
-        notes = journals.copy()
+        notes = {k: journals[k] for k in rows}
         if "feedback" not in payload:
-            notes["KN_cuff"] = "样片左侧露袖缝。"
-            notes["KN_index"] = "一、二号左孔起毛，二、三号单线。"
+            if "KN_cuff" in notes:
+                notes["KN_cuff"] = "样片左侧露袖缝。"
+            if "KN_index" in notes:
+                notes["KN_index"] = "一、二号左孔起毛，二、三号单线。"
         else:
-            assert "KN_index/journal" in payload["feedback"]
-            assert "KN_cuff/journal" in payload["feedback"]
+            assert any(k + "/journal" in payload["feedback"] for k in notes)
             assert issues.E_CP_UNINFERABLE in payload["feedback"]
         return dict(
             variants=[
@@ -177,7 +179,7 @@ def test_s1_recovery_and_summary_repair_precede_any_scene_render(tmp_path):
             codex=[],
         )
 
-    client = FakeLLMClient([archive(), fixed, joint, joint, TimeoutError()])
+    client = FakeLLMClient([archive(), fixed, *([joint] * 5), TimeoutError()])
     result = compile_scenario(
         SPEC, catalog=CAT, engine="v2", workdir=tmp_path, run_id="recover", llm_client=client
     )
@@ -185,8 +187,7 @@ def test_s1_recovery_and_summary_repair_precede_any_scene_render(tmp_path):
     assert [c.prompt_version for c in client.calls] == [
         "S1/intent.v1",
         "S1/intent.v1",
-        "G6/joint.v1",
-        "G6/joint.v1",
+        *(["G6/joint.v1"] * 5),
         "G6/render.v2",
     ]
     assert (

@@ -51,6 +51,8 @@ class Candidate(ContractModel):
 class Cell(ContractModel):
     relation: Literal["compatible", "contradiction", "unknown"]
     reason: Text
+    # 独立于排除理由的可见属性。历史 S1 信封未填时须保持原始内容摘要。
+    detail: Text | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Observation(ContractModel):

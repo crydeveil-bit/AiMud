@@ -87,7 +87,7 @@ def live():
     assert report.passed and graph is not None
     g3 = envelope("G5.5", materialize(draft.content).graph, [draft.content_hash])
     jobs = render_jobs(draft, g3, graph, catalog=catalog, choice_targets=targets)
-    (joint,) = (job for job in jobs if job.joint)
+    (joint,) = (job for job in jobs if job.scope == "questions-CP_crop")
     scene = next(job for job in jobs if job.scope == "SC_enlarger")
     assert {
         r["slot"].partition("/")[0]: r["subject"] for r in scene.payload["slots"] if "subject" in r

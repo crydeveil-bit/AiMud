@@ -3,6 +3,8 @@
 import re
 from collections.abc import Sequence
 
+from aimud.compiler.choice_targets import resolve_targets
+from aimud.compiler.planner.evidence import EvidenceRow, compact_row, observation_evidence
 from aimud.compiler.planner.intent import Intent, IntentError, Observation, Proof
 from aimud.contracts import issues
 from aimud.contracts.pipeline import StructuralScenario
@@ -20,7 +22,7 @@ def has_details(text: str, quotes: Sequence[str]) -> bool:
     """去掉所有对照后还应有实质正文。不能据此断言属性表一定完备。"""
     for quote in sorted(quotes, key=len, reverse=True):
         text = text.replace(quote, "")
-    return any(ch.isalnum() for ch in text)
+    return len({ch for ch in text if ch.isalnum()}) >= 2
 
 
 def _grounded(row: Observation, quote: str, statements: dict[str, str]) -> bool:
@@ -120,9 +122,22 @@ def check_criteria(
             *dict.fromkeys(missing),
         )
     # 不能强制 G6 保留本槽禁止的词，也不能把过长引文推给摘要或下游补丁。
+    resolve_targets(target, intent, banned)
     criteria = journal_criteria(intent, target)
+    evidence = journal_evidence(intent, target)
+    for q in intent.questions:
+        # 一条结构化属性已可恢复时，其他维度不能通过改写 reason 或省略 detail
+        # 退回到仅检查字数。时序及联立命题按各自的证明验证。
+        if not q.joint and any(o.knowledge in evidence for o in q.observations):
+            for obs in q.observations:
+                if obs.shifts is None and obs.knowledge not in evidence:
+                    raise IntentError(
+                        issues.E_CP_UNINFERABLE, "同题各观察须完整填写 detail", q.id, obs.knowledge
+                    )
     for k in target.qualities.knowledge:
-        if not (quotes := criteria.get(k.id)):
+        quotes = criteria.get(k.id, [])
+        attributes = evidence.get(k.id, [])
+        if not quotes and not attributes:
             continue
         forbidden = [
             *FORBIDDEN_TERMS,
@@ -130,12 +145,14 @@ def check_criteria(
             "[DRAFT:",
             *(t for f in target.truth.facts if f.id not in k.fact_refs for t in f.spoiler_terms),
         ]
-        if sum(map(text_length, quotes)) >= 60 or any(
-            t in quote for t in forbidden if t.strip() for quote in quotes
+        material = "。".join([*quotes, *map(compact_row, attributes)])
+        if text_length(material) > (60 if attributes else 58) or any(
+            t in material for t in forbidden if t.strip()
         ):
             raise IntentError(
                 issues.E_CP_UNINFERABLE,
-                "criterion 过长或含未许可词，缩短现场对照，避免跨事实重复声明剧透词",
+                "criterion 与逐项 detail 合写超出笔记字限或含未许可词，"
+                "缩短可见短语，避免跨事实重复声明剧透词",
                 k.id,
                 *k.fact_refs,
             )
@@ -154,3 +171,22 @@ def journal_criteria(intent: Intent, target: StructuralScenario) -> dict[str, li
         if values:
             result[k.id] = list(dict.fromkeys(values))
     return result
+
+
+def journal_evidence(intent: Intent, target: StructuralScenario) -> dict[str, list[EvidenceRow]]:
+    """按证明来源展开每个原件及其摘要。所有依赖同一原件的表现使用同一份属性表。"""
+    facts = {f.id: f.statement for f in target.truth.facts}
+    originals: dict[str, list[EvidenceRow]] = {}
+    declared = any(
+        cell.detail for q in intent.questions for o in q.observations for cell in o.cells.values()
+    )
+    for q in intent.questions:
+        for o in q.observations:
+            row = observation_evidence(o, [facts[f] for f in o.facts], declared)
+            if row and row not in originals.setdefault(o.knowledge, []):
+                originals[o.knowledge].append(row)
+    return {
+        k.id: rows
+        for k in target.qualities.knowledge
+        if (rows := [r for src in k.summary_of or [k.id] for r in originals.get(src, [])])
+    }
