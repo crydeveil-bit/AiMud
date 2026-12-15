@@ -13,9 +13,10 @@ from aimud.contracts.oracle import BASELINE_PROFILE
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import State, build_index
 from aimud.contracts.text import TextRef, text_length
-from aimud.interpreter import render_turn, resolve_text
+from aimud.interpreter import render_turn, resolve_text, step
 from aimud.oracle import oracle_factory
 from aimud.sim import GreedyExplorerPolicy, simulate
+from aimud.text_gates.witness import _TraceOracle
 from aimud.validator.text_checks import _slots
 
 type Slot = tuple[str, int]
@@ -60,6 +61,25 @@ def turn_budget(sc: Scenario, analysis: Analysis, *, catalog: Catalog | None = N
         catalog=catalog or Catalog(version=RULES_VERSION, items=[]),
         _on_turn=record,
     )
+    # 单独给终局、换幕与非基线转场留空间。只加组合约束，不伪造模拟频次。
+    sampled: set[tuple[object, ...]] = set()
+    for key in analysis.keys():  # noqa: SIM118
+        baseline = analysis.in_baseline(key)
+        for edge in analysis.edges(key):
+            if (
+                edge.fault
+                or edge.target is None
+                or (baseline and not edge.ended and not edge.advanced)
+            ):
+                continue
+            sig = (edge.action, edge.outcome, edge.events_fired, edge.ended, baseline)
+            if sig in sampled:
+                continue
+            sampled.add(sig)
+            state = analysis.state(key)
+            turn = step(sc, idx, state, edge.action, _TraceOracle(edge.trace))
+            projected = render_turn(sc, idx, state, turn)
+            counts.setdefault(tuple((r.slot, r.variant_index) for r in projected), 0)
     limits = {s.name: s.limit for s in _slots(sc, idx)}
     targets: dict[Slot, int] = {}
     # 按频次从高到低分配。后续组合只能降低共享段预算，不会破坏之前的约束。
@@ -68,8 +88,8 @@ def turn_budget(sc: Scenario, analysis: Analysis, *, catalog: Catalog | None = N
         caps = {key: targets.get(key, limits[key[0]]) for key in refs}
         total = sum(caps[key] - 1 for key in refs)
         room = max(0, limit - len(refs))
-        for key, cap in caps.items():
-            targets[key] = min(cap, 1 + (cap - 1) * room // max(1, total))
+        for slot, cap in caps.items():
+            targets[slot] = min(cap, 1 + (cap - 1) * room // max(1, total))
     return TurnBudget(limit, counts, targets)
 
 

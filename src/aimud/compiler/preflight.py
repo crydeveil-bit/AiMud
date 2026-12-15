@@ -1,5 +1,6 @@
 """只用声明域证明条件不可能成立。跨场景的实际可达性仍由 M2 判定。"""
 
+import logging
 from collections.abc import Iterable, Sequence
 
 from aimud.archetypes.investigation import InvestigationPlugin
@@ -67,57 +68,87 @@ def _narrow(lo: int, hi: int, op: str, value: int) -> list[tuple[int, int]]:
     return [(lo, hi)]
 
 
+type _Split = tuple[str, list[tuple[int, int]]]
+type _Verdict = bool | _Split | None
+
+
+def _classify(
+    args: Sequence[Condition], domain: Bounds, scene: str | None, *, conjunction: bool, neg: bool
+) -> _Verdict:
+    """对整个区间判真、判假、选一处比较边界细分，或保留缺失声明造成的未知。"""
+    result: _Verdict = conjunction
+    for arg in args:
+        value = _test(arg, domain, scene, neg)
+        if value is (not conjunction):
+            return value
+        if isinstance(value, tuple) and not isinstance(result, tuple):
+            result = value
+        elif value is None and isinstance(result, bool):
+            result = None
+    return result
+
+
+def _test(cond: Condition, domain: Bounds, scene: str | None, neg: bool) -> _Verdict:
+    if isinstance(cond, CondNot):
+        return _test(cond.arg, domain, scene, not neg)
+    if isinstance(cond, CondAll | CondAny):
+        return _classify(
+            cond.args, domain, scene, conjunction=isinstance(cond, CondAll) != neg, neg=neg
+        )
+    if isinstance(cond, CondTrue):
+        return not neg
+    if isinstance(cond, CondAtScene):
+        if scene is not None:
+            return (cond.scene == scene) != neg
+        if any(k.startswith("SC_") and k != cond.scene and v == (1, 1) for k, v in domain.items()):
+            return neg
+        key, op, value = cond.scene, "eq", 1
+    elif isinstance(cond, CondFlag):
+        key, op, value = cond.var, "eq", int(cond.value)
+    elif isinstance(cond, CondHas):
+        key, op, value = cond.k, "eq", 1
+    else:
+        key = "clock" if isinstance(cond, CondClockCmp) else cond.var
+        op, value = cond.cmp.value, cond.value
+        if key not in domain:
+            return None
+    lo, hi = domain.get(key, (0, 1))
+    if neg:
+        op = _NEGATE[op]
+    yes = [(a, b) for a, b in _narrow(lo, hi, op, value) if a <= b]
+    if not yes:
+        return False
+    if yes == [(lo, hi)]:
+        return True
+    no = [(a, b) for a, b in _narrow(lo, hi, _NEGATE[op], value) if a <= b]
+    return key, no + yes
+
+
 def possible(
     domain: Bounds, *conditions: Condition | None, scene: str | None = None
 ) -> bool | None:
-    """求条件合取的可满足性。仅在所有分支都矛盾时返回 False，分支过多则交给 M2。"""
-    pending = [(c, False) for c in conditions if c is not None]
-    stack = [(domain, pending)]
+    """只细分未决比较涉及的区间。分支预算按不同值域计，不按语法树长度计。"""
+    args = [c for c in conditions if c is not None]
+    stack = [domain]
+    unknown = False
     for _ in range(1024):
         if not stack:
-            return False
-        limits, todo = stack.pop()
-        if not todo:
+            break
+        region = stack.pop()
+        result = _classify(args, region, scene, conjunction=True, neg=False)
+        if result is True:
             return True
-        cond, neg = todo.pop()
-        if isinstance(cond, CondNot):
-            stack.append((limits, [*todo, (cond.arg, not neg)]))
-        elif isinstance(cond, CondAll | CondAny):
-            # 德摩根律。每个分支独立缩窄区间，不用遍历整段整数值域。
-            if isinstance(cond, CondAll) != neg:
-                stack.append((limits, [*todo, *((c, neg) for c in cond.args)]))
-            else:
-                if len(stack) + len(cond.args) > 1024:
-                    return None
-                stack.extend((limits, [*todo, (c, neg)]) for c in cond.args)
-        elif isinstance(cond, CondTrue):
-            if not neg:
-                stack.append((limits, todo))
-        else:
-            if isinstance(cond, CondAtScene):
-                if scene is not None:
-                    if (cond.scene == scene) != neg:
-                        stack.append((limits, todo))
-                    continue
-                if not neg and any(
-                    other.startswith("SC_") and other != cond.scene and interval == (1, 1)
-                    for other, interval in limits.items()
-                ):
-                    continue
-                key, op, value = cond.scene, "eq", 1
-            elif isinstance(cond, CondFlag):
-                key, op, value = cond.var, "eq", int(cond.value)
-            elif isinstance(cond, CondHas):
-                key, op, value = cond.k, "eq", 1
-            else:
-                key = "clock" if isinstance(cond, CondClockCmp) else cond.var
-                op, value = cond.cmp.value, cond.value
-                if key not in limits:
-                    return None  # 未声明引用由作用域检查定位
-            lo, hi = limits.get(key, (0, 1))
-            for a, b in _narrow(lo, hi, _NEGATE[op] if neg else op, value):
-                if a <= b:
-                    stack.append((limits | {key: (a, b)}, todo.copy()))
+        if result is None:
+            unknown = True
+        elif isinstance(result, tuple):
+            key, intervals = result
+            stack.extend(region | {key: span} for span in intervals)
+    if not stack and not unknown:
+        return False
+    logging.getLogger(__name__).warning(
+        "条件预检未决（%s），交由作用域检查与 M2 全图判定",
+        "缺少声明域" if unknown else "值域分支达到上限",
+    )
     return None
 
 
@@ -228,6 +259,68 @@ def check_consume_writes(
             )
 
 
+def _item_sources(draft: StructuralScenario, domain: Bounds) -> Bounds:
+    """按完整结果块计算库存可能范围。外部菜单只能读到块末库存，先取后给不能自举。"""
+    hooks = {h.grants_item for h in draft.structure.entry_hooks}
+    items = draft.qualities.items
+    limits = {i.id: i.max for i in items}
+    spans = {
+        i.id: (min(i.initial, 1), max(i.initial, 1)) if i.id in hooks else (i.initial, i.initial)
+        for i in items
+    }
+    if not spans:
+        return {}
+    # 用宽松的守卫值域迭代可用来源；只要某一分支未决，就保留它的生产能力。
+    blocks: list[tuple[str | None, tuple[Condition | None, ...], Sequence[Effect]]] = [
+        (s.id, (a.visible_when, a.enabled_when), b.effects)
+        for s in draft.scenes
+        for a in s.actions
+        for _, b in a.outcomes
+    ]
+    blocks.extend((None, (e.when,), e.effects) for e in draft.events)
+    flows = []
+    for scene, guards, effects in blocks:
+        if any(isinstance(e, EndScenario) for e in effects):
+            continue
+        net: dict[str, int] = {}
+        need: dict[str, int] = {}
+        for effect in effects:
+            if isinstance(effect, GiveItem | TakeItem) and effect.var in spans:
+                key = effect.var
+                delta = effect.count if isinstance(effect, GiveItem) else -effect.count
+                net[key] = net.get(key, 0) + delta
+                need[key] = max(need.get(key, 0), -net[key])
+        if net:
+            flows.append((scene, guards, net, need))
+    # 每个上下界至多扩展一次。不能把一次性来源当作精确计数，仍由 M2 复核。
+    while True:
+        previous = spans.copy()
+        for scene, guards, net, need in flows:
+            if any(n > spans[key][1] for key, n in need.items()):
+                continue
+            if possible(domain | spans, *guards, scene=scene) is False:
+                continue
+            for key, delta in net.items():
+                lo, hi = spans[key]
+                spans[key] = (0 if delta < 0 else lo, limits[key] if delta > 0 else hi)
+        if previous == spans:
+            return spans
+
+
+def _check_demand(owner: str, effects: Sequence[Effect], inventory: Bounds) -> None:
+    """终止块也须按顺序有足够库存。只拒绝连最大可能库存都无法支付的消费。"""
+    available: dict[str, int] = {}
+    for effect in effects:
+        if isinstance(effect, GiveItem | TakeItem) and effect.var in inventory:
+            key = effect.var
+            delta = effect.count if isinstance(effect, GiveItem) else -effect.count
+            available[key] = available.get(key, inventory[key][1]) + delta
+            if available[key] < 0:
+                raise GateError(
+                    issues.E_RANGE_DEF, "物品消费超过初值、入口与可用生产来源的上界", owner, key
+                )
+
+
 def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None) -> None:
     """G4 全部完成后才能断言缺少写入点。只看未终止路径能留下的值。"""
     if preview is None:
@@ -239,7 +332,7 @@ def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None)
     if gated := plugin._check_gated(preview, preview.structure.archetype_data):
         raise GateError.from_issues(gated)
     q = draft.qualities
-    written = {h.grants_item for h in draft.structure.entry_hooks}
+    written = {i.id for i in q.items}  # 物品单独按生产、消费方向计算区间。
     destinations: set[str] = set()
     directions: set[tuple[str, Direction]] = set()
     blocks: list[DraftOutcomeBlock | DraftEvent] = [
@@ -252,7 +345,7 @@ def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None)
             destinations.update(ends)
             continue  # 终止后不再扫描条件事件，且不可能再打开菜单。
         for effect in block.effects:
-            if isinstance(effect, SetFlag | SetProgress | AddProgress | GiveItem | TakeItem):
+            if isinstance(effect, SetFlag | SetProgress | AddProgress):
                 written.add(effect.var)
             elif isinstance(effect, GrantKnowledge):
                 written.add(effect.k)
@@ -288,18 +381,19 @@ def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None)
             raise GateError(issues.E_DEAD_ENDING, "所有动作和事件都未交付该结局", ending.id)
     initial = _initial_values(q)
     fixed = {key: (v, v) for key, v in initial.items() if key not in written}
-    if not fixed:
-        return
     domain = bounds(max(a.time.ticks for a in draft.structure.acts) - 1, q) | fixed
+    inventory = _item_sources(draft, domain)
+    domain.update(inventory)
     for ev in draft.events:
         if (
             ev.when
-            and (keys := referenced_ids(ev.when).intersection(fixed))
+            and (keys := referenced_ids(ev.when).intersection(fixed.keys() | inventory.keys()))
             and possible(domain, ev.when) is False
         ):
             raise GateError(
                 issues.E_DEAD_EVENT, "条件依赖无非终止写入来源的变量", ev.id, *sorted(keys)
             )
+        _check_demand(ev.id, ev.effects, inventory)
     for scene in draft.scenes:
         for action in scene.actions:
             guards = action.visible_when, action.enabled_when
@@ -310,3 +404,5 @@ def check_sources(draft: StructuralScenario, *, preview: Scenario | None = None)
                     else issues.E_GREY_FOREVER
                 )
                 raise GateError(code, "菜单前置条件缺少有效写入来源", action.id)
+            for _, block in action.outcomes:
+                _check_demand(action.id, block.effects, inventory)

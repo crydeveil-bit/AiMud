@@ -88,6 +88,7 @@ class Result:
     fingerprint: str = ""
     elapsed: float = 0.0
     static_count: int = 0
+    skipped: list[tuple[str, str]] = field(default_factory=list)
     product: LayerEnvelope[StructuralScenario] | None = None
 
     @property
@@ -136,24 +137,26 @@ def build(program: Program, req: Request, layout: Layout) -> StructuralScenario:
     placed = arrange(program, req.intent, layout)
     resolved = solve(placed, req.intent, layout.seed, offset=layout.offset, slack=layout.slack)
     narrate(placed, resolved.grants, req.intent)
-    # 新候选的消费标记只由本题写入，禁止移植旧的证据门。
-    flags = {
-        c["action"]: cp["consume_flag"]
-        for cp in placed.body["structure"]["archetype_data"]["choice_points"]
-        for c in cp["candidates"]
-    }
-    for scene in placed.body["scenes"]:
-        for a in scene["actions"]:
-            if a["id"] in flags:
-                a["visible_when"] = dict(
-                    op="all", args=[dict(op="flag", var=flags[a["id"]], value=False)]
-                )
-                a["enabled_when"] = None
+    # 候选所有权与消费标记已由开放模块声明。保留原可见和可用条件，
+    # 由 M2 如实检查门控、统一性与消费，不能通过覆盖条件让非法模块过关。
     sc = assemble(placed, resolved)
     sc = _spec(sc, req)
     check_capacity(sc)
     validate_intent(req.intent, sc)
     return sc
+
+
+def _stratified(layouts: Sequence[Layout]) -> list[Layout]:
+    """轮流提取各族下一项。按输入顺序打破同分，裁剪前让小族也有名额。"""
+    groups: dict[str, list[Layout]] = {}
+    for layout in layouts:
+        groups.setdefault(layout.family, []).append(layout)
+    return [
+        group[i]
+        for i in range(max(map(len, groups.values()), default=0))
+        for group in groups.values()
+        if i < len(group)
+    ]
 
 
 def proposals(req: Request, options: Sequence[Capacity]) -> list[Layout]:
@@ -168,7 +171,7 @@ def proposals(req: Request, options: Sequence[Capacity]) -> list[Layout]:
             layouts.append(
                 Layout(cap.family, req.hook, key % (1 << 53), density, n % 2, (n % 3) - 1)
             )
-    return layouts[:32]
+    return _stratified(layouts)[:32]
 
 
 def _rank(
@@ -188,23 +191,23 @@ def _rank(
             stable_hash(layout.seed, layout.offset),
         )
 
-    return sorted(layouts, key=score)
+    return _stratified(sorted(layouts, key=score))
 
 
-def _fallback(prev: Layout, options: Sequence[Capacity], failure: str, n: int) -> Layout:
-    """先调整与反例相关的一组决定。最后一轮仍从未绑定输入独立求解。"""
-    if n == 2:
-        return replace(prev, density=0, slack=0, offset=0, family=options[0].family)
-    if failure == "delivery":
-        # 终止步会截断条件事件，材料必须在此前收齐。
-        return replace(prev, slack=min(prev.slack - 1, 0))
-    if failure in ("evidence", "guard", "variant"):
-        return replace(prev, offset=1 - prev.offset, slack=1)
-    if failure in ("clock", "capacity"):
-        return replace(prev, density=max(0, prev.density - 2), slack=0)
-    return replace(
-        prev, family=options[n % len(options)].family, density=1, offset=1 - prev.offset, slack=0
-    )
+def _reprioritize(pool: list[Layout], prev: Layout, failure: str, used: set[str]) -> None:
+    """只改变未尝试队列的优先级，同等接近目标时偏好换族。"""
+
+    def penalty(candidate: Layout) -> tuple[int, ...]:
+        same = int(candidate.family in used)
+        if failure in ("capacity", "clock"):
+            return abs(candidate.density - max(1, prev.density - 2)), same, abs(candidate.slack)
+        if failure == "delivery":
+            return candidate.slack, same, candidate.density
+        if failure in ("guard", "evidence", "variant"):
+            return int(candidate.offset == prev.offset), -candidate.slack, same
+        return same, int(candidate.offset == prev.offset), abs(candidate.slack)
+
+    pool.sort(key=penalty)
 
 
 def _measure(log: Attempt, metrics: Measurement) -> None:
@@ -258,6 +261,7 @@ def plan(
     result = Result(route, req.spec.seed)
     acts = len(sc.structure.acts)
     tried: set[str] = set()
+    used: set[str] = set()
     try:
         card = seed_card if seed_card is not None else sample_seed_card(req.spec).content
         options = capacity_options(req.spec, card, catalog, acts=acts)
@@ -283,19 +287,18 @@ def plan(
         if not result.static_count:
             result.stop = "no_match"
             return result
-        layout = pool[0] if pool else Layout(options[0].family, req.hook, req.spec.seed, 0)
-        for i in range(attempts):
+        for i in range(result.static_count):
+            if len(result.attempts) >= attempts:
+                result.stop = "search_exhausted"
+                break
             if perf_counter() - started >= seconds:
                 result.stop = "timeout"
                 break
             if route == "A":
-                if i >= len(library):
-                    result.stop = "library_exhausted"
-                    break
                 selected = library[i]
                 layout = Layout(selected.family, req.hook, req.spec.seed, 0)
-            elif i:
-                layout = _fallback(layout, options, result.attempts[-1].decision, i)
+            else:
+                layout = pool.pop(0)
             t = perf_counter()
             row = Attempt(layout)
             result.attempts.append(row)
@@ -324,13 +327,15 @@ def plan(
                 row.digest = content_digest(draft)
                 if row.digest in tried:
                     result.attempts.pop()
-                    result.stop = "repeat"
-                    break
+                    result.skipped.append((row.digest, "repeat"))
+                    continue
                 tried.add(row.digest)
                 # M8 已用全文反例否决的解不能再次发行。复用既有有限重排，
                 # 即使上次进程已退出，也无需为同一结构再请求一次共写。
                 if rejected and row.digest in rejected:
                     row.decision = rejected[row.digest]
+                    result.attempts.pop()
+                    result.skipped.append((row.digest, row.decision))
                     continue
                 merged = lower(draft)
                 verify(merged.content, bindings)
@@ -350,8 +355,11 @@ def plan(
                 row.decision = classify(row.codes)
             finally:
                 row.elapsed = perf_counter() - t
+                if row.decision and pool:
+                    used.add(layout.family)
+                    _reprioritize(pool, layout, row.decision, used)
         else:
-            result.stop = "search_exhausted"
+            result.stop = "library_exhausted" if route == "A" else "search_exhausted"
     except GateError as err:
         result.stop = err.code
     finally:
