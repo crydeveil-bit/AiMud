@@ -73,6 +73,7 @@ class Meter:
             ("light", "M12a", "interactables"),
             ("light", "M12a", "spoiler"),
             ("mid", "M12a", "blind"),
+            ("strong", "M12a", "confirm"),
             ("strong", "M9", "critic"),
         )
         prompts = []

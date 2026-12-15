@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.issues import Issue
 from aimud.contracts.scenario import Scenario
-from aimud.contracts.state import LogicalKey, State, build_index, logical_key
+from aimud.contracts.state import State, build_index, logical_key
 from aimud.contracts.text import TextRef
 from aimud.interpreter import (
     initial_state,
@@ -40,7 +40,7 @@ def explain_menu(sc: Scenario, analysis: Analysis, issue: Issue) -> MenuConflict
     turns = _safe_turns(sc, analysis)
     labels = {a.id: a.label for scene in sc.scenes for a in scene.actions}
     projection = getattr(analysis, "projection", True)
-    type Bucket = dict[LogicalKey, tuple[_Path, _History]]
+    type Bucket = dict[State, tuple[_Path, _History]]
 
     def observe(state: State, refs: Sequence[TextRef]) -> tuple[_Observation, tuple[Slot, ...]]:
         items = analysis.menu(logical_key(state))
@@ -56,13 +56,13 @@ def explain_menu(sc: Scenario, analysis: Analysis, issue: Issue) -> MenuConflict
         return observed, tuple(slots)
 
     openings: dict[_Observation, Bucket] = {}
-    current: LogicalKey | None = None
-    for ctx, key in analysis.entry_keys:
+    current: State | None = None
+    for ctx, _ in analysis.entry_keys:
         state = initial_state(sc, idx, ctx)
         opening, slots = observe(state, render_opening(sc, idx, state))
-        openings.setdefault(opening, {}).setdefault(key, (_Path(state, ctx), (slots,)))
+        openings.setdefault(opening, {}).setdefault(state, (_Path(state, ctx), (slots,)))
         if issue.trace and issue.trace[0].entry_context == ctx:
-            current = key
+            current = state
 
     def position(bucket: Bucket) -> int | None:
         group: _Group = {k: path for k, (path, _) in bucket.items()}
@@ -83,12 +83,12 @@ def explain_menu(sc: Scenario, analysis: Analysis, issue: Issue) -> MenuConflict
         children: dict[_Observation, Bucket] = {}
         chosen = None
         for key, (path, history) in group.items():
-            action = analysis.menu(key)[pos].action
+            action = analysis.menu(logical_key(key))[pos].action
             for branch in successors(sc, idx, path.state, action, _projection=projection):
                 result = branch.result
                 if result is None or result.state.ended is not None:
                     continue
-                target = logical_key(result.state)
+                target = result.state
                 observation, slots = observe(result.state, render_turn(sc, idx, path.state, result))
                 child = children.setdefault(observation, {})
                 child.setdefault(target, (_Path(result.state, path.entry), (*history, slots)))
@@ -122,10 +122,10 @@ def explain_menu(sc: Scenario, analysis: Analysis, issue: Issue) -> MenuConflict
     if not differing:
         return None
     for key, (path, history) in group.items():
-        costs = _costs(analysis.edges(key), turns)
+        costs = _costs(analysis.edges(logical_key(key)), turns)
         safe = {
             i: costs[item.action] + 1
-            for i, item in enumerate(analysis.menu(key), 1)
+            for i, item in enumerate(analysis.menu(logical_key(key)), 1)
             if item.enabled and item.action in costs
         }
         signature = tuple(

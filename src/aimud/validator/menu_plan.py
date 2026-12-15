@@ -26,7 +26,8 @@ class _Path:
     trace: tuple[TraceStep, ...] = ()
 
 
-type _Group = dict[LogicalKey, _Path]
+# 同一机械状态可能有不同的首访/重访屏幕，不能互相覆盖。
+type _Group = dict[State, _Path]
 
 
 def _costs(edges: Sequence[Edge], turns: _Turns) -> dict[str, int]:
@@ -65,7 +66,8 @@ def _safe_turns(sc: Scenario, analysis: Analysis) -> _Turns:
 
 def _position(group: _Group, analysis: Analysis, turns: _Turns) -> int | None:
     common: dict[int, int] | None = None
-    for key in group:
+    for state in group:
+        key = logical_key(state)
         costs = _costs(analysis.edges(key), turns)
         positions = {
             i: costs[item.action]
@@ -118,12 +120,12 @@ def check_menu_plan(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> lis
     for ctx, key in analysis.entry_keys:
         state = initial_state(sc, idx, ctx)
         opening = observe(render_opening(sc, idx, state), key)
-        openings.setdefault(opening, {}).setdefault(key, _Path(state, ctx))
+        openings.setdefault(opening, {}).setdefault(state, _Path(state, ctx))
 
     queue: deque[tuple[_Group, tuple[_Observation, ...]]] = deque(
         (group, (opening,)) for opening, group in openings.items()
     )
-    seen: set[frozenset[LogicalKey]] = set()
+    seen: set[frozenset[State]] = set()
     limit = sum(act.total_steps + 1 for act in sc.structure.acts)
     while queue:
         group, history = queue.popleft()
@@ -137,7 +139,8 @@ def check_menu_plan(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> lis
 
         # 每个父组单独分桶；历史不同、当前显示相同的两组不能合并。
         children: dict[_Observation, _Group] = {}
-        for key, path in group.items():
+        for state, path in group.items():
+            key = logical_key(state)
             action = analysis.menu(key)[pos].action
             for branch in successors(sc, idx, path.state, action, _projection=projection):
                 result = branch.result
@@ -147,12 +150,12 @@ def check_menu_plan(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> lis
                 target = logical_key(result.state)
                 observation = observe(render_turn(sc, idx, path.state, result), target)
                 child = children.setdefault(observation, {})
-                if target not in child:
+                if result.state not in child:
                     step = TraceStep(
                         action=action,
                         answers=branch.trace,
                         entry_context=None if path.trace else path.entry,
                     )
-                    child[target] = _Path(result.state, path.entry, (*path.trace, step))
+                    child[result.state] = _Path(result.state, path.entry, (*path.trace, step))
         queue.extend((child, (*history, observation)) for observation, child in children.items())
     return []

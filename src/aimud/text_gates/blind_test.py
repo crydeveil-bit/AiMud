@@ -70,11 +70,12 @@ def run_paired_trials(
     llm_client: LLMClient,
     run_id: str,
     workers: int = 1,
+    confirm: bool = False,
 ) -> BlindReport:
     m = len(cp.candidates)
     if len(witness.labels) != m or m < 3 or sum(c.is_correct for c in cp.candidates) != 1:
         raise ValueError("候选与见证不符")
-    version, prompt = load_prompt("M12a", "blind", 1)
+    version, prompt = load_prompt("M12a", "confirm" if confirm else "blind", 1)
 
     # 同一题任一相关文字改变，两组九对一起失效。相同排列也不能合并试次。
     materials = content_digest([witness.knowledge_ids, witness.notes, witness.labels])
@@ -99,7 +100,7 @@ def run_paired_trials(
                 _schema(m),
                 run_id=run_id,
                 layer="G7",
-                tier="mid",
+                tier="strong" if confirm else "mid",
                 system_prompt=prompt,
                 user_prompt=json.dumps(payload, ensure_ascii=False),
                 prompt_version=version,
@@ -182,3 +183,49 @@ def run_blind_inference(
         tuple(s for r in reports for s in r.summaries),
         tuple(i for r in reports for i in r.issues),
     )
+
+
+def confirm_controls(
+    sc: Scenario,
+    idx: ScenarioIndex,
+    analysis: Analysis,
+    locked: set[str],
+    *,
+    llm_client: LLMClient,
+    run_id: str,
+    workers: int = 1,
+) -> list[BlindReport]:
+    """只补测锁位的对照，绝不以复测覆盖正式不通过的九对。"""
+    version, prompt = load_prompt("M12a", "confirm", 1)
+    # 先作三次有唯一直接线索的校准，轮换正确位置。不合格直接停止，无需再请求整批。
+    for position in range(3):
+        options = ["取出破损的凭证", "取出空白的凭证"]
+        options.insert(position, "取出盖有圆章的凭证")
+        with at_call(CallSite("control-calibration", trial=position, group="calibration")):
+            reply = llm_client.generate_structured(
+                _schema(3),
+                run_id=run_id,
+                layer="G7",
+                tier="strong",
+                system_prompt=prompt,
+                user_prompt=json.dumps(
+                    {"options": options, "notes": ["只接收盖有圆章的凭证。"]}, ensure_ascii=False
+                ),
+                prompt_version=version,
+            )
+        if reply.parsed.pick != position:
+            return []
+    witnesses = build_witnesses(sc, idx, analysis)
+    return [
+        run_paired_trials(
+            cp,
+            witnesses[cp.id],
+            seed=sc.meta.seed,
+            llm_client=llm_client,
+            run_id=run_id,
+            workers=workers,
+            confirm=True,
+        )
+        for cp in sc.structure.archetype_data.choice_points
+        if cp.id in locked
+    ]
