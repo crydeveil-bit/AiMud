@@ -11,6 +11,7 @@ from pydantic_core import to_jsonable_python
 
 from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g6_guidance import RenderJob, bind_terms, render_groups, render_jobs
+from aimud.compiler.inscriptions import writing_view
 from aimud.compiler.planner.criteria import has_details
 from aimud.compiler.planner.evidence import covers_evidence
 from aimud.contracts import issues
@@ -153,7 +154,15 @@ def check_part(
             continue
         note = _readable(texts[row["slot"], row["variant_index"]])
         if (
-            any(c not in note for c in quotes)
+            (
+                "inscription" in row
+                and texts[row["slot"], row["variant_index"]] != row["inscription"]
+            )
+            or (
+                "recorded_before" in row
+                and not texts[row["slot"], row["variant_index"]].startswith(row["recorded_before"])
+            )
+            or any(c not in note for c in quotes)
             or (quotes and not has_details(note, quotes))
             or (rows and not covers_evidence(note, rows, quotes))
         ):
@@ -261,6 +270,7 @@ def render_part(
 ) -> LLMResponse[TextRenderBundle]:
     version, prompt = load_prompt("G6", "joint", 1) if job.joint else load_prompt("G6", "render", 2)
     payload = to_jsonable_python(job.payload, by_alias=True)
+    recorded = writing_view(payload)
     if feedback:
         payload["feedback"] = feedback
     reply = llm_client.generate_structured(
@@ -272,6 +282,22 @@ def render_part(
         user_prompt=json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         run_id=run_id,
     )
+    prefixes = {
+        (r["slot"], r["variant_index"]): r["recorded_before"]
+        for r in payload["slots"]
+        if "recorded_before" in r
+    }
+    if recorded or prefixes:
+        variants = []
+        for v in reply.parsed.variants:
+            if prefix := prefixes.get((v.slot, v.variant_index)):
+                if not _readable(v.text):
+                    raise GateError(issues.E_TEXT_EMPTY, "补写结果不得为空", v.slot)
+                v = v.model_copy(update={"text": prefix + v.text})
+            variants.append(v)
+        # 不覆盖模型重复回传的结果。保留冲突，由原键集合门禁拒绝。
+        part = reply.parsed.model_copy(update={"variants": [*variants, *recorded]})
+        reply = reply.model_copy(update={"parsed": part})
     check_part(job, reply.parsed, align_groups=[q["id"] for q in job.payload["candidate_groups"]])
     return reply
 

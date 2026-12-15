@@ -36,6 +36,7 @@ from aimud.compiler.g6_render import (
     render_groups,
     split_part,
 )
+from aimud.compiler.inscriptions import question_text
 from aimud.compiler.planner.capacity import capacity_options
 from aimud.compiler.planner.counterexamples import classify
 from aimud.compiler.planner.criteria import journal_criteria, journal_evidence
@@ -1015,18 +1016,37 @@ class _Run:
                 self.store.invalidate(["G6", "G7"])
             else:
                 return prior
-        parts: list[LayerEnvelope[TextRenderBundle]] = []
+        parts: list[TextRenderBundle] = []
         for jobs in render_groups(self.jobs):
-            locked = combine_parts([p.content for p in parts])
+            locked = combine_parts(parts)
             group = [bind_terms(job, locked) for job in jobs]
-            parts.extend(self._render_group(group, parents))
-        bundle = combine_parts([p.content for p in parts])
+            # 确定性排版可由父级重建，不写虚构的模型信封。仅保留 M8 相对基稿的增量。
+            ready = {}
+            pending = []
+            for job in group:
+                base = question_text(job.payload) if job.joint else None
+                if base is None:
+                    pending.append(job)
+                    continue
+                check_part(
+                    job, base, align_groups=[g["id"] for g in job.payload["candidate_groups"]]
+                )
+                delta = self.store.load("G6/patch-" + job.scope, RenderDelta, parents)
+                if delta:
+                    base = restore_edits(base, delta.content)
+                    check_part(job, base)
+                ready[job.scope] = base
+                self.audit.gate("G6/" + job.scope, [], digest=content_digest(base))
+            written = self._render_group(pending, parents)
+            ready.update({j.scope: p.content for j, p in zip(pending, written, strict=True)})
+            parts.extend(ready[j.scope] for j in group)
+        bundle = combine_parts(parts)
         check_prefixes(self.jobs, bundle)
         assemble_scenario(draft.content, bundle)
         self.state.scene_feedback.clear()
         return self.store.save(
             "G6",
-            parts[-1].model_copy(
+            written[-1].model_copy(
                 update={"content": bundle, "content_hash": content_digest(bundle)}
             ),
         )
@@ -1197,6 +1217,7 @@ class _Run:
                     # 同步已修复的分片。局部重绘或结构回退时不能把旧的坏文本再拼回来。
                     for job, part in self._split(bundle):
                         key = "G6/" + job.scope
+                        local = question_text(job.payload) if job.joint else None
                         previous = self.state.entries.get(key)
                         digest = content_digest(part)
                         context = content_digest(job.payload)
@@ -1205,7 +1226,9 @@ class _Run:
                             self.audit.record(
                                 "render_dependency_changed", scope=key, context=context
                             )
-                            delta = changed_slots(split_part(job, rendered.content), part)
+                            delta = changed_slots(local or split_part(job, rendered.content), part)
+                            if local and not delta.edits:
+                                self.state.entries.pop("G6/patch-" + job.scope, None)
                             if delta.edits:
                                 self.store.save(
                                     "G6/patch-" + job.scope,

@@ -68,7 +68,12 @@ class Offline:
             else:
                 text = "窗外升起晨雾。" if slot.startswith("ED_") else "信封落在柜台上。"
             # 支路重排后原动作可能已不再授予该知识，不能复述旧位置上的剧透词。
-            if any(term in text for term in row["forbidden_terms"]):
+            terms = (
+                data["forbidden_groups"][row["forbidden_group"]]
+                if "forbidden_group" in row
+                else row["forbidden_terms"]
+            )
+            if any(term in text for term in terms):
                 assert slot not in labels
                 text = "纸边蹭下一小片灰。"
             if row.get("place"):

@@ -1,5 +1,6 @@
 """编译私有的场景身份、行动与授证约束。所有机械信息从已规划结构和真实图获取。"""
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
@@ -13,6 +14,36 @@ from aimud.contracts.state import build_index, completed_ticks
 
 type Row = dict[str, Any]
 type Evidence = dict[str, list[dict[str, str]]]
+
+
+# 单字“到/向/入”等也能组成看到、望向、映入，不能凭词尾推断玩家移动。
+_MOVE = re.compile(
+    r"(?:前往|去往|进入|穿过|移至|[走赶来回退绕跑移转挪]到|[走转奔跑迈]向|"
+    r"[走迈跨钻跑]进|[走步踏迈跨钻转]入)了?|(?:(?<!\w)|(?<=[你后再就先]))[去往进到入抵]"
+)
+_NOT_MOVING = re.compile(
+    r"(?:不|未|没|别|勿|并非|禁止|不准|试图|无法|拒绝|放弃|打算|准备|想)"
+    r"(?:[是有能曾要得再会想敢愿去法]|继续|来得及)*$"
+)
+
+
+def _moves_to(text: str, dest: str, places: Sequence[str]) -> bool:
+    """按最后一次明确的位移核对落点。短地名可能是另一完整地名的前缀。"""
+    compact = "".join(text.split())
+    arrived = False
+    for verb in _MOVE.finditer(compact):
+        tail = compact[verb.end() :]
+        target = max((p for p in places if tail.startswith(p)), key=len, default="")
+        if not target:
+            continue
+        if _NOT_MOVING.search(compact, 0, verb.start()) or tail[len(target) :].startswith(
+            ("的路", "的方向", "的通道", "失败", "未成功", "未果", "未遂", "不成")
+        ):
+            if target == dest:
+                arrived = False
+            continue
+        arrived = target == dest
+    return arrived
 
 
 def identity(seed: str) -> tuple[str, str]:
@@ -144,14 +175,10 @@ def check_narrative(payload: Row, part: TextRenderBundle) -> None:
                 if any(t not in text for t in payload.get("stage_objects", ())):
                     reject("须在首访布景中逐一放置全部 stage_objects")
             dest = row.get("destination")
-            compact = "".join(text.split())
             if (
                 dest
                 and row.get("transition") != "advance_act"
-                and not any(
-                    verb + dest in compact
-                    for verb in ("去", "往", "进", "到", "向", "入", "抵", "穿过", "移至", "来到")
-                )
+                and not _moves_to(text, dest, (dest, *places.values()))
             ):
                 reject(f"按钮及结果须明确移动到{dest}")
             if (

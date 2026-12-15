@@ -9,9 +9,10 @@ from typing import Any
 from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_budget import Slot, turn_budget
 from aimud.compiler.g6_context import bind_global, global_context, journal_sources
+from aimud.compiler.inscriptions import inscription
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import ChoicePoint, key_knowledge, proof_closure
-from aimud.contracts.effects import AdvanceAct, EndScenario, GrantKnowledge
+from aimud.contracts.effects import AdvanceAct, EndScenario, GrantKnowledge, MoveTo
 from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.meta import Catalog
 from aimud.contracts.pipeline import (
@@ -179,11 +180,39 @@ def render_jobs(
             for e in sc.events
         }
     )
+    # 有检定、消耗道具、其他副作用或叙事分支时不能用纯授证正文代替。
+    simple = {
+        f"{a.id}/outcome/{outcome}/text"
+        for scene in sc.scenes
+        if scene.id in rooms
+        for a in scene.actions
+        if a.check is None and len(a.outcomes) == 1
+        for outcome, block in a.outcomes
+        if len(block.text) == 1
+        and not block.cost_tags
+        and not block.disposition_tags
+        and not block.is_doom_omen
+        and all(isinstance(x, GrantKnowledge | MoveTo) for x in block.effects)
+        and sum(isinstance(x, MoveTo) for x in block.effects) <= 1
+    }
+    simple.update(
+        e.id + "/text"
+        for e in sc.events
+        if rooms
+        and len(e.text) == 1
+        and len(e.effects) == 1
+        and isinstance(e.effects[0], GrantKnowledge)
+        and not e.cost_tags
+        and not e.disposition_tags
+        and not e.is_doom_omen
+        and e.narration_seed == e.text[0].seed == "调查" + e.effects[0].k
+    )
     expected: dict[Slot, str] = {}
     for key, row, _ in _slots(sc.model_dump(mode="json", by_alias=True)):
         expected[key] = row["seed"] if "seed" in row else row["narration_seed"]
         rule = rules[key]
         rule.update(seed=expected[key], budget=budget.targets.get(key, rule["limit"]))
+        plain_grant = False
         if key[0] in narration:
             rule["narration_seed"] = narration[key[0]]
         if key[0].startswith("AC_") and not key[0].endswith("/label"):
@@ -210,6 +239,29 @@ def render_jobs(
             ):
                 rule["seed"] = "呈现本场可核验的笔记细节"
                 del rule["narration_seed"]
+                plain_grant = True
+        if (
+            rooms
+            and criteria
+            and len(grants.get(key[0], ())) == 1
+            and (plain_grant or (key[0] in simple and key[0].startswith("EV_")))
+            and (
+                not rule.get("destination")
+                or rule["destination"] in {name for name, _ in rooms.values()}
+            )
+        ):
+            quotes = criteria.get(grants[key[0]][0], [])
+            # 复合槽只锁表，扣物、代价等附加后果仍由作者负责。M8 和续跑也复核前缀。
+            note = inscription(rule.get("evidence_rows", []), quotes, rule["limit"])
+            if note:
+                rule["criteria"] = quotes
+                suffix = (
+                    "核对后前往" + rule["destination"] + "。" if rule.get("destination") else ""
+                )
+                if key[0] in simple and len(note + suffix) <= rule["limit"]:
+                    rule["inscription"] = note + suffix
+                elif len(note) < rule["limit"]:
+                    rule["recorded_before"] = note
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
         if contract and contract.must_not_reveal:
             blocked = set(contract.must_not_reveal)
