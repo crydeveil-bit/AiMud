@@ -1,0 +1,1450 @@
+[
+  {
+    "file": "G6-1be35c93abca.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_inspect/first_visit",
+          "variant_index": 0,
+          "text": "零钱账房里光很淡。柜台的算盘压纸镇压着账页，算珠停在半拨的位置；页角一枚红章还带着余温。桌旁垂着三只旧工袋，旁边另搁一只留样袋和一本认领簿。账房通向后头几处门：热水小间、寄物隔间、后廊转角，认领长台则要从外侧支路绕去。你把账页又看了一眼，印泥味还没散。"
+        },
+        {
+          "slot": "SC_inspect/revisit",
+          "variant_index": 0,
+          "text": "零钱账房里，算盘压纸镇仍压着账页，算珠半拨。三只旧工袋垂在桌旁，认领簿合着。后门缝里透来一股潮气。"
+        },
+        {
+          "slot": "AC_inspect__strip/label",
+          "variant_index": 0,
+          "text": "查袋底缝线后前往热水小间"
+        },
+        {
+          "slot": "AC_inspect__strip/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋、白袋底缝双道，蓝袋底缝单道。查完底缝后前往热水小间。"
+        },
+        {
+          "slot": "AC_inspect__sort/label",
+          "variant_index": 0,
+          "text": "查旧工袋孔口的磨痕"
+        },
+        {
+          "slot": "AC_inspect__sort/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样左孔起毛。灰袋、蓝袋左孔起毛，白袋右孔起毛。"
+        },
+        {
+          "slot": "AC_inspect__reflect/label",
+          "variant_index": 0,
+          "text": "查认领簿的夹页"
+        },
+        {
+          "slot": "AC_inspect__reflect/outcome/success/text",
+          "variant_index": 0,
+          "text": "认领簿夹着一张日期开在明日的修片单，收件人栏留空，等后来者补名。"
+        },
+        {
+          "slot": "AC_inspect__rack/label",
+          "variant_index": 0,
+          "text": "前往热水小间"
+        },
+        {
+          "slot": "AC_inspect__rack/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开账桌，走到热水小间。"
+        },
+        {
+          "slot": "AC_inspect__supply/label",
+          "variant_index": 0,
+          "text": "前往寄物隔间"
+        },
+        {
+          "slot": "AC_inspect__supply/outcome/success/text",
+          "variant_index": 0,
+          "text": "你收好袖口，走到寄物隔间。"
+        },
+        {
+          "slot": "AC_inspect__mend/label",
+          "variant_index": 0,
+          "text": "前往后廊转角"
+        },
+        {
+          "slot": "AC_inspect__mend/outcome/success/text",
+          "variant_index": 0,
+          "text": "你转身出账房，走到后廊转角。"
+        },
+        {
+          "slot": "AC_inspect__glass/label",
+          "variant_index": 0,
+          "text": "前往认领长台"
+        },
+        {
+          "slot": "AC_inspect__glass/outcome/success/text",
+          "variant_index": 0,
+          "text": "你顺着支路绕行，走到认领长台。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-23d82fbd7a52.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_passage/first_visit",
+          "variant_index": 0,
+          "text": "你停在侧巷脚门。铁皮门插销上凝着一层未干的白蜡，蜡面有几道新蹭的指痕。风从门缝灌进来，把脚边一叠废票掀起一角，又压回去。"
+        },
+        {
+          "slot": "SC_passage/revisit",
+          "variant_index": 0,
+          "text": "侧巷脚门的风仍在门缝里抽动废票，铁皮门插销上的白蜡泛着薄光。"
+        },
+        {
+          "slot": "AC_passage__badge/label",
+          "variant_index": 0,
+          "text": "查留样底缝后前往号牌挂墙"
+        },
+        {
+          "slot": "AC_passage__badge/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样底缝双道。灰袋、白袋底缝双道，蓝袋底缝单道。核对完，前往号牌挂墙。"
+        },
+        {
+          "slot": "AC_passage__unlock/label",
+          "variant_index": 0,
+          "text": "用道具查孔眼后前往寄物隔间"
+        },
+        {
+          "slot": "AC_passage__unlock/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样左孔起毛。灰袋、蓝袋左孔起毛，白袋右孔起毛。核对完，前往寄物隔间。"
+        },
+        {
+          "slot": "AC_passage__attendance/label",
+          "variant_index": 0,
+          "text": "查值守名册上的在岗签名"
+        },
+        {
+          "slot": "AC_passage__attendance/outcome/success/text",
+          "variant_index": 0,
+          "text": "林杏的名字仍在相册末页，值守名册上却已没有她的在岗签名。"
+        },
+        {
+          "slot": "AC_passage__sew/label",
+          "variant_index": 0,
+          "text": "前往号牌挂墙"
+        },
+        {
+          "slot": "AC_passage__sew/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开侧巷脚门，前往号牌挂墙。废票在脚边翻了个面。"
+        },
+        {
+          "slot": "AC_passage__gate/label",
+          "variant_index": 0,
+          "text": "前往檐下门廊"
+        },
+        {
+          "slot": "AC_passage__gate/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开侧巷脚门，前往檐下门廊。风从门缝里跟了出来。"
+        },
+        {
+          "slot": "AC_passage__tea/label",
+          "variant_index": 0,
+          "text": "前往漂洗池边"
+        },
+        {
+          "slot": "AC_passage__tea/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开侧巷脚门，前往漂洗池边。水声在巷子尽头清楚起来。"
+        },
+        {
+          "slot": "AC_passage__clock/label",
+          "variant_index": 0,
+          "text": "在侧巷脚门等待片刻"
+        },
+        {
+          "slot": "AC_passage__clock/outcome/success/text",
+          "variant_index": 0,
+          "text": "你留在侧巷脚门。风一阵紧过一阵，废票在门缝下翻动，铁皮门插销上的白蜡边缘积起细灰。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-291b39c0a8b5.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_window/first_visit",
+          "variant_index": 0,
+          "text": "认领长台在麻绳留样架前，灰袋、蓝袋、白袋并排挂下。台面摊着认领簿、袋孔留样和试拉钩，里门暗着，送客门透光。"
+        },
+        {
+          "slot": "SC_window/revisit",
+          "variant_index": 0,
+          "text": "认领长台前，灰袋、蓝袋、白袋仍挂在麻绳留样架下。认领簿摊开，试拉钩横在袋孔留样旁。"
+        },
+        {
+          "slot": "AC_window__white/outcome/success/text",
+          "variant_index": 0,
+          "text": "手按上白袋，袋底漏出的细灰落在认领簿上，刚落下的一行墨迹当场擦成空白。"
+        },
+        {
+          "slot": "AC_window__grey/outcome/success/text",
+          "variant_index": 0,
+          "text": "手按灰袋，里门锁舌轻轻退开，门缝透出红灯。你进入显影暗槽。"
+        },
+        {
+          "slot": "AC_window__blue/outcome/success/text",
+          "variant_index": 0,
+          "text": "手刚搭上蓝袋，侧边送客门无声滑开，湿冷的风贴到脚边。你走到暗房后阶。"
+        },
+        {
+          "slot": "AC_window__rack/label",
+          "variant_index": 0,
+          "text": "前往热水小间"
+        },
+        {
+          "slot": "AC_window__rack/outcome/success/text",
+          "variant_index": 0,
+          "text": "你走到热水小间门口，白汽从门缝里漫出来，地面留着一串湿脚印。"
+        },
+        {
+          "slot": "AC_window__mend/label",
+          "variant_index": 0,
+          "text": "前往后廊转角"
+        },
+        {
+          "slot": "AC_window__mend/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开认领长台，走到后廊转角，墙皮上有一道新擦痕，风从拐角后吹来。"
+        },
+        {
+          "slot": "AC_window__face/label",
+          "variant_index": 0,
+          "text": "查看认领簿"
+        },
+        {
+          "slot": "AC_window__face/outcome/success/text",
+          "variant_index": 0,
+          "text": "认领簿里夹着一张开在明日的修片单，收件人栏留空，等后来者补名。"
+        },
+        {
+          "slot": "AC_window__steps/label",
+          "variant_index": 0,
+          "text": "留在台边等一会儿"
+        },
+        {
+          "slot": "AC_window__steps/outcome/success/text",
+          "variant_index": 0,
+          "text": "你留在认领长台边。里门的缝里透出一点光，又暗下去；送客门外的脚步声停了一停，远了。"
+        },
+        {
+          "slot": "OV_window__trace",
+          "variant_index": 0,
+          "text": "三只袋并挂在麻绳留样架下，左孔起毛的留样对着灰袋、蓝袋，白袋偏到右孔；双道线合着灰袋与白袋，蓝袋的单线落在末尾。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-39ca2992a293.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_frame/first_visit",
+          "variant_index": 0,
+          "text": "你站在裁纸窄桌旁，铡刀裁片板的刀口朝外，旁边堆着裁下的细边。木尺上压着一小截折断的铅笔。桌角并排放着素边片、褐边片、青边片三张边片，旁边是一截留样袖口；镜面斜靠在板侧，板侧还夹着一张旧修片单。药水储柜和定影瓷盆在里间方向，废片纸篓在脚边。"
+        },
+        {
+          "slot": "SC_frame/revisit",
+          "variant_index": 0,
+          "text": "裁纸窄桌仍在原处，铡刀裁片板的刀口映着一线冷光，细边堆在刀口旁。木尺上断铅笔没挪位，三张边片、留样袖口和板侧的修片单都还在。"
+        },
+        {
+          "slot": "AC_frame__scale/label",
+          "variant_index": 0,
+          "text": "查三张边片与留样袖口后前往药水储柜"
+        },
+        {
+          "slot": "AC_frame__scale/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样袖口的右袖磨白。素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。你记下这些，走到药水储柜。"
+        },
+        {
+          "slot": "AC_frame__marks/label",
+          "variant_index": 0,
+          "text": "核对三张边片的镜面扣位"
+        },
+        {
+          "slot": "AC_frame__marks/outcome/success/text",
+          "variant_index": 0,
+          "text": "镜面里扣位偏上。素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。"
+        },
+        {
+          "slot": "AC_frame__signature/label",
+          "variant_index": 0,
+          "text": "查看裁片板侧的修片单署名"
+        },
+        {
+          "slot": "AC_frame__signature/outcome/success/text",
+          "variant_index": 0,
+          "text": "裁片板侧夹的旧修片单上，修片工一栏写着林杏，旁注“暗室”。纸上记着她常压住板沿，右袖磨出一片白。"
+        },
+        {
+          "slot": "AC_frame__offcuts/label",
+          "variant_index": 0,
+          "text": "走到废片纸篓"
+        },
+        {
+          "slot": "AC_frame__offcuts/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开裁纸窄桌，走到废片纸篓。"
+        },
+        {
+          "slot": "AC_frame__retouch/label",
+          "variant_index": 0,
+          "text": "走到药水储柜"
+        },
+        {
+          "slot": "AC_frame__retouch/outcome/success/text",
+          "variant_index": 0,
+          "text": "你从裁纸窄桌旁转身，走到药水储柜。"
+        },
+        {
+          "slot": "AC_frame__mirror/label",
+          "variant_index": 0,
+          "text": "走到定影瓷盆"
+        },
+        {
+          "slot": "AC_frame__mirror/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过裁纸窄桌，走到定影瓷盆。"
+        },
+        {
+          "slot": "AC_frame__chips/label",
+          "variant_index": 0,
+          "text": "留在裁纸窄桌旁等待"
+        },
+        {
+          "slot": "AC_frame__chips/outcome/success/text",
+          "variant_index": 0,
+          "text": "你留在裁纸窄桌旁。刀口的细边没有移动，木尺下那截断铅笔仍斜压着；隔了片刻，没有别的声响。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-3b01e2d93966.json",
+    "prompt_version": "G6/joint.v1",
+    "content": {
+      "variants": [
+        {
+          "slot": "AC_enlarger__middle/label",
+          "variant_index": 0,
+          "text": "裁取素边片"
+        },
+        {
+          "slot": "AC_enlarger__left/label",
+          "variant_index": 0,
+          "text": "裁取褐边片"
+        },
+        {
+          "slot": "AC_enlarger__right/label",
+          "variant_index": 0,
+          "text": "裁取青边片"
+        }
+      ],
+      "journals": {
+        "KN_mirror": "镜中扣位偏上。素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。",
+        "KN_cuff": "留样右袖磨白。素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。"
+      },
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-45025249ac58.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_red/first_visit",
+          "variant_index": 0,
+          "text": "显影暗槽里，药液缓慢翻动。红灯计时器悬在槽边，红针卡在将响未响处。一张模糊人形从液面浮起，轮廓散开，五官辨不清，又慢慢沉下去。暗处只有滴水声。"
+        },
+        {
+          "slot": "SC_red/revisit",
+          "variant_index": 0,
+          "text": "显影暗槽中，药液仍托着模糊人形。红灯计时器的红针停在将响未响处，槽沿凝着一层水光。"
+        },
+        {
+          "slot": "AC_red__chart/label",
+          "variant_index": 0,
+          "text": "查边片袖口后前往定影瓷盆"
+        },
+        {
+          "slot": "AC_red__chart/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样右袖磨白。药液边沿映出三张边片：素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。查完前往定影瓷盆。"
+        },
+        {
+          "slot": "AC_red__type/label",
+          "variant_index": 0,
+          "text": "查药液反光中的边片扣位"
+        },
+        {
+          "slot": "AC_red__type/outcome/success/text",
+          "variant_index": 0,
+          "text": "药液表面浮出三张边片倒影：素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上；留样的扣位与后两张对齐。"
+        },
+        {
+          "slot": "AC_red__apprentice/label",
+          "variant_index": 0,
+          "text": "查看暗槽边的旧排班纸"
+        },
+        {
+          "slot": "AC_red__apprentice/outcome/success/text",
+          "variant_index": 0,
+          "text": "旧排班纸写着林杏原先在暗房修底片，长年按住裁片板；纸角注着她的右侧衣袖被磨得发白，板边一角也被压亮。"
+        },
+        {
+          "slot": "AC_red__mirror/label",
+          "variant_index": 0,
+          "text": "前往定影瓷盆"
+        },
+        {
+          "slot": "AC_red__mirror/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开显影暗槽，沿暗室过道走到定影瓷盆边。"
+        },
+        {
+          "slot": "AC_red__bath/label",
+          "variant_index": 0,
+          "text": "前往水洗长槽"
+        },
+        {
+          "slot": "AC_red__bath/outcome/success/text",
+          "variant_index": 0,
+          "text": "你转身前往水洗长槽，槽沿挂着水珠。"
+        },
+        {
+          "slot": "AC_red__warm/label",
+          "variant_index": 0,
+          "text": "沿支路前往裁片镜前"
+        },
+        {
+          "slot": "AC_red__warm/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过显影暗槽，沿支路走到裁片镜前。"
+        },
+        {
+          "slot": "AC_red__smell/label",
+          "variant_index": 0,
+          "text": "细闻药液与红灯计时器的气味"
+        },
+        {
+          "slot": "AC_red__smell/outcome/success/text",
+          "variant_index": 0,
+          "text": "药液散出酸涩气味，红灯计时器的外壳微热；红针没有落下。"
+        },
+        {
+          "slot": "OV_red__trace",
+          "variant_index": 0,
+          "text": "留样旁的影子换了个角度：左孔起毛的边子仍勾着灰袋、蓝袋。底缝那两道，在白袋上重合，到蓝袋只剩一道。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-47d9579b02c4.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_mend/first_visit",
+          "variant_index": 0,
+          "text": "你走到后廊转角，墙上钉着一盏煤油壁灯罩，罩内壁结满黑烟，把光压成一小团。墙角堆着刚换下的干草垫和木屐，草屑散在砖缝里。廊外没有脚步声，灯焰偶尔轻轻一跳。"
+        },
+        {
+          "slot": "SC_mend/revisit",
+          "variant_index": 0,
+          "text": "回到后廊转角，煤油壁灯罩内壁结满黑烟，墙角堆着刚换下的干草垫和木屐。灯焰轻轻一跳，砖缝里的草屑动了一下。"
+        },
+        {
+          "slot": "AC_mend__yarn/label",
+          "variant_index": 0,
+          "text": "查留样袋后前往热水小间"
+        },
+        {
+          "slot": "AC_mend__yarn/outcome/success/text",
+          "variant_index": 0,
+          "text": "三只留样袋并排比对。灰袋、蓝袋左孔起毛，白袋右孔起毛。核对后前往热水小间。"
+        },
+        {
+          "slot": "AC_mend__hand/label",
+          "variant_index": 0,
+          "text": "翻看认领簿夹着的修片单"
+        },
+        {
+          "slot": "AC_mend__hand/outcome/success/text",
+          "variant_index": 0,
+          "text": "认领簿里夹着一张修片单，日期开在明日，收件人栏空着，等后来者补名。"
+        },
+        {
+          "slot": "AC_mend__sew/label",
+          "variant_index": 0,
+          "text": "前往号牌挂墙"
+        },
+        {
+          "slot": "AC_mend__sew/outcome/success/text",
+          "variant_index": 0,
+          "text": "你沿后廊走过去，木屐声在砖地上拖了一小段，走到号牌挂墙下。"
+        },
+        {
+          "slot": "AC_mend__inspect/label",
+          "variant_index": 0,
+          "text": "前往零钱账房"
+        },
+        {
+          "slot": "AC_mend__inspect/outcome/success/text",
+          "variant_index": 0,
+          "text": "你顺着后廊走到零钱账房前，门内隐约有纸张翻动声，灯影从门缝下漏出来。"
+        },
+        {
+          "slot": "AC_mend__rack/label",
+          "variant_index": 0,
+          "text": "前往热水小间"
+        },
+        {
+          "slot": "AC_mend__rack/outcome/success/text",
+          "variant_index": 0,
+          "text": "你沿潮气重的廊道走到热水小间，推门时热气从门缝里涌出来。"
+        },
+        {
+          "slot": "AC_mend__listen/label",
+          "variant_index": 0,
+          "text": "停在壁灯下等待片刻"
+        },
+        {
+          "slot": "AC_mend__listen/outcome/success/text",
+          "variant_index": 0,
+          "text": "后廊转角里，煤油壁灯罩内壁结着黑烟。你停在灯下听了一会儿，墙角的干草垫没有响声，廊外也没有脚步声。"
+        },
+        {
+          "slot": "AC_mend__glove/label",
+          "variant_index": 0,
+          "text": "查看壁灯罩和墙角的草垫木屐"
+        },
+        {
+          "slot": "AC_mend__glove/outcome/success/text",
+          "variant_index": 0,
+          "text": "后廊转角处，煤油壁灯罩内壁结满黑烟，灯下的墙角堆着刚换下的干草垫和木屐，草屑散在砖缝里。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-4aba8e834401.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_mirror/first_visit",
+          "variant_index": 0,
+          "text": "定影瓷盆搁在暗处，盆底一张相纸正慢慢显青，药水沿纸边漾开一圈。木夹晾片绳横在头顶，夹着数张尚在滴水的空白边角，水珠一滴接一滴落回盆沿。绳下两条路，一条去裁纸窄桌，一条去水洗长槽。"
+        },
+        {
+          "slot": "SC_mirror/revisit",
+          "variant_index": 0,
+          "text": "回到定影瓷盆，相纸又青了一层，木夹晾片绳上的空白边角还在滴水。水珠落进盆里，很快被药水吞没。"
+        },
+        {
+          "slot": "AC_mirror__proof/label",
+          "variant_index": 0,
+          "text": "查边片扣位后前往裁纸窄桌"
+        },
+        {
+          "slot": "AC_mirror__proof/outcome/success/text",
+          "variant_index": 0,
+          "text": "镜中扣位偏上。素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。看罢，前往裁纸窄桌。"
+        },
+        {
+          "slot": "AC_mirror__rotate/label",
+          "variant_index": 0,
+          "text": "查看三张边片袖口"
+        },
+        {
+          "slot": "AC_mirror__rotate/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样右袖磨白；三张边片中，素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。"
+        },
+        {
+          "slot": "AC_mirror__discarded/label",
+          "variant_index": 0,
+          "text": "查看盆中废片的扣位"
+        },
+        {
+          "slot": "AC_mirror__discarded/outcome/success/text",
+          "variant_index": 0,
+          "text": "盆底三张废片：素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。镜中扣位偏上。"
+        },
+        {
+          "slot": "AC_mirror__passer/label",
+          "variant_index": 0,
+          "text": "问木夹晾片绳旁经过的人"
+        },
+        {
+          "slot": "AC_mirror__passer/outcome/success/text",
+          "variant_index": 0,
+          "text": "经过的人说，林杏原在暗房修片，长年按住裁片板，右袖口磨出一圈白。"
+        },
+        {
+          "slot": "AC_mirror__frame/label",
+          "variant_index": 0,
+          "text": "前往裁纸窄桌"
+        },
+        {
+          "slot": "AC_mirror__frame/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过仍在滴水的相纸，走到裁纸窄桌旁。"
+        },
+        {
+          "slot": "AC_mirror__bath/label",
+          "variant_index": 0,
+          "text": "前往水洗长槽"
+        },
+        {
+          "slot": "AC_mirror__bath/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开晾片绳，走到水洗长槽旁，槽沿浮着一层水汽。"
+        },
+        {
+          "slot": "AC_mirror__wait/label",
+          "variant_index": 0,
+          "text": "停留等边片显影看袖口"
+        },
+        {
+          "slot": "AC_mirror__wait/outcome/success/text",
+          "variant_index": 0,
+          "text": "等盆里边片显定，留样右袖磨白；素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-52690acf581c.json",
+    "prompt_version": "G6/joint.v1",
+    "content": {
+      "variants": [
+        {
+          "slot": "AC_window__white/label",
+          "variant_index": 0,
+          "text": "认领白袋"
+        },
+        {
+          "slot": "AC_window__grey/label",
+          "variant_index": 0,
+          "text": "认领灰袋"
+        },
+        {
+          "slot": "AC_window__blue/label",
+          "variant_index": 0,
+          "text": "认领蓝袋"
+        }
+      ],
+      "journals": {
+        "KN_holes": "留样左孔起毛。灰袋、蓝袋左孔起毛，白袋右孔起毛。",
+        "KN_seam": "留样底缝双道。灰袋、白袋底缝双道，蓝袋底缝单道。",
+        "KN_index": "留样左孔起毛。留样底缝双道。灰袋、蓝袋左孔起毛，白袋右孔起毛。灰袋、白袋底缝双道，蓝袋底缝单道。"
+      },
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-6e10cb8b80c9.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_retouch/first_visit",
+          "variant_index": 0,
+          "text": "药水储柜的柜门半掩，褐色玻璃瓶立在其中，几只瓶塞被气体顶得松动。托盘里积着结晶盐，柜沿泛着药水干后的白痕。"
+        },
+        {
+          "slot": "SC_retouch/revisit",
+          "variant_index": 0,
+          "text": "药水储柜的褐色玻璃瓶仍在，瓶塞被气体顶得松动，托盘里积着结晶盐。"
+        },
+        {
+          "slot": "AC_retouch__panels/label",
+          "variant_index": 0,
+          "text": "查边片扣位后前往底片抽屉"
+        },
+        {
+          "slot": "AC_retouch__panels/outcome/success/text",
+          "variant_index": 0,
+          "text": "镜中扣位偏上。三张边片中，素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。查完前往底片抽屉。"
+        },
+        {
+          "slot": "AC_retouch__lift/label",
+          "variant_index": 0,
+          "text": "核对留样袖口磨痕"
+        },
+        {
+          "slot": "AC_retouch__lift/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样右袖磨白。三张边片中，素边片右袖磨白，褐边片左袖磨白，青边片右袖磨白。"
+        },
+        {
+          "slot": "AC_retouch__light/label",
+          "variant_index": 0,
+          "text": "侧光看边片扣位"
+        },
+        {
+          "slot": "AC_retouch__light/outcome/success/text",
+          "variant_index": 0,
+          "text": "素边片扣位偏下，褐边片扣位偏上，青边片扣位偏上。"
+        },
+        {
+          "slot": "AC_retouch__quota/label",
+          "variant_index": 0,
+          "text": "查看值牌簿"
+        },
+        {
+          "slot": "AC_retouch__quota/outcome/success/text",
+          "variant_index": 0,
+          "text": "值牌簿载：回印楼只留三名有牌在岗者，第四人被空相收作备位；册末留有核对栏。"
+        },
+        {
+          "slot": "AC_retouch__proof/label",
+          "variant_index": 0,
+          "text": "前往底片抽屉"
+        },
+        {
+          "slot": "AC_retouch__proof/outcome/success/text",
+          "variant_index": 0,
+          "text": "你前往底片抽屉。"
+        },
+        {
+          "slot": "AC_retouch__offcuts/label",
+          "variant_index": 0,
+          "text": "前往废片纸篓"
+        },
+        {
+          "slot": "AC_retouch__offcuts/outcome/success/text",
+          "variant_index": 0,
+          "text": "你前往废片纸篓。"
+        },
+        {
+          "slot": "AC_retouch__dim/label",
+          "variant_index": 0,
+          "text": "留在储柜旁等待"
+        },
+        {
+          "slot": "AC_retouch__dim/outcome/success/text",
+          "variant_index": 0,
+          "text": "你在药水储柜旁等待，褐色玻璃瓶的瓶塞又松了一线，托盘里的结晶盐没有变化。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-74c709766615.json",
+    "prompt_version": "G6/joint.v1",
+    "content": {
+      "variants": [
+        {
+          "slot": "AC_type__retouch/label",
+          "variant_index": 0,
+          "text": "交出铜牌"
+        },
+        {
+          "slot": "AC_type__shutter/label",
+          "variant_index": 0,
+          "text": "交出木牌"
+        },
+        {
+          "slot": "AC_type__bell/label",
+          "variant_index": 0,
+          "text": "交出瓷牌"
+        }
+      ],
+      "journals": {
+        "KN_duties": "值簿末行缺签。木牌封门独签，铜牌、瓷牌守灯连签。",
+        "KN_hand": "门把留痕右拇。木牌、铜牌右拇压印，瓷牌左拇压印。"
+      },
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-90b96bd112df.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_supply/first_visit",
+          "variant_index": 0,
+          "text": "寄物隔间靠墙放着一只藤编存衣筐。筐盖半开，三件雨披叠在里面，灰、白、蓝三只袋口露在外头。夹层斜出一把没有齿的钥匙。筐旁留出窄路，分别通向零钱账房与后廊转角。"
+        },
+        {
+          "slot": "SC_supply/revisit",
+          "variant_index": 0,
+          "text": "寄物隔间的藤编存衣筐半开着。灰、白、蓝三只袋口叠在筐里，夹层露出无齿钥匙。筐旁窄路分别通向零钱账房与后廊转角。"
+        },
+        {
+          "slot": "AC_supply__sample/label",
+          "variant_index": 0,
+          "text": "查雨披袋孔眼后前往零钱账房"
+        },
+        {
+          "slot": "AC_supply__sample/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋左孔起毛，白袋右孔起毛，蓝袋左孔起毛。查完袋孔后前往零钱账房。"
+        },
+        {
+          "slot": "AC_supply__ledger/label",
+          "variant_index": 0,
+          "text": "对看三只雨披袋底缝"
+        },
+        {
+          "slot": "AC_supply__ledger/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋底缝双道，白袋底缝双道，蓝袋底缝单道。"
+        },
+        {
+          "slot": "AC_supply__recipe/label",
+          "variant_index": 0,
+          "text": "翻看三只雨披袋孔眼"
+        },
+        {
+          "slot": "AC_supply__recipe/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋左孔起毛，白袋右孔起毛，蓝袋左孔起毛。指腹蹭过毛边。"
+        },
+        {
+          "slot": "AC_supply__courier/label",
+          "variant_index": 0,
+          "text": "翻看藤编存衣筐夹层"
+        },
+        {
+          "slot": "AC_supply__courier/outcome/success/text",
+          "variant_index": 0,
+          "text": "夹层里夹着认领簿，一张修片单开在明日，收件人栏空着。"
+        },
+        {
+          "slot": "AC_supply__inspect/label",
+          "variant_index": 0,
+          "text": "前往零钱账房"
+        },
+        {
+          "slot": "AC_supply__inspect/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过藤编存衣筐，进入零钱账房。"
+        },
+        {
+          "slot": "AC_supply__mend/label",
+          "variant_index": 0,
+          "text": "走到后廊转角"
+        },
+        {
+          "slot": "AC_supply__mend/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开藤编存衣筐，走到后廊转角。"
+        },
+        {
+          "slot": "AC_supply__scale/label",
+          "variant_index": 0,
+          "text": "核对雨披袋底边线脚"
+        },
+        {
+          "slot": "AC_supply__scale/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋底缝双道，白袋底缝双道，蓝袋底缝单道。线脚在指腹下分得清。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-92fc5c80413e.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_rack/first_visit",
+          "variant_index": 0,
+          "text": "你推开热水小间的门，蒸汽先一步漫出来。搪瓷保温桶立在墙边，桶盖被蒸汽顶得嗒嗒响，长柄勺正搭在待洗的杯沿。地上的水汽贴着砖缝，慢慢往门口散。"
+        },
+        {
+          "slot": "SC_rack/revisit",
+          "variant_index": 0,
+          "text": "热水小间里，搪瓷保温桶的桶盖仍被蒸汽顶得嗒嗒响，长柄勺搭在待洗的杯沿。砖缝边的水汽薄了一些。"
+        },
+        {
+          "slot": "AC_rack__batch/label",
+          "variant_index": 0,
+          "text": "查灰袋、白袋、蓝袋孔眼后前往认领长台"
+        },
+        {
+          "slot": "AC_rack__batch/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋、蓝袋左孔起毛，白袋右孔起毛。查完前往认领长台。"
+        },
+        {
+          "slot": "AC_rack__thread/label",
+          "variant_index": 0,
+          "text": "前往漂洗池边"
+        },
+        {
+          "slot": "AC_rack__thread/outcome/success/text",
+          "variant_index": 0,
+          "text": "你沿着热水小间外侧的支路绕行，前往漂洗池边。"
+        },
+        {
+          "slot": "AC_rack__loan/label",
+          "variant_index": 0,
+          "text": "查认领簿"
+        },
+        {
+          "slot": "AC_rack__loan/outcome/success/text",
+          "variant_index": 0,
+          "text": "认领簿夹着一展开在明日的修片单，收件人栏留空，等后来者补名。"
+        },
+        {
+          "slot": "AC_rack__window/label",
+          "variant_index": 0,
+          "text": "前往认领长台"
+        },
+        {
+          "slot": "AC_rack__window/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开热水小间，走到认领长台。"
+        },
+        {
+          "slot": "AC_rack__inspect/label",
+          "variant_index": 0,
+          "text": "前往零钱账房"
+        },
+        {
+          "slot": "AC_rack__inspect/outcome/success/text",
+          "variant_index": 0,
+          "text": "你循着过道前行，走到零钱账房。"
+        },
+        {
+          "slot": "AC_rack__mend/label",
+          "variant_index": 0,
+          "text": "前往后廊转角"
+        },
+        {
+          "slot": "AC_rack__mend/outcome/success/text",
+          "variant_index": 0,
+          "text": "你沿着墙边转过去，走到后廊转角。"
+        },
+        {
+          "slot": "AC_rack__dry/label",
+          "variant_index": 0,
+          "text": "查灰袋、白袋、蓝袋的底缝"
+        },
+        {
+          "slot": "AC_rack__dry/outcome/success/text",
+          "variant_index": 0,
+          "text": "灰袋、白袋底缝双道，蓝袋底缝单道。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-9720623eeb7d.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_gate/first_visit",
+          "variant_index": 0,
+          "text": "檐下门廊里，铜铃旧门环悬在檐影下。雨水顺着瓦槽滴在门垫上，织纹洇出深色。一只湿脚印停在门环正下方，鞋尖朝着门槛。"
+        },
+        {
+          "slot": "SC_gate/revisit",
+          "variant_index": 0,
+          "text": "檐下门廊里，瓦槽还在滴水。门垫上的湿印边缘发浅，铜铃旧门环下方仍留着那只鞋尖的轮廓。"
+        },
+        {
+          "slot": "AC_gate__ticket/label",
+          "variant_index": 0,
+          "text": "查留样袋底缝后前往窄长票案"
+        },
+        {
+          "slot": "AC_gate__ticket/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样底缝为双道；灰袋、白袋底缝双道，蓝袋底缝单道。查完底缝，你前往窄长票案。"
+        },
+        {
+          "slot": "AC_gate__prices/label",
+          "variant_index": 0,
+          "text": "核对留样袋孔眼"
+        },
+        {
+          "slot": "AC_gate__prices/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样左孔缘起毛；灰袋、蓝袋左孔起毛，白袋右孔起毛。"
+        },
+        {
+          "slot": "AC_gate__count/label",
+          "variant_index": 0,
+          "text": "核对相册末页与值守名册"
+        },
+        {
+          "slot": "AC_gate__count/outcome/success/text",
+          "variant_index": 0,
+          "text": "相册末页写着林杏的名字；值守名册的在岗签名栏里没有她。"
+        },
+        {
+          "slot": "AC_gate__tea/label",
+          "variant_index": 0,
+          "text": "前往漂洗池边"
+        },
+        {
+          "slot": "AC_gate__tea/outcome/success/text",
+          "variant_index": 0,
+          "text": "你转身离开檐下门廊，前往漂洗池边。"
+        },
+        {
+          "slot": "AC_gate__punch/label",
+          "variant_index": 0,
+          "text": "前往窄长票案"
+        },
+        {
+          "slot": "AC_gate__punch/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过滴水檐影，走到窄长票案。"
+        },
+        {
+          "slot": "AC_gate__passage/label",
+          "variant_index": 0,
+          "text": "前往侧巷脚门"
+        },
+        {
+          "slot": "AC_gate__passage/outcome/success/text",
+          "variant_index": 0,
+          "text": "你侧身穿过檐下门廊的窄口，走到侧巷脚门。"
+        },
+        {
+          "slot": "AC_gate__back/label",
+          "variant_index": 0,
+          "text": "查看檐下门廊与门环"
+        },
+        {
+          "slot": "AC_gate__back/outcome/success/text",
+          "variant_index": 0,
+          "text": "铜铃旧门环悬在檐影下，门垫上的湿脚印边缘发亮。瓦槽的水滴在脚印旁积成一个小点。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-c37ad19cc6ee.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_punch/first_visit",
+          "variant_index": 0,
+          "text": "窄长票案横在面前，案头的玻璃价目牌蒙着一层薄灰。卷边票据被一枚铜镇纸压平，台面还留着刚撕下的半截号码。案边摆着几只旧工袋；案角压着一本值守名册和一本相册，案下横着一块窄踏板。"
+        },
+        {
+          "slot": "SC_punch/revisit",
+          "variant_index": 0,
+          "text": "窄长票案上，玻璃价目牌映出卷边票据。铜镇纸压住纸角，半截号码仍贴在台面。"
+        },
+        {
+          "slot": "AC_punch__card/label",
+          "variant_index": 0,
+          "text": "查旧工袋孔位后前往号牌挂墙"
+        },
+        {
+          "slot": "AC_punch__card/outcome/success/text",
+          "variant_index": 0,
+          "text": "你翻查案边旧工袋：灰袋、蓝袋左孔起毛，白袋右孔起毛。随后走到号牌挂墙。"
+        },
+        {
+          "slot": "AC_punch__chips/label",
+          "variant_index": 0,
+          "text": "查看旧工袋的底缝走线"
+        },
+        {
+          "slot": "AC_punch__chips/outcome/success/text",
+          "variant_index": 0,
+          "text": "你翻看三只旧工袋的底缝：灰袋、白袋底缝双道，蓝袋底缝单道。"
+        },
+        {
+          "slot": "AC_punch__compartment/label",
+          "variant_index": 0,
+          "text": "在票案后等待片刻"
+        },
+        {
+          "slot": "AC_punch__compartment/outcome/success/text",
+          "variant_index": 0,
+          "text": "你留在票案后等待。铜镇纸下的票据边角被风掀起，又贴回台面，半截号码轻轻响了一下。"
+        },
+        {
+          "slot": "AC_punch__labor/label",
+          "variant_index": 0,
+          "text": "核对值守名册与相册"
+        },
+        {
+          "slot": "AC_punch__labor/outcome/success/text",
+          "variant_index": 0,
+          "text": "相册最末一页仍写着林杏，值守名册的当班栏里却没有她的签名。"
+        },
+        {
+          "slot": "AC_punch__tea/label",
+          "variant_index": 0,
+          "text": "离开票案，前往漂洗池边"
+        },
+        {
+          "slot": "AC_punch__tea/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开票案，走到漂洗池边。池水声渐渐近了。"
+        },
+        {
+          "slot": "AC_punch__belt/label",
+          "variant_index": 0,
+          "text": "离开票案，前往号牌挂墙"
+        },
+        {
+          "slot": "AC_punch__belt/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕过票案，走到号牌挂墙。墙上号牌轻轻碰在一起。"
+        },
+        {
+          "slot": "AC_punch__pedal/label",
+          "variant_index": 0,
+          "text": "踩下踏板，原地停留"
+        },
+        {
+          "slot": "AC_punch__pedal/outcome/success/text",
+          "variant_index": 0,
+          "text": "你踩住踏板停留片刻。案面轻震，铜镇纸下的票据边角轻轻摩挲。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-f44957857734.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_sew/first_visit",
+          "variant_index": 0,
+          "text": "这里是号牌挂墙。铁钩编号板上，一只空号牌在钩上轻晃；旁边的人用粉笔补掉一枚被擦去的旧号，粉笔灰落在指节。几只旧工袋挂在墙下，袋底缝线与孔眼朝外，留样布片压在一旁；相册与值守名册摊在案边。后廊转角、寄物隔间、窄长票案和侧巷脚门各有通路。"
+        },
+        {
+          "slot": "SC_sew/revisit",
+          "variant_index": 0,
+          "text": "号牌挂墙前，铁钩编号板上的空号牌在钩上轻晃。旁边的人用粉笔补掉一枚被擦去的旧号，粉笔灰落在钩沿。"
+        },
+        {
+          "slot": "AC_sew__rings/label",
+          "variant_index": 0,
+          "text": "查袋底缝线后前往寄物隔间"
+        },
+        {
+          "slot": "AC_sew__rings/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样底缝双道；灰袋、白袋底缝双道，蓝袋底缝单道。查袋底缝后前往寄物隔间。"
+        },
+        {
+          "slot": "AC_sew__reject/label",
+          "variant_index": 0,
+          "text": "查旧工袋孔眼"
+        },
+        {
+          "slot": "AC_sew__reject/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样左孔起毛；灰袋、蓝袋左孔起毛，白袋右孔起毛。"
+        },
+        {
+          "slot": "AC_sew__apron/label",
+          "variant_index": 0,
+          "text": "查相册末页与值守名册"
+        },
+        {
+          "slot": "AC_sew__apron/outcome/success/text",
+          "variant_index": 0,
+          "text": "林杏的名字仍在相册末页，值守名册上已没有她的在岗签名。"
+        },
+        {
+          "slot": "AC_sew__mend/label",
+          "variant_index": 0,
+          "text": "前往后廊转角"
+        },
+        {
+          "slot": "AC_sew__mend/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开号牌墙，走到后廊转角。"
+        },
+        {
+          "slot": "AC_sew__cart/label",
+          "variant_index": 0,
+          "text": "前往寄物隔间"
+        },
+        {
+          "slot": "AC_sew__cart/outcome/success/text",
+          "variant_index": 0,
+          "text": "你从号牌墙下穿过门洞，前往寄物隔间。"
+        },
+        {
+          "slot": "AC_sew__punch/label",
+          "variant_index": 0,
+          "text": "前往窄长票案"
+        },
+        {
+          "slot": "AC_sew__punch/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开号牌墙，走到窄长票案。"
+        },
+        {
+          "slot": "AC_sew__needle/label",
+          "variant_index": 0,
+          "text": "前往侧巷脚门"
+        },
+        {
+          "slot": "AC_sew__needle/outcome/success/text",
+          "variant_index": 0,
+          "text": "你绕到号牌墙侧，走到侧巷脚门。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-f880d8dc5e51.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_tea/first_visit",
+          "variant_index": 0,
+          "text": "你在漂洗池边停下。石砌搓衣台半浸在浑水里，皂角沫绕着台角打旋。一只袖套漂到池沿，停了一息，又被人按回水里。池沿搁着几只湿工袋，旁边摊着相册末页与值守名册；窄长票案、檐下门廊和号牌挂墙都在这处水汽之外。"
+        },
+        {
+          "slot": "SC_tea/revisit",
+          "variant_index": 0,
+          "text": "浑水仍在石砌搓衣台边打旋。袖套漂到漂洗池边的池沿，又被按回水里；湿工袋与册页还搁在原处。"
+        },
+        {
+          "slot": "AC_tea__order/label",
+          "variant_index": 0,
+          "text": "查工袋底缝后前往窄长票案"
+        },
+        {
+          "slot": "AC_tea__order/outcome/success/text",
+          "variant_index": 0,
+          "text": "留样底缝双道；灰袋、白袋底缝双道，蓝袋底缝单道。查毕工袋底缝后前往窄长票案。"
+        },
+        {
+          "slot": "AC_tea__cups/label",
+          "variant_index": 0,
+          "text": "核对相册末页与值守名册"
+        },
+        {
+          "slot": "AC_tea__cups/outcome/success/text",
+          "variant_index": 0,
+          "text": "相册末页仍写着林杏的名字；值守名册上没有她的在岗签名。"
+        },
+        {
+          "slot": "AC_tea__gate/label",
+          "variant_index": 0,
+          "text": "前往檐下门廊"
+        },
+        {
+          "slot": "AC_tea__gate/outcome/success/text",
+          "variant_index": 0,
+          "text": "池沿的水声落在身后，你前往檐下门廊。"
+        },
+        {
+          "slot": "AC_tea__sew/label",
+          "variant_index": 0,
+          "text": "前往号牌挂墙"
+        },
+        {
+          "slot": "AC_tea__sew/outcome/success/text",
+          "variant_index": 0,
+          "text": "你离开池沿，前往号牌挂墙。"
+        },
+        {
+          "slot": "AC_tea__punch/label",
+          "variant_index": 0,
+          "text": "前往窄长票案"
+        },
+        {
+          "slot": "AC_tea__punch/outcome/success/text",
+          "variant_index": 0,
+          "text": "皂角沫在池沿碎开，你前往窄长票案。"
+        },
+        {
+          "slot": "AC_tea__boil/label",
+          "variant_index": 0,
+          "text": "停在池边等待"
+        },
+        {
+          "slot": "AC_tea__boil/outcome/success/text",
+          "variant_index": 0,
+          "text": "浑水沿石砌搓衣台缓缓转，皂角沫聚了又散。袖套漂到池沿，停了一息，又被人按回水里。你留在池边等着，水声没有停。"
+        },
+        {
+          "slot": "AC_tea__saucer/label",
+          "variant_index": 0,
+          "text": "看池沿皂角沫与袖套"
+        },
+        {
+          "slot": "AC_tea__saucer/outcome/success/text",
+          "variant_index": 0,
+          "text": "池沿浮着一圈皂角沫，碎开又拢回。袖套贴在石砌搓衣台边，水从布缝里慢慢洇开，又被浑水没过。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  },
+  {
+    "file": "G6-f9381eae5a5c.json",
+    "prompt_version": "G6/render.v2",
+    "content": {
+      "variants": [
+        {
+          "slot": "SC_proof/first_visit",
+          "variant_index": 0,
+          "text": "底片抽屉卡住半截，编号卡片盒斜靠在旁，露出的卡片上印着一枚被指甲划花的日期。台面上留着边片的袖口样，卡片盒格口插着值牌。遮光帘道、药水储柜和水洗长槽各在一侧。"
+        },
+        {
+          "slot": "SC_proof/revisit",
+          "variant_index": 0,
+          "text": "底片抽屉仍卡在半截，编号卡片盒没有挪位；露出的卡片上，被指甲划花的日期还在原处。"
+        },
+        {
+          "slot": "AC_proof__strip/label",
+          "variant_index": 0,
+          "text": "查留样边片袖口后前往遮光帘道"
+        },
+        {
+          "slot": "AC_proof__strip/outcome/success/text",
+          "variant_index": 0,
+          "text": "你逐一对照三张边片：素边片右袖磨白，青边片右袖磨白，褐边片左袖磨白；留样右袖磨白。核对完，你前往遮光帘道。"
+        },
+        {
+          "slot": "AC_proof__wipe/label",
+          "variant_index": 0,
+          "text": "停在底片抽屉前等待"
+        },
+        {
+          "slot": "AC_proof__wipe/outcome/success/text",
+          "variant_index": 0,
+          "text": "抽屉仍卡在半截，编号卡片盒的纸角轻轻动了动。灯丝暗了一线，又回到原样。"
+        },
+        {
+          "slot": "AC_proof__extra/label",
+          "variant_index": 0,
+          "text": "查编号卡片盒里的值牌"
+        },
+        {
+          "slot": "AC_proof__extra/outcome/success/text",
+          "variant_index": 0,
+          "text": "你翻看编号卡片盒底卡：回印楼只留三名有牌在岗者，第四人被空相收作备位。"
+        },
+        {
+          "slot": "AC_proof__ruler/label",
+          "variant_index": 0,
+          "text": "前往遮光帘道"
+        },
+        {
+          "slot": "AC_proof__ruler/outcome/success/text",
+          "variant_index": 0,
+          "text": "你走到遮光帘道前，帘布垂着，缝隙里透出一线暗光。"
+        },
+        {
+          "slot": "AC_proof__retouch/label",
+          "variant_index": 0,
+          "text": "前往药水储柜"
+        },
+        {
+          "slot": "AC_proof__retouch/outcome/success/text",
+          "variant_index": 0,
+          "text": "你走到药水储柜前，柜门关着，门缝里透出淡淡酸味。"
+        },
+        {
+          "slot": "AC_proof__bath/label",
+          "variant_index": 0,
+          "text": "前往水洗长槽"
+        },
+        {
+          "slot": "AC_proof__bath/outcome/success/text",
+          "variant_index": 0,
+          "text": "你走到水洗长槽边，槽沿挂着水珠，水面很平。"
+        },
+        {
+          "slot": "AC_proof__drops/label",
+          "variant_index": 0,
+          "text": "留在编号卡片盒边等待"
+        },
+        {
+          "slot": "AC_proof__drops/outcome/success/text",
+          "variant_index": 0,
+          "text": "水声停了一拍，又继续滴落。底片抽屉仍卡在半截，编号卡片盒没有翻动。"
+        }
+      ],
+      "journals": {},
+      "codex": [],
+      "act_goals": {}
+    }
+  }
+]

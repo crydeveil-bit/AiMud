@@ -1,0 +1,754 @@
+[
+  {
+    "gate": "G1/S1",
+    "elapsed_ms": 310298,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "题内缺少可核对的判别基准。逐项把独立对照短句写入 criterion、claim 和绑定的 fact.statement，并列出候选差异，不借题外规则",
+        "refs": [
+          "CP_bag",
+          "KN_holes",
+          "FC_holes",
+          "KN_seam",
+          "FC_seam",
+          "CP_crop",
+          "KN_cuff",
+          "FC_cuff",
+          "KN_mirror",
+          "FC_mirror",
+          "CP_role",
+          "KN_duties",
+          "FC_duties",
+          "KN_hand",
+          "FC_hand"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_s1_observations": [
+      {
+        "question": "CP_bag",
+        "knowledge": "KN_holes",
+        "criterion": "双孔缺边",
+        "claim": "验孔灯下，蓝袋双孔缺边，灰袋孔缘完整，白袋孔缘完整。",
+        "cells": {
+          "灰袋": {
+            "relation": "compatible",
+            "reason": "灰袋孔缘完整",
+            "detail": "孔缘完整"
+          },
+          "蓝袋": {
+            "relation": "contradiction",
+            "reason": "蓝袋双孔缺边",
+            "detail": "双孔缺边"
+          },
+          "白袋": {
+            "relation": "compatible",
+            "reason": "白袋孔缘完整",
+            "detail": "孔缘完整"
+          }
+        },
+        "facts": {
+          "FC_holes": "柜台遗袋对着三孔验灯，蓝袋双孔缺边，灰袋孔缘完整，白袋孔缘完整，旧孔是拣袋时留下的淘汰痕。"
+        }
+      },
+      {
+        "question": "CP_bag",
+        "knowledge": "KN_seam",
+        "criterion": "底缝外翻",
+        "claim": "翻看袋底，白袋底缝外翻，灰袋底缝压平，蓝袋底缝压平。",
+        "cells": {
+          "灰袋": {
+            "relation": "compatible",
+            "reason": "灰袋底缝压平",
+            "detail": "底缝压平"
+          },
+          "蓝袋": {
+            "relation": "compatible",
+            "reason": "蓝袋底缝压平",
+            "detail": "底缝压平"
+          },
+          "白袋": {
+            "relation": "contradiction",
+            "reason": "白袋底缝外翻",
+            "detail": "底缝外翻"
+          }
+        },
+        "facts": {
+          "FC_seam": "把柜台遗袋逐个翻底，白袋底缝外翻，灰袋底缝压平，蓝袋底缝压平，外翻处夹着潮气。"
+        }
+      },
+      {
+        "question": "CP_crop",
+        "knowledge": "KN_cuff",
+        "criterion": "槽口相合",
+        "claim": "对着袖口夹槽比过，锡片槽口不合，铜片槽口相合，银片槽口相合。",
+        "cells": {
+          "铜片": {
+            "relation": "compatible",
+            "reason": "铜片槽口相合",
+            "detail": "槽口相合"
+          },
+          "银片": {
+            "relation": "compatible",
+            "reason": "银片槽口相合",
+            "detail": "槽口相合"
+          },
+          "锡片": {
+            "relation": "contradiction",
+            "reason": "锡片槽口不合",
+            "detail": "槽口不合"
+          }
+        },
+        "facts": {
+          "FC_cuff": "把圆片贴近袖口夹槽比对，锡片槽口不合，铜片槽口相合，银片槽口相合，槽里留有旧药渣。"
+        }
+      },
+      {
+        "question": "CP_crop",
+        "knowledge": "KN_mirror",
+        "criterion": "镜缘双刻",
+        "claim": "倒影裁镜映出，铜片镜缘单刻，银片镜缘双刻，锡片镜缘双刻。",
+        "cells": {
+          "铜片": {
+            "relation": "contradiction",
+            "reason": "铜片镜缘单刻",
+            "detail": "镜缘单刻"
+          },
+          "银片": {
+            "relation": "compatible",
+            "reason": "银片镜缘双刻",
+            "detail": "镜缘双刻"
+          },
+          "锡片": {
+            "relation": "compatible",
+            "reason": "锡片镜缘双刻",
+            "detail": "镜缘双刻"
+          }
+        },
+        "facts": {
+          "FC_mirror": "三枚圆片在倒影裁镜里各有一道边缘刻痕，铜片镜缘单刻，银片镜缘双刻，锡片镜缘双刻。"
+        }
+      },
+      {
+        "question": "CP_role",
+        "knowledge": "KN_duties",
+        "criterion": "木钩双环",
+        "claim": "双钩名榜前，灯籍木钩脱落，门籍木钩双环，册籍木钩双环。",
+        "cells": {
+          "灯籍": {
+            "relation": "contradiction",
+            "reason": "灯籍木钩脱落",
+            "detail": "木钩脱落"
+          },
+          "门籍": {
+            "relation": "compatible",
+            "reason": "门籍木钩双环",
+            "detail": "木钩双环"
+          },
+          "册籍": {
+            "relation": "compatible",
+            "reason": "册籍木钩双环",
+            "detail": "木钩双环"
+          }
+        },
+        "facts": {
+          "FC_duties": "双钩名榜下并排挂着三块役牌，灯籍木钩脱落，门籍木钩双环，册籍木钩双环。"
+        }
+      },
+      {
+        "question": "CP_role",
+        "knowledge": "KN_hand",
+        "criterion": "掌纹入槽",
+        "claim": "按手槽试合，门籍掌纹错位，灯籍掌纹入槽，册籍掌纹入槽。",
+        "cells": {
+          "灯籍": {
+            "relation": "compatible",
+            "reason": "灯籍掌纹入槽",
+            "detail": "掌纹入槽"
+          },
+          "门籍": {
+            "relation": "contradiction",
+            "reason": "门籍掌纹错位",
+            "detail": "掌纹错位"
+          },
+          "册籍": {
+            "relation": "compatible",
+            "reason": "册籍掌纹入槽",
+            "detail": "掌纹入槽"
+          }
+        },
+        "facts": {
+          "FC_hand": "三块役牌旁的手槽供人试合，门籍掌纹错位，灯籍掌纹入槽，册籍掌纹入槽。"
+        }
+      }
+    ],
+    "s1_title": "环名暗房"
+  },
+  {
+    "gate": "G6/questions-CP_role",
+    "elapsed_ms": 672745,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "KN_duties/journal"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [],
+    "rejected_g6_journals": {
+      "KN_duties": "值簿末行缺签。木牌封门、独签；瓷牌守灯、连签；铜牌守灯、连签。"
+    }
+  },
+  {
+    "gate": "G6/questions-CP_role",
+    "elapsed_ms": 693291,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "KN_duties/journal",
+          "KN_hand/journal"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [],
+    "rejected_g6_journals": {
+      "KN_duties": "值簿末行缺签。木牌独签；铜牌、瓷牌均连签。",
+      "KN_hand": "门把留痕右拇。木牌、铜牌留右拇痕；瓷牌留左拇痕。"
+    }
+  },
+  {
+    "gate": "G6/questions-CP_role",
+    "elapsed_ms": 719179,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "KN_duties/journal",
+          "KN_hand/journal"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [],
+    "rejected_g6_journals": {
+      "KN_duties": "值簿末行缺签。木牌只签封门，瓷牌、铜牌守灯连签。",
+      "KN_hand": "门把留痕右拇。木牌右拇指印，瓷牌左拇指印，铜牌右拇指印。"
+    }
+  },
+  {
+    "gate": "G6/SC_retouch",
+    "elapsed_ms": 1107658,
+    "codes": [
+      "E_RENDER_INCOMPLETE"
+    ],
+    "issues": [
+      {
+        "code": "E_RENDER_INCOMPLETE",
+        "severity": "error",
+        "message": "按钮及结果须明确移动到底片抽屉",
+        "refs": [
+          "AC_retouch__proof/outcome/success/text",
+          "0"
+        ],
+        "trace": null,
+        "layer": "TEXT"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_retouch/first_visit",
+        "variant_index": 0,
+        "text": "药水储柜靠墙立着，柜门半掩，褐色玻璃瓶排在搁板上。几只瓶塞被气体顶得松动，细孔里漏出淡淡酸味。下层托盘积着结晶盐，边角结得发白。柜旁摆着镜面、边片留样和回印楼在岗册，底片抽屉与废片纸篓都伸手可及。"
+      },
+      {
+        "slot": "AC_retouch__proof/outcome/success/text",
+        "variant_index": 0,
+        "text": "你走到 底片抽屉 前，抽屉缝里透出药水味。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_proof",
+    "elapsed_ms": 1107666,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_proof__strip/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_proof/first_visit",
+        "variant_index": 0,
+        "text": "暗房红灯下，底片抽屉卡住半截，编号卡片盒从缝里露出一角。卡片上印着一枚被指甲划花的日期，数字边缘发毛。"
+      },
+      {
+        "slot": "AC_proof__strip/outcome/success/text",
+        "variant_index": 0,
+        "text": "三张边片排开：素边片右袖处磨白，褐边片左袖磨白，青边片右袖处磨白；留样右袖处也磨白。你走到遮光帘道。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_ruler",
+    "elapsed_ms": 1107675,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_ruler__align/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_ruler/first_visit",
+        "variant_index": 0,
+        "text": "遮光帘道夹在两道墙间，尽头是双层黑布帘。帘缝漏进一道细光，一只手在帘后收拢布条，把漏光处一圈圈缠紧。帘边挂着边片和留样袖口，窄台上压着在岗名册。再往里可到裁片镜前，侧路通向底片抽屉和废片纸篓。"
+      },
+      {
+        "slot": "AC_ruler__align/outcome/success/text",
+        "variant_index": 0,
+        "text": "你翻看留样的袖口，右袖口磨白；再比三张边片：素边片、青边片右袖口磨白，褐边片左袖口磨白。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_retouch",
+    "elapsed_ms": 1193766,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_retouch__lift/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_retouch/first_visit",
+        "variant_index": 0,
+        "text": "药水储柜的柜门半掩，褐色玻璃瓶排在格内，几只瓶塞被气体顶得松动。托盘里积着结晶盐，柜沿留有一道干涸的药水痕。"
+      },
+      {
+        "slot": "AC_retouch__lift/outcome/success/text",
+        "variant_index": 0,
+        "text": "留样右袖被磨得发白。素边片右袖被磨得发白，褐边片左袖被磨得发白，青边片右袖被磨得发白。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_proof",
+    "elapsed_ms": 1193771,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_proof__strip/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_proof/first_visit",
+        "variant_index": 0,
+        "text": "底片抽屉卡住半截，木屉里的编号卡片盒只露出边角。最上面一张卡片印着一枚被指甲划花的日期，划痕里积着黑。编号卡片盒里夹着回印登记，盒旁压着三张边片。抽屉不再往外滑。遮光帘道、药水储柜、水洗长槽分别通向暗室深处。"
+      },
+      {
+        "slot": "AC_proof__strip/outcome/success/text",
+        "variant_index": 0,
+        "text": "素边片、青边片右袖口磨白，褐边片左袖口磨白；留样右袖口也磨白。核对后前往遮光帘道。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_ruler",
+    "elapsed_ms": 1193780,
+    "codes": [
+      "E_RENDER_INCOMPLETE"
+    ],
+    "issues": [
+      {
+        "code": "E_RENDER_INCOMPLETE",
+        "severity": "error",
+        "message": "按钮及结果须明确移动到底片抽屉",
+        "refs": [
+          "AC_ruler__proof/outcome/success/text",
+          "0"
+        ],
+        "trace": null,
+        "layer": "TEXT"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_ruler/first_visit",
+        "variant_index": 0,
+        "text": "你站在遮光帘道。面前是双层黑布帘，帘缝漏进一道细光。有人背对着你，正用布条把漏光处一圈圈缠紧。帘边案上放着边片和留样，旁边压着值牌；再往里能看见裁片镜前、底片抽屉和废片纸篓的所在。"
+      },
+      {
+        "slot": "AC_ruler__proof/outcome/success/text",
+        "variant_index": 0,
+        "text": "你走到抽屉前，抽屉缝里透出一线暗光。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_proof",
+    "elapsed_ms": 1309204,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_proof__strip/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_proof/first_visit",
+        "variant_index": 0,
+        "text": "底片抽屉卡住半截，拉手停在离柜面一掌宽处。抽屉前端的编号卡片盒歪着，露出的卡片上印有一枚日期，数字被指甲划花，只剩末端一竖。盒子旁压着几片裁下的边片。从抽屉旁可走向遮光帘道、药水储柜和水洗长槽。"
+      },
+      {
+        "slot": "AC_proof__strip/outcome/success/text",
+        "variant_index": 0,
+        "text": "留样右袖磨白；素边片、青边片同为右袖磨白，褐边片左袖磨白。记清后前往遮光帘道。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_ruler",
+    "elapsed_ms": 1309209,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "须原样保留本槽 criteria，按 evidence_rows 逐行列全标的及属性，同属性标的可用顿号并列，摘要和授证结果也须独立覆盖",
+        "refs": [
+          "AC_ruler__align/outcome/success/text"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_ruler/first_visit",
+        "variant_index": 0,
+        "text": "遮光帘道里，双层黑布帘横在面前。帘缝漏进一道细光，一只手正用布条把漏光处一圈圈缠紧。"
+      },
+      {
+        "slot": "AC_ruler__align/outcome/success/text",
+        "variant_index": 0,
+        "text": "留样右袖磨得发白。素边片、青边片右袖磨得发白，褐边片左袖磨白。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G6/SC_ruler",
+    "elapsed_ms": 1395142,
+    "codes": [
+      "E_RENDER_INCOMPLETE"
+    ],
+    "issues": [
+      {
+        "code": "E_RENDER_INCOMPLETE",
+        "severity": "error",
+        "message": "按钮及结果须明确移动到底片抽屉",
+        "refs": [
+          "AC_ruler__proof/outcome/success/text",
+          "0"
+        ],
+        "trace": null,
+        "layer": "TEXT"
+      }
+    ],
+    "rejected_g6_variants": [
+      {
+        "slot": "SC_ruler/first_visit",
+        "variant_index": 0,
+        "text": "遮光帘道里垂着双层黑布帘。帘缝漏进一道细光，有人正用布条把漏光处一圈圈缠紧。布条尾端垂在帘边，缠布的手没有停。"
+      },
+      {
+        "slot": "AC_ruler__proof/outcome/success/text",
+        "variant_index": 0,
+        "text": "沿遮光帘道走到 底片抽屉，帘布把灯影压成一道细线。"
+      }
+    ],
+    "rejected_g6_journals": {}
+  },
+  {
+    "gate": "G1/S1",
+    "elapsed_ms": 515515,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "每格都须填至少两字的可见 detail，reason 以 value+detail 起首，claim 与绑定事实逐项写同一短句，同属性标的可用顿号合写",
+        "refs": [
+          "KN_cuff",
+          "FC_cuff"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_s1_observations": [
+      {
+        "question": "CP_crop",
+        "knowledge": "KN_cuff",
+        "criterion": "残衣袖口墨月牙",
+        "claim": "残衣袖口墨月牙。铜片、陶片画面袖口有墨月牙，银片画面袖口无墨月牙。",
+        "cells": {
+          "铜片": {
+            "relation": "compatible",
+            "reason": "铜片有墨月牙",
+            "detail": "有墨月牙"
+          },
+          "银片": {
+            "relation": "contradiction",
+            "reason": "银片无墨月牙",
+            "detail": "无墨月牙"
+          },
+          "陶片": {
+            "relation": "compatible",
+            "reason": "陶片有墨月牙",
+            "detail": "有墨月牙"
+          }
+        },
+        "facts": {
+          "FC_cuff": "残衣袖口墨月牙。铜片、陶片画面袖口有墨月牙，银片画面袖口无墨月牙；无墨月牙者影片不合。"
+        }
+      }
+    ],
+    "s1_title": "回印院的空名"
+  },
+  {
+    "gate": "G1/S1",
+    "elapsed_ms": 1092354,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "每格都须填至少两字的可见 detail，reason 以 value+detail 起首，claim 与绑定事实逐项写同一短句，同属性标的可用顿号合写",
+        "refs": [
+          "KN_holes",
+          "FC_holes"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_s1_observations": [
+      {
+        "question": "CP_bag",
+        "knowledge": "KN_holes",
+        "criterion": "袋口左孔起毛",
+        "claim": "袋口左孔起毛。灰袋、白袋袋口左孔起毛，蓝袋袋口右孔起毛。",
+        "cells": {
+          "灰袋": {
+            "relation": "compatible",
+            "reason": "灰袋左孔起毛，与观察一致",
+            "detail": "左孔起毛"
+          },
+          "蓝袋": {
+            "relation": "contradiction",
+            "reason": "蓝袋右孔起毛，与观察相反",
+            "detail": "右孔起毛"
+          },
+          "白袋": {
+            "relation": "compatible",
+            "reason": "白袋左孔起毛，与观察一致",
+            "detail": "左孔起毛"
+          }
+        },
+        "facts": {
+          "FC_holes": "袋口左孔起毛。灰袋、白袋袋口左孔起毛，蓝袋袋口右孔起毛。"
+        }
+      }
+    ],
+    "s1_title": "回廊替影"
+  },
+  {
+    "gate": "G1/S1",
+    "elapsed_ms": 2195284,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "每格都须填至少两字的可见 detail，reason 以 value+detail 起首，claim 与绑定事实逐项写同一短句，同属性标的可用顿号合写",
+        "refs": [
+          "KN_cuff",
+          "FC_cuff"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_s1_observations": [
+      {
+        "question": "CP_crop",
+        "knowledge": "KN_cuff",
+        "criterion": "袖口三枚暗扣",
+        "claim": "袖口三枚暗扣。蓝片、白片袖口三枚暗扣，灰片袖口两枚暗扣。",
+        "cells": {
+          "灰片": {
+            "relation": "contradiction",
+            "reason": "灰片两枚暗扣，少一枚。",
+            "detail": "两枚暗扣"
+          },
+          "蓝片": {
+            "relation": "compatible",
+            "reason": "蓝片三枚暗扣，同数。",
+            "detail": "三枚暗扣"
+          },
+          "白片": {
+            "relation": "compatible",
+            "reason": "白片三枚暗扣，同数。",
+            "detail": "三枚暗扣"
+          }
+        },
+        "facts": {
+          "FC_cuff": "袖口三枚暗扣。蓝片、白片袖口三枚暗扣，灰片袖口两枚暗扣。"
+        }
+      }
+    ],
+    "s1_title": "回廊留名馆"
+  },
+  {
+    "gate": "G1/S1",
+    "elapsed_ms": 2471903,
+    "codes": [
+      "E_CP_UNINFERABLE"
+    ],
+    "issues": [
+      {
+        "code": "E_CP_UNINFERABLE",
+        "severity": "error",
+        "message": "每格都须填至少两字的可见 detail，reason 以 value+detail 起首，claim 与绑定事实逐项写同一短句，同属性标的可用顿号合写",
+        "refs": [
+          "KN_seam",
+          "FC_seam"
+        ],
+        "trace": null,
+        "layer": "V4"
+      }
+    ],
+    "rejected_s1_observations": [
+      {
+        "question": "CP_bag",
+        "knowledge": "KN_seam",
+        "criterion": "底缝留有红蜡",
+        "claim": "底缝留有红蜡。灰布袋、白布袋底缝留有红蜡，蓝布袋底缝无蜡。",
+        "cells": {
+          "灰布袋": {
+            "relation": "compatible",
+            "reason": "灰布袋底缝红蜡，与留样相符。",
+            "detail": "底缝红蜡"
+          },
+          "蓝布袋": {
+            "relation": "contradiction",
+            "reason": "蓝布袋底缝无蜡，与留样不符。",
+            "detail": "底缝无蜡"
+          },
+          "白布袋": {
+            "relation": "compatible",
+            "reason": "白布袋底缝红蜡，与留样相符。",
+            "detail": "底缝红蜡"
+          }
+        },
+        "facts": {
+          "FC_seam": "底缝留有红蜡。灰布袋、白布袋底缝留有红蜡，蓝布袋底缝无蜡。"
+        }
+      }
+    ],
+    "s1_title": "环廊补相"
+  }
+]

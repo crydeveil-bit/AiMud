@@ -1,0 +1,93 @@
+{
+  "run_id": "live_v4_medium_s1",
+  "provider": "opencode-go (https://opencode.ai/inference/go/openai/v1)",
+  "model_id": "deepseek-v4.1-flash (DeepSeek V4.1 Flash 1214)",
+  "commits": [
+    "7a09d41 (seg 1-2)",
+    "1237d4a (seg 3)"
+  ],
+  "segments": [
+    {
+      "segment": 1,
+      "status": "failed",
+      "stage": "G1",
+      "code": "AdapterError",
+      "wall_ms": 32597,
+      "retries": 0,
+      "by_layer": {
+        "G1": {
+          "attempts": 1,
+          "ok": 0,
+          "error": 1,
+          "schema_retry": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "cache_read_tokens": 0,
+          "cost_usd": 0.0,
+          "latency_ms": 32425,
+          "cache_hit_rate": 0.0,
+          "avg_tps": 0.0
+        }
+      }
+    },
+    {
+      "segment": 2,
+      "status": "failed",
+      "stage": "G6",
+      "code": "E_RENDER_INCOMPLETE",
+      "wall_ms": 1395162,
+      "retries": 12,
+      "by_layer": {
+        "G1": {
+          "attempts": 2,
+          "ok": 2,
+          "error": 0,
+          "schema_retry": 0,
+          "input_tokens": 9994,
+          "output_tokens": 68678,
+          "cache_read_tokens": 4864,
+          "cost_usd": 0.04199,
+          "latency_ms": 591819,
+          "cache_hit_rate": 0.4867,
+          "avg_tps": 116.0
+        },
+        "G6": {
+          "attempts": 30,
+          "ok": 30,
+          "error": 0,
+          "schema_retry": 0,
+          "input_tokens": 304038,
+          "output_tokens": 213660,
+          "cache_read_tokens": 106368,
+          "cost_usd": 0.158166,
+          "latency_ms": 2148972,
+          "cache_hit_rate": 0.3499,
+          "avg_tps": 99.4
+        }
+      }
+    },
+    {
+      "segment": 3,
+      "status": "failed",
+      "stage": "G1",
+      "code": "E_CP_UNINFERABLE",
+      "wall_ms": 2471915,
+      "retries": 12,
+      "by_layer": {
+        "G1": {
+          "attempts": 4,
+          "ok": 4,
+          "error": 0,
+          "schema_retry": 0,
+          "input_tokens": 20017,
+          "output_tokens": 149353,
+          "cache_read_tokens": 19712,
+          "cost_usd": 0.089717,
+          "latency_ms": 2471570,
+          "cache_hit_rate": 0.9848,
+          "avg_tps": 60.4
+        }
+      }
+    }
+  ]
+}
