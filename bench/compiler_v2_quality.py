@@ -6,13 +6,15 @@ from collections import Counter
 from pathlib import Path
 
 from aimud.archetypes import get_plugin
+from aimud.contracts.archetypes.investigation import derivable
 from aimud.contracts.config import MEDIUM_SCALE, release_metrics_config
-from aimud.contracts.enums import ScaleTier
+from aimud.contracts.effects import MoveTo
+from aimud.contracts.enums import EndingType, ScaleTier
 from aimud.contracts.freeze import load_frozen
 from aimud.contracts.ids import REQUIREMENT_TAG_IDS
 from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, HeirSpec, World
 from aimud.contracts.play import load_play_package, project_for_play
-from aimud.contracts.state import build_index
+from aimud.contracts.state import build_index, knowledge_set
 from aimud.meta import create_profile
 from aimud.orchestrator.checkpoints import read_publication
 from aimud.sim import check
@@ -21,6 +23,57 @@ from aimud.text_gates.reading_probe import compare_notes, measure_navigation, pr
 from aimud.validator import check_menu_plan, validate
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def movement_cost(sc, idx, graph):
+    """按 M2 拓扑顺序找全证答对的最短路，另算不走调查兼移动按钮的步数。"""
+    data = sc.structure.archetype_data
+    answers = {
+        c.action: (1 << n, cp, c.is_correct)
+        for n, cp in enumerate(data.choice_points)
+        for c in cp.candidates
+    }
+    complete = (1 << len(data.choice_points)) - 1
+    wins = {e.id for e in sc.endings if e.type == EndingType.true_end}
+    moves = {
+        (a.id, outcome)
+        for s in sc.scenes
+        for a in s.actions
+        if "investigate" in a.tags
+        for outcome, block in a.outcomes
+        if any(isinstance(e, MoveTo) and e.scene != s.id for e in block.effects)
+    }
+    # 每个答题历史分别保留从未走过组合行动，以及已经走过的最优代价。
+    pending = {graph.entry_keys[0][1]: {(0, False): (0, 0)}}
+    goals = []
+    for key in graph.keys():  # noqa: SIM118
+        if not (costs := pending.pop(key, None)):
+            continue
+        known = derivable(data, knowledge_set(idx, graph.state(key)))
+        for edge in graph.edges(key):
+            if edge.fault or edge.target is None:
+                continue
+            bit = 0
+            if edge.action in answers:
+                bit, question, correct = answers[edge.action]
+                if not correct or not set(question.infer_from) <= known:
+                    continue
+            movement = (edge.action, edge.outcome) in moves
+            for (mask, _), (steps, count) in costs.items():
+                price = (steps + 1, count + int(movement))
+                if edge.ended:
+                    if edge.ended in wins and mask | bit == complete:
+                        goals.append(price)
+                    continue
+                table = pending.setdefault(edge.target, {})
+                state = (mask | bit, bool(price[1]))
+                table[state] = min(price, table.get(state, price))
+    if pending:
+        raise ValueError("状态图未按拓扑顺序遍历")
+    return dict(
+        shortest_steps_and_combined=min(goals, default=None),
+        without_combined=min((s for s, m in goals if not m), default=None),
+    )
 
 
 def measure(folder: Path, catalog: Catalog, runs: int):
@@ -78,6 +131,7 @@ def measure(folder: Path, catalog: Catalog, runs: int):
         m3_passed=m3.passed,
         mechanical=dict(m3.stats),
         analysis=audit,
+        movement=movement_cost(sc, idx, graph),
         checks_by_ability=matrix,
         reading=reading,
         navigation=dict(
