@@ -16,6 +16,7 @@ from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, HeirSpec, World
 from aimud.contracts.play import load_play_package, project_for_play
 from aimud.contracts.state import build_index, knowledge_set
 from aimud.meta import create_profile
+from aimud.meta.keys import local_key
 from aimud.orchestrator.checkpoints import read_publication
 from aimud.sim import check
 from aimud.text_gates.player_audit import player_paths
@@ -85,7 +86,8 @@ def measure(folder: Path, catalog: Catalog, runs: int):
         raise ValueError("当前发布未完成冻结")
     frozen = load_frozen(files["frozen.json"].decode(), catalog=catalog)
     package = load_play_package(files["play.json"].decode(), catalog=catalog)
-    if package != project_for_play(frozen):
+    key = local_key() if package.settlement else None
+    if package != project_for_play(frozen, settlement_key=key):
         raise ValueError("发行包与冻结件投影不一致")
     sc = frozen.scenario
     if sc.meta.scale != ScaleTier.medium:
@@ -122,7 +124,7 @@ def measure(folder: Path, catalog: Catalog, runs: int):
         proficiency=(2, 2, 2, 2, 1, 1, 1, 1),
     )
     profile = create_profile(world, heir, config).profiles[0]
-    navigator = measure_navigation(package, profile, catalog, config, runs=runs)
+    navigator = measure_navigation(package, profile, catalog, config, runs=runs, settlement_key=key)
     return dict(
         source=frozen.sha256,
         states=graph.state_count,

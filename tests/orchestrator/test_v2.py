@@ -7,18 +7,23 @@ from pathlib import Path
 import pytest
 
 from aimud.contracts import issues
+from aimud.contracts.config import MEDIUM_SCALE, release_metrics_config
 from aimud.contracts.meta import DEFAULT_META_CONFIG as CONFIG
 from aimud.contracts.meta import HeirSpec, World
 from aimud.contracts.pipeline import GenSpec, extract_text_bundle
 from aimud.contracts.play import project_for_play
 from aimud.contracts.scenario import Scenario
+from aimud.contracts.state import build_index
 from aimud.llm import FakeLLMClient
-from aimud.meta import create_profile
+from aimud.meta import create_profile, settle
+from aimud.meta.keys import local_key
 from aimud.orchestrator import compile_scenario, run_batch
 from aimud.orchestrator.__main__ import _arguments
 from aimud.orchestrator.diagnostics import replay as audit
 from aimud.runtime.loader import load_scenario
-from aimud.runtime.replay import advance, make_run_id, new_run, replay
+from aimud.runtime.replay import advance, advance_verified, make_run_id, new_run, replay
+from aimud.text_gates.player_audit import player_paths
+from aimud.validator import InvestigationPlugin, validate
 from compiler.sample import CATALOG, SPEC, respond
 from planner.test_semantic import offline_semantic
 
@@ -147,11 +152,14 @@ class Offline:
 
 def play_to_end(root, result, client):
     package = load_scenario(root / "play.json")
-    assert package == result.package == project_for_play(result.frozen)
+    medium = result.frozen.scenario.meta.scale == "medium"
+    key = local_key() if medium else None
+    assert (package.settlement is not None) == medium
+    assert package == result.package == project_for_play(result.frozen, settlement_key=key)
     assert package.source_sha256 == result.frozen.sha256
     public = package.model_dump_json()
-    for key in ("truth", "archetype_data", "intent", "plausible_because", "is_correct", "cells"):
-        assert f'"{key}":' not in public
+    for field in ("truth", "archetype_data", "intent", "plausible_because", "is_correct", "cells"):
+        assert f'"{field}":' not in public
     world = World(
         rules_version=CONFIG.version,
         catalog_version=CATALOG.version,
@@ -223,10 +231,54 @@ def test_v2_full_runtime(tmp_path, scale, acts):
         assert any(e.get("codes") == [issues.M_BLIND_INFERENCE_FAIL] for e in events)
         assert sum(e.get("hit", False) for e in events if e.get("prompt") == "M12a/blind.v1") == 18
     play_to_end(root, result, client)
+    if acts == 3:
+        _check_generated_settlement(result)
     if acts == 1:
         resume = FakeLLMClient([])
         same = compile_scenario(spec, llm_client=resume, **options)
         assert same.package == result.package and not resume.calls
+
+
+def _check_generated_settlement(result):
+    """从实际生成的 M2 图找三个见证，再用纯发行包重放，不依赖归档行动名。"""
+    sc, package = result.frozen.scenario, result.package
+    metrics = release_metrics_config(sc.meta.scale, sc.meta.difficulty, CONFIG.version)
+    report, graph = validate(sc, MEDIUM_SCALE, metrics, InvestigationPlugin(MEDIUM_SCALE), CATALOG)
+    assert report.passed and graph is not None
+    paths = player_paths(sc, build_index(sc), graph)["paths"]
+    world = World(
+        profiles=[],
+        rules_version=CONFIG.version,
+        catalog_version=CATALOG.version,
+        library_sha256="0" * 64,
+    )
+    spec = HeirSpec(profile_id="p", name="孟", created_at=NOW, proficiency=(2, 2, 2, 2, 1, 1, 1, 1))
+    player = create_profile(world, spec, CONFIG).profiles[0]
+    args = package, CATALOG, CONFIG
+    for path, tier, points in (
+        ("all_proven", "perfect", 160),
+        ("all_mid_wrong_with_proof", "recovered", 80),
+        ("zero_knowledge", "guess", 0),
+    ):
+        save = new_run(player, *args, run_id=make_run_id(package), oracle_seed=7, saved_at=NOW)
+        session = replay(save, *args)
+        for action in paths[path]:
+            session = advance_verified(session, *args, action, saved_at=NOW)
+        locked = player.model_copy(update={"active_run": save.run_id})
+        fresh = world.model_copy(update={"profiles": [locked]})
+        updated, row = settle(
+            fresh,
+            session.save,
+            *args,
+            abandon=False,
+            settled_at=NOW,
+            heir=None,
+            settlement_key=local_key(),
+        )
+        assert (row.clear_tier, row.points_earned) == (tier, points)
+        assert (bool(updated.first_clears), bool(updated.main_arc), bool(updated.codex)) == (
+            tier == "perfect",
+        ) * 3
 
 
 def test_engine_isolation_and_cli(tmp_path):

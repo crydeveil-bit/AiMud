@@ -87,6 +87,7 @@ from aimud.contracts.state import build_index
 from aimud.contracts.truth import Truth
 from aimud.critic import review_with_stats
 from aimud.llm import StructuredOutputError
+from aimud.meta.keys import local_key
 from aimud.orchestrator.checkpoints import Checkpoints, publish, run_directory
 from aimud.orchestrator.diagnostics import route
 from aimud.orchestrator.meter import Meter
@@ -246,6 +247,7 @@ class _Run:
         workers: int = 1,
         engine: Engine = "legacy",
     ):
+        self.settlement_key: bytes | None = None
         self.engine = engine
         if not 1 <= workers <= 8:
             raise ValueError("并发度应在 1..8 之间")
@@ -1235,7 +1237,9 @@ class _Run:
                 retries=self.retries,
             )
             frozen = freeze(scenario, provenance, catalog=self.catalog)
-            package = project_for_play(frozen)
+            if scenario.meta.scale == ScaleTier.medium and self.settlement_key is None:
+                raise ScenarioLoadError(codes.E_VERSION_LOCK, "中档发行缺少结算密钥")
+            package = project_for_play(frozen, settlement_key=self.settlement_key)
         result = CompileResult(
             run_id=self.run_id,
             seed=self.spec.seed,
@@ -1296,6 +1300,8 @@ def compile_scenario(
     store.archive_outputs()
     run = _Run(spec, catalog, llm_client, run_id, store, workers, engine)
     try:
+        if spec.scale == ScaleTier.medium:
+            run.settlement_key = local_key(create=True)
         return run.execute(banned_structural)
     except BudgetLimitExceeded:
         return run.finish("budget_aborted", "budget_abort", "编译预算已耗尽")

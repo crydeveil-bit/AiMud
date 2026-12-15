@@ -14,6 +14,7 @@ from pathlib import Path
 from statistics import mean, quantiles
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from unittest.mock import patch
 from uuid import uuid4
 
 from aimud.compiler.planner.gates import _peak
@@ -380,11 +381,9 @@ def main():
     args = parser.parse_args()
     with TemporaryDirectory(prefix="medium-") as directory:
         key = "AIMUD_OFFLINE_" + uuid4().hex
-        os.environ[key] = uuid4().hex
-        try:
+        env = {key: uuid4().hex, "AIMUD_SETTLEMENT_KEY_FILE": str(Path(directory) / "issuer.key")}
+        with patch.dict(os.environ, env):
             result = measure(Path(directory), key, args.stress)
-        finally:
-            del os.environ[key]
     body = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.write_text(body, encoding="utf-8", newline="\n")
