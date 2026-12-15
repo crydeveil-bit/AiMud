@@ -11,6 +11,7 @@ from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g1_truth import _validate_truth
 from aimud.compiler.planner.capacity import Capacity
 from aimud.compiler.planner.criteria import check_criteria
+from aimud.compiler.planner.fixtures import four_acts
 from aimud.compiler.planner.intent import Candidate, Intent, Question, support_sets, validate_intent
 from aimud.compiler.planner.program import Doc
 from aimud.contracts import issues
@@ -31,28 +32,34 @@ from aimud.contracts.scenario import Scenario
 from aimud.contracts.text import NarrationSeed
 from aimud.contracts.truth import Truth
 from aimud.llm import load_prompt
+from aimud.text_gates.narrative import check_places
 
 _FIXTURES = Path(__file__).resolve().parents[4] / "fixtures"
 
 
 class Semantic(ContractModel):
-    """编译期私有。每幕一小组素材，作者无需展开全部场景和行动。"""
+    """编译期私有。场景按幕内位置绑定，兼容历史素材表。"""
 
     title: NarrationSeed
     truth: Truth
     intent: Intent
     goals: dict[ActId, NarrationSeed]
-    scenes: dict[ActId, Annotated[list[NarrationSeed], Field(min_length=2, max_length=5)]]
+    scenes: dict[ActId, Annotated[list[NarrationSeed], Field(min_length=2, max_length=64)]]
     endings: dict[EndingId, NarrationSeed]
 
 
-def load_module(spec: GenSpec) -> StructuralScenario:
+def load_module(spec: GenSpec, *, acts: int | None = None) -> StructuralScenario:
     """读取受信任的模块原件。仅用其机械容量和槽分布，绝不将原剧本交给模型。"""
+    allowed = (1,) if spec.scale == ScaleTier.small else (3, 4)
+    if acts is not None and (type(acts) is not int or acts not in allowed):
+        raise GateError(issues.E_DIM_LIMIT, "所选幕数与规模不符", str(acts))
     if spec.scale == ScaleTier.small:
         path = _FIXTURES / "compiler_v2/postoffice.structural.json"
         return StructuralScenario.model_validate_json(path.read_bytes())
     path = _FIXTURES / "handwritten_medium/scenario.json"
-    return strip_texts(Scenario.model_validate_json(path.read_bytes()))
+    base = Scenario.model_validate_json(path.read_bytes())
+    # 四幕分出独立末幕与换幕时钟。默认三幕不随 seed 或存档恢复发生变化。
+    return strip_texts(four_acts(base) if acts == 4 else base)
 
 
 def capacity_digest(options: tuple[Capacity, ...]) -> str:
@@ -87,6 +94,38 @@ def _brief(module: StructuralScenario, options: tuple[Capacity, ...]) -> Doc:
     return {
         "space_families": [c.family for c in options],
         "acts": [a.id for a in module.structure.acts],
+        "rooms": {
+            a.id: [
+                next(
+                    (
+                        cp.id
+                        for cp in module.structure.archetype_data.choice_points
+                        if cp.scene == s.id
+                    ),
+                    None,
+                )
+                for s in module.scenes
+                if s.act == a.id
+            ]
+            for a in module.structure.acts
+        },
+        "timeouts": {
+            a.id: [
+                eff.ending
+                for t in a.clock.ticks
+                if t.tick == a.time.ticks
+                for ev in module.events
+                if ev.id in t.events
+                for eff in ev.effects
+                if eff.type == "end_scenario"
+            ]
+            for a in module.structure.acts
+        },
+        "material_acts": {
+            k.id: k.act
+            for k in module.qualities.knowledge
+            if any(k.id in keys for keys in materials.values())
+        },
         "fact_ids": [f.id for f in module.truth.facts],
         "summary_of": {k.id: k.summary_of for k in module.qualities.knowledge if k.summary_of},
         "ending_types": {e.id: e.type for e in module.endings},
@@ -136,7 +175,17 @@ def generate_semantic(
     )
     # 失败的创作不写检查点，编排器按原因回喂。缓存命中时重新绑定仍执行同一套检查。
     bind_semantic(module, response.parsed, spec, card.content)
+    if spec.scale == ScaleTier.medium:
+        check_room_table(module, response.parsed)
     return envelope("G1", response.parsed, semantic_parents(card, module, options), response)
+
+
+def check_room_table(module: StructuralScenario, semantic: Semantic) -> None:
+    for a in module.structure.acts:
+        expected = sum(s.act == a.id for s in module.scenes)
+        if len(semantic.scenes.get(a.id, ())) != expected:
+            raise GateError(issues.E_REF_MISSING, f"本幕需要逐场 {expected} 份独立布景", a.id)
+    check_places([seed for rows in semantic.scenes.values() for seed in rows])
 
 
 def planning_intent(module: StructuralScenario, intent: Intent) -> Intent:
@@ -229,6 +278,8 @@ def _ordinary(effects: list[Doc], place: str, index: int) -> str:
                 notes.append("调查" + effect["k"])
             case "move_to" | "enter_interrupt":
                 notes.append("前往" + effect["scene"])
+            case "advance_act":
+                notes.append("转入下一幕" + effect["act"])
             case "exit_interrupt":
                 notes.append("回到先前的地方")
             case "take_item" | "give_item":
@@ -238,15 +289,19 @@ def _ordinary(effects: list[Doc], place: str, index: int) -> str:
     return "，".join(notes) or f"留意周围的细节 {index + 1}，{place}"
 
 
-def _narrate(body: Doc, semantic: Semantic, labels: dict[str, tuple[str, Candidate]]) -> None:
+def _narrate(
+    body: Doc, semantic: Semantic, labels: dict[str, tuple[str, Candidate]], *, named: bool
+) -> None:
     notes = {k["id"]: k["note"] for k in body["qualities"]["knowledge"]}
+    rooms = {act: iter(rows) for act, rows in semantic.scenes.items()}
     for i, room in enumerate(body["scenes"]):
         motifs = semantic.scenes[room["act"]]
-        place = motifs[i % len(motifs)]
+        place = next(rooms[room["act"]]) if named else motifs[i % len(motifs)]
         _seeds(room["text"]["first_visit"], place)
         _seeds(room["text"]["revisit"], "重访，" + place)
         for j, action in enumerate(room["actions"]):
             choice = labels.get(action["id"])
+            seeds = []
             for _, block in action["outcomes"]:
                 if choice:
                     ask, candidate = choice
@@ -254,13 +309,18 @@ def _narrate(body: Doc, semantic: Semantic, labels: dict[str, tuple[str, Candida
                     narration = candidate.consequence
                 else:
                     label = narration = _ordinary(block["effects"], place, j)
+                    if named and not block["effects"]:
+                        label = narration = (
+                            "等待，时间流逝" if action["time_cost"] else "免费查看本地布景"
+                        )
                     # 观察内容只传给取得它的结果，不能提前泄露到行动标签。
                     for effect in block["effects"]:
                         if effect["type"] == "grant_knowledge":
                             narration += " " + notes[effect["k"]]
-                _seeds(action["label"], label)
+                seeds.append(label)
                 _seeds(block["text"], narration)
                 block["narration_seed"] = narration
+            _seeds(action["label"], seeds[0] if len(set(seeds)) == 1 else "尝试调查，不预告成败")
     for act in body["structure"]["acts"]:
         act["goal_seed"] = semantic.goals[act["id"]]
     for ending in body["endings"]:
@@ -280,6 +340,9 @@ def bind_semantic(
     module: StructuralScenario, semantic: Semantic, spec: GenSpec, card: SeedCard
 ) -> StructuralScenario:
     """只重写语义槽。供证、条件、候选后果、入口与时窗交给 B 重新求解。"""
+    named = any("｜" in s for rows in semantic.scenes.values() for s in rows)
+    if named:
+        check_room_table(module, semantic)
     _validate_truth(semantic.truth, spec)
     if module.codex_entries and not semantic.truth.agenda.strip():
         raise GateError(issues.E_SEED_EMPTY, "truth.agenda 将用作档案叙事种子，须写明异常的目的")
@@ -312,15 +375,21 @@ def bind_semantic(
         flag["note"] = "已经作答"
     for progress in qualities["progress"]:
         progress["note"] = "已查验现场"
+    # 旧版无房名的题表把钥匙与精神侵蚀约定为通用称谓。只处理相应绑定，
+    # 不再凭道具总数把其他库存叫作钥匙，或把其他角色态度写成精神代价。
+    keys = {h.grants_item for h in module.structure.entry_hooks if h.requires_tag == "TG_key"}
     for item in qualities["items"]:
-        if not item["exportable"]:
+        if not named and not item["exportable"] and item["id"] in keys:
             item["name"] = "备用钥匙"
         item["note"] = item["name"]
     for tier in qualities["tiered"]:
-        tier["note"] = "记忆逐渐模糊"
+        if not named and tier["meta_binding"] == "erosion" and tier["cost_class"] == "CC_mind":
+            tier["note"] = "记忆逐渐模糊"
+        else:
+            tier["note"] = "、".join(t["name"] for t in tier["tiers"])
     for codex in body["codex_entries"]:
         codex.update(seed=semantic.truth.agenda, world_anchors=spec.world_anchors)
-    _narrate(body, semantic, labels)
+    _narrate(body, semantic, labels, named=named)
     bound = StructuralScenario.model_validate(body)
     proofs = validate_intent(semantic.intent, bound)
     prefs = spec.content_prefs

@@ -36,6 +36,7 @@ class TextFocus:
     slots: set[Slot] = field(default_factory=set)
     targets: ChoiceTargets = field(default_factory=dict)
     criteria: dict[str, list[str]] = field(default_factory=dict)
+    evidence: dict[str, list[dict[str, str]]] = field(default_factory=dict)
     diagnostics: dict[str, object] = field(default_factory=dict)
     mentions: set[Slot] = field(default_factory=set)
     spoilers: set[Slot] = field(default_factory=set)
@@ -51,7 +52,7 @@ def _grant_outcomes(
     visible: dict[str | None, set[str]],
     focus: TextFocus,
 ) -> None:
-    """共享笔记只联动直接授证、实际可见且获同一事实许可的结果变体。"""
+    """笔记只联动直接授证、实际可见且获同一事实许可的结果变体。"""
     samples = {
         (u.slot, u.variant_index): u.min_knowledge for u in analysis.text_usage if u.state_count
     }
@@ -81,6 +82,17 @@ def _grant_outcomes(
                         outcomes.extend(
                             dict(knowledge=k, slot=slot, variant_index=i) for k in sorted(linked)
                         )
+    owners = build_index(sc).owner_act
+    for ev in sc.events:
+        granted = {e.k for e in ev.effects if isinstance(e, GrantKnowledge)} & facts.keys()
+        for i in range(len(ev.text)):
+            key = (ev.id + "/text", i)
+            linked = granted.intersection(samples.get(key, ()), visible[owners[ev.id]])
+            if linked and key not in focus.slots:
+                focus.linked[key] = linked
+                outcomes.extend(
+                    dict(knowledge=k, slot=key[0], variant_index=i) for k in sorted(linked)
+                )
     if outcomes:
         focus.diagnostics["grant_outcomes"] = outcomes
 
@@ -139,11 +151,8 @@ def _questions(
         if cp.id not in labels_only:
             journals.update(k for k, refs in sources.items() if refs)
     focus.slots.update((k + "/journal", 0) for k in journals)
-    shared_journals = {
-        k for k in journals if sum(k in w.knowledge_ids for w in witnesses.values()) > 1
-    }
-    if shared_journals:
-        _grant_outcomes(sc, analysis, contracts, shared_journals, visible, focus)
+    if journals:
+        _grant_outcomes(sc, analysis, contracts, journals, visible, focus)
     questions, shared = [], []
     for cp in data.choice_points:
         w = witnesses[cp.id]
@@ -236,7 +245,17 @@ def text_focus(
                 return None
             for slot, i, quote in mentions:
                 action = slot.partition("/")[0] if "/outcome/" in slot else ""
-                labels = _buttons(sc, analysis, ref, action)
+                if slot.startswith("EV_"):
+                    if analysis is None or not any(
+                        analysis.state(k).scene == ref
+                        and any(slot.partition("/")[0] in e.events_fired for e in analysis.edges(k))
+                        for k in analysis.keys()  # noqa: SIM118
+                    ):
+                        return None
+                    labels = []
+                    focus.joint = True
+                else:
+                    labels = _buttons(sc, analysis, ref, action)
                 focus.slots.add((slot, i))
                 focus.slots.update(labels)
                 focus.mentions.add((slot, i))
@@ -341,6 +360,12 @@ def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) 
         for a in scene.actions
         for result, block in a.outcomes
     }
+    grants.update(
+        {
+            e.id + "/text": [x.k for x in e.effects if isinstance(x, GrantKnowledge)]
+            for e in sc.events
+        }
+    )
     knowledge = {k.id: k for k in sc.qualities.knowledge}
     required = key_knowledge(sc)
     for row in target["slots"]:
@@ -372,7 +397,7 @@ def text_target(
     content_prefs: Sequence[str],
 ) -> tuple[dict[str, Any], set[Slot]]:
     """用当前原文和硬门禁词表复算命中，不复制 issue.message 或自由模型意见。"""
-    target = repair_target(sc, analysis, contracts, focus.slots.union(focus.linked))
+    target = repair_target(sc, analysis, contracts, focus.slots.union(focus.linked), focus.evidence)
     if focus.spoilers:
         _spoiler_context(sc, target, focus.spoilers)
     allowed: set[Slot] = set()
@@ -382,6 +407,16 @@ def text_target(
             if "knowledge" in row
             else (row["slot"], row["variant_index"])
         )
+        if focus.evidence and (
+            rows := [
+                r
+                for journal in (
+                    [row["knowledge"]] if "knowledge" in row else sorted(focus.linked.get(key, ()))
+                )
+                for r in focus.evidence.get(journal, [])
+            ]
+        ):
+            row["evidence_rows"] = rows
         if key in focus.mentions:
             row["check_interaction"] = True
         if "knowledge" in row and row["knowledge"] in focus.criteria:

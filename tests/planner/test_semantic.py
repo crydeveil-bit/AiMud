@@ -31,6 +31,7 @@ def offline_semantic(spec: GenSpec, *, alternate: bool = False) -> dict:
         module, intent = alternate_post(module)
     else:
         intent = load_intent(n)
+    chars = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥春夏秋冬东南西北风霜雨雪"
     return {
         "title": "交接簿" if alternate else module.meta.title,
         "truth": module.truth.model_dump(mode="json"),
@@ -39,7 +40,13 @@ def offline_semantic(spec: GenSpec, *, alternate: bool = False) -> dict:
             a.id: q.ask for a, q in zip(module.structure.acts, intent.questions, strict=False)
         },
         "scenes": {
-            a.id: ["长柜上压着半张纸。", "走廊灯下的几排木凳空着。", "窗前的桌边还留着一杯水。"]
+            a.id: [
+                f"{chars[i]}室｜{chars[i]}纹门灯｜木凳下压着{chars[i]}字票。"
+                for i, s in enumerate(module.scenes)
+                if s.act == a.id
+            ]
+            if n > 1
+            else ["长柜上压着半张纸。", "走廊灯下的几排木凳空着。", "窗前的桌边还留着一杯水。"]
             for a in module.structure.acts
         },
         "endings": {

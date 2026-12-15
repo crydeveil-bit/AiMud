@@ -209,7 +209,15 @@ def _scene(sc: StructuralScenario, scene: DraftScene) -> tuple[SceneContract, Sc
         budgets=budget,
         interactables=[],
         expected_entry=scene.text.first_visit[-1].seed,
-        tone_beat=ToneBeat.setup,
+        tone_beat=(
+            ToneBeat.collapse
+            if any(cp.stage == "final" for cp in choices)
+            else ToneBeat.reveal
+            if choices
+            else ToneBeat.unease
+            if duties
+            else ToneBeat.setup
+        ),
     )
     return contract, part
 

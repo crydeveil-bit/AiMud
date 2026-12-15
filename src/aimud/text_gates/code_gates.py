@@ -9,7 +9,6 @@ from aimud.contracts.issues import Issue
 from aimud.contracts.pipeline import ContentPrefs, SceneContract
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import ScenarioIndex
-from aimud.contracts.text import text_slot_id
 from aimud.validator.text_checks import _slots, text_checks
 
 # style-guide.md v1.0 §2.1。没有显式豁免时，不能仅凭引号或实体名称跳过检查。
@@ -84,24 +83,29 @@ def _coverage(
     analysis: Analysis,
     contracts: Sequence[SceneContract] | Mapping[str, SceneContract],
 ) -> Iterator[Issue]:
-    # 通用行为标签不能指明实体。按本场景在真实菜单里出现过的标签匹配名称或别名。
-    used = {(u.slot, u.variant_index) for u in analysis.text_usage if u.state_count > 0}
-    labels = {
-        scene.id: [
-            variant.text
-            for action in scene.actions
-            for i, variant in enumerate(action.label)
-            if (text_slot_id("label", action.id), i) in used
-        ]
-        for scene in sc.scenes
-    }
+    # 同一入口下至少有一次真正可点，不能向另一个开局借按钮。具体时态另按屏审校。
+    rows = list(contracts.values() if isinstance(contracts, Mapping) else contracts)
+    wanted = {c.scene for c in rows if c.interactables}
+    if not wanted:
+        return
+    labels: dict[str, dict[object, set[str]]] = {scene: {} for scene in wanted}
+    for key in analysis.keys():  # noqa: SIM118
+        state = analysis.state(key)
+        if state.scene in wanted and not state.ended:
+            choices = [m.label for m in analysis.menu(key) if m.enabled]
+            for source in analysis.sources(key):
+                labels[state.scene].setdefault(source, set()).update(choices)
     names = {e.id: (e.name, *e.aliases) for e in sc.truth.entities}
-    for contract in contracts.values() if isinstance(contracts, Mapping) else contracts:
+    for contract in rows:
         for entity in dict.fromkeys(contract.interactables):
-            if not any(
-                name.strip() and name in label
-                for name in names.get(entity, ())
-                for label in labels.get(contract.scene, ())
+            screens = labels[contract.scene]
+            if not screens or not all(
+                any(
+                    name.strip() and name in label
+                    for name in names.get(entity, ())
+                    for label in menu
+                )
+                for menu in screens.values()
             ):
                 yield Issue(
                     code=issues.E_INTERACTABLE_UNCOVERED,

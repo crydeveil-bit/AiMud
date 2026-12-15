@@ -6,7 +6,7 @@ from typing import Any
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.effects import EndScenario
 from aimud.contracts.ids import local_scene_slug
-from aimud.contracts.pipeline import SceneContract
+from aimud.contracts.pipeline import SceneContract, extract_text_bundle, strip_texts
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import build_index
 from aimud.contracts.text import text_length
@@ -78,9 +78,13 @@ def repair_target(
     analysis: Analysis | None,
     contracts: Sequence[SceneContract],
     slots: set[tuple[str, int]],
+    evidence: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """仅取已定位的原文。逐槽收紧场景禁事实、词表和事实素材的并集。"""
     rules = slot_rules(sc, analysis)
+    from aimud.text_gates.narrative import enrich
+
+    enrich(sc, analysis, contracts, rules, evidence)
     owners = {s.id: s.id for s in sc.scenes}
     owners.update({a.id: s.id for s in sc.scenes for a in s.actions})
     owners.update({o.id: o.scene for o in sc.overlays})
@@ -122,6 +126,13 @@ def repair_target(
     }
     # 保留选项、结果和终止动作的因果关系。只读对照不进入补丁白名单。
     touched = {slot.partition("/")[0] for slot, _ in slots}
+    if analysis and any(e.id in touched for e in sc.endings):
+        from aimud.compiler.g6_context import bind_global, global_context
+
+        world = global_context(strip_texts(sc), analysis)
+        bound = bind_global({**world, "fixed_slots": []}, extract_text_bundle(sc))
+        target["entrances"] = {k: v for k, v in bound["entrances"].items() if k in touched}
+        target["ending_only"] = world["ending_only"]
     choices = {c.action for cp in sc.structure.archetype_data.choice_points for c in cp.candidates}
     endings = {e.id: [v.text for v in e.text] for e in sc.endings}
     context = {}

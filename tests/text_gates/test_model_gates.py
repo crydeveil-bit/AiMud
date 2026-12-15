@@ -18,6 +18,7 @@ from aimud.contracts.state import build_index
 from aimud.llm import FakeLLMClient, load_prompt
 from aimud.text_gates.interactions import grounded_mentions
 from aimud.text_gates.model_gates import run_model_gates
+from aimud.text_gates.reading import Reading
 from aimud.validator import validate
 
 
@@ -80,7 +81,9 @@ def test_light_reviews_and_issue_locations(acts, reject):
                 return {"undeclared": ["钟座", "钟座"]}
             return {"undeclared": []}
         assert request.prompt_version == spoiler and request.system_prompt == system_b
-        assert list(payload) == ["forbidden_facts", "items"]  # 批次共享的许可边界置于动态正文之前
+        assert (
+            next(iter(payload)) == "forbidden_facts" and list(payload)[-1] == "items"
+        )  # 批次共享的许可边界置于动态正文之前
         items = payload["items"]
         assert 1 <= len(items) <= 12
         assert [i["id"] for i in items] == list(range(len(items)))
@@ -125,8 +128,8 @@ def test_light_reviews_and_issue_locations(acts, reject):
     assert forbidden["航标在图上对齐了。值班室里有三面舷窗。"] == [all_facts[0], all_facts[3]]
     assert forbidden["值班室有三面舷窗，每面窗外都有人挥手。"] == all_facts
     assert forbidden["空钟仍在微微颤动。"] == all_facts
-    assert all(v.text not in forbidden for ending in sc.endings for v in ending.text)
-    assert all(k.journal not in forbidden for k in sc.qualities.knowledge)
+    assert all(v.text in forbidden for ending in sc.endings for v in ending.text)
+    assert all(k.journal in forbidden for k in sc.qualities.knowledge)
     assert forbidden["缆柱上有未干的盐渍。"] == all_facts
 
 
@@ -178,10 +181,21 @@ def test_spoiler_requires_both_minimum_and_visibility(acts):
         return {"flagged": []}
 
     found = run_model_gates(
-        sc, idx, samples, contracts=[], llm_client=FakeLLMClient(respond), run_id="scope"
+        sc,
+        idx,
+        samples,
+        reading=Reading(),
+        contracts=[],
+        llm_client=FakeLLMClient(respond),
+        run_id="scope",
     )
     assert found == []
-    assert sent == [
+    assert [
+        {"items": [{"id": 0, "text": item["text"]}], "forbidden_facts": batch["forbidden_facts"]}
+        for batch in sent
+        for item in batch["items"]
+        if item["slot"] in {"SC_c/first_visit", "EV_tide/text"}
+    ] == [
         {
             "items": [{"id": 0, "text": "航标在图上对齐了。值班室里有三面舷窗。"}],
             "forbidden_facts": ["石缆是真正的登船索。"],
@@ -196,9 +210,14 @@ def test_spoiler_requires_both_minimum_and_visibility(acts):
 def test_spoiler_batch_bounds_retry_and_order(acts, monkeypatch):
     sc, idx, _ = acts
     slot = SimpleNamespace(
-        name="SC_c/first_visit", act="AT_c", fixed_facts=None, texts=[str(i) for i in range(13)]
+        name="SC_c/first_visit",
+        act="AT_c",
+        limit=220,
+        fixed_facts=None,
+        texts=[str(i) for i in range(13)],
     )
     monkeypatch.setattr("aimud.text_gates.model_gates._slots", lambda *_: [slot])
+    monkeypatch.setattr("aimud.text_gates.guidance._slots", lambda *_: [slot])
     samples = SimpleNamespace(
         text_usage=[TextUsage(slot.name, i, 1, frozenset(), False) for i in range(13)]
     )
@@ -214,7 +233,13 @@ def test_spoiler_batch_bounds_retry_and_order(acts, monkeypatch):
         return {"flagged": [1] if req.attempt == 1 else [0]}
 
     found = run_model_gates(
-        sc, idx, samples, contracts=[], llm_client=FakeLLMClient(respond), run_id="batch"
+        sc,
+        idx,
+        samples,
+        reading=Reading(),
+        contracts=[],
+        llm_client=FakeLLMClient(respond),
+        run_id="batch",
     )
     assert sizes == [12, 1, 1]
     assert [i.refs for i in found] == [[slot.name, str(i)] for i in (0, 11, 12)]

@@ -1,7 +1,7 @@
 """G7 轻模型审校。代码确定场景范围、许可事实与问题引用，模型只审文本。"""
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from functools import lru_cache
 from itertools import batched
 from typing import Annotated, Literal
@@ -29,12 +29,14 @@ from aimud.contracts.state import ScenarioIndex
 from aimud.contracts.text import text_slot_id
 from aimud.llm import load_prompt
 from aimud.text_gates.dispatch import CallSite, at_call, ordered
+from aimud.text_gates.guidance import slot_rules
 from aimud.text_gates.interactions import MESSAGE_PREFIX, Passages, scene_passages
-from aimud.validator.text_checks import _slots, _visible_knowledge
+from aimud.text_gates.reading import Reading, reading_context
+from aimud.validator.text_checks import _slots
 
 
 class _Promise(ContractModel):
-    source: Literal["first_visit", "revisit", "overlays", "outcomes"]
+    source: Literal["first_visit", "revisit", "overlays", "outcomes", "events"]
     index: NonNegInt
     quote: Annotated[StableKey, Field(pattern=r"\S", max_length=32)]
 
@@ -113,8 +115,11 @@ def run_model_gates(
     llm_client: LLMClient,
     run_id: str,
     workers: int = 1,
+    reading: Reading | None = None,
 ) -> list[Issue]:
     """按场景审交互承诺，再按 M2 取样的每个变体审语义剧透。"""
+    if reading is None:
+        reading = reading_context(sc, idx, analysis)
     result: list[Issue] = []
     samples = {(u.slot, u.variant_index): u.min_knowledge for u in analysis.text_usage}
     entities = {
@@ -146,12 +151,22 @@ def run_model_gates(
                 contexts.extend([context] * len(block.text))
 
         passages = scene_passages(sc, scene)
+        if reading:
+            passages["events"] = [
+                (e.id + "/text", i, v.text)
+                for e in sc.events
+                if e.id in reading.events.get(scene.id, [])
+                for i, v in enumerate(e.text)
+            ]
         payload = {
             **{key: [text for _, _, text in group] for key, group in passages.items()},
             "interactables": whitelist.get(scene.id, []),
             "menu": menu,
             "outcome_context": contexts,
         }
+        if reading:
+            payload["screens"] = reading.screens.get(scene.id, [])
+            payload["setting"] = [c.summary for c in contracts if c.scene == scene.id]
         with at_call(CallSite(scene.id)):
             review = llm_client.generate_structured(
                 _interaction_schema(passages),
@@ -167,27 +182,32 @@ def run_model_gates(
 
     for findings in ordered(sc.scenes, interact, workers):
         result.extend(findings)
-    refs = {k.id: k.fact_refs for k in sc.qualities.knowledge}
-
-    def facts(knowledge: Iterable[str]) -> frozenset[str]:
-        return frozenset(fact for key in knowledge for fact in refs[key])
-
-    # 与 M2 一致，跨档事件先交各幕可见知识，再映射到事实集合。
-    visible = {act: facts(ks) for act, ks in _visible_knowledge(sc, idx).items()}
     version, prompt = load_prompt("M12a", "spoiler", 1)
     locations: list[tuple[str, int]] = []
     groups: dict[tuple[str, ...], list[tuple[int, str]]] = {}
-    for slot in _slots(sc, idx):
-        if slot.fixed_facts is not None or slot.name.startswith("ED_"):
-            continue
+    reading_rules = slot_rules(sc, analysis)
+    slots = list(_slots(sc, idx))
+    originals = {(s.name, i): text for s in slots for i, text in enumerate(s.texts)}
+    extras: dict[int, dict[str, object]] = {}
+    for slot in slots:
+        ending = slot.name.startswith("ED_")
         for index, text in enumerate(slot.texts):
             minimum = samples.get((slot.name, index))
-            if minimum is None:
+            if minimum is None and slot.fixed_facts is None:
                 continue
-            allowed = visible[slot.act] & facts(minimum)
-            forbidden = tuple(f.statement for f in sc.truth.facts if f.id not in allowed)
-            if not forbidden:
-                continue
+            key = (slot.name, index)
+            allowed = frozenset(reading_rules[key]["allowed_facts"] or ())
+            extra: dict[str, object] = {"slot": slot.name, "variant_index": index}
+            if prior := reading.previous.get(key, []):
+                extra["preceding_alternatives"] = [originals[k] for k in prior]
+            if ending:
+                extra["entrances"] = reading.entrances.get(slot.name.partition("/")[0], [])
+            if slot.fixed_facts is not None:
+                extra["allowed"] = [f.statement for f in sc.truth.facts if f.id in allowed]
+            extras[len(locations)] = extra
+            forbidden = (
+                () if ending else tuple(f.statement for f in sc.truth.facts if f.id not in allowed)
+            )
             groups.setdefault(forbidden, []).append((len(locations), text))
             locations.append((slot.name, index))
 
@@ -195,7 +215,15 @@ def run_model_gates(
 
     def audit(grouped: Batch) -> list[int]:
         forbidden, chunk = grouped
-        items = [{"id": i, "text": text} for i, (_, text) in enumerate(chunk)]
+        items = [{"id": i, "text": text, **extras.get(p, {})} for i, (p, text) in enumerate(chunk)]
+        request: dict[str, object] = {"forbidden_facts": forbidden}
+        if reading:
+            request["sealed"] = [x.statement for x in sc.truth.laws] + [
+                t.statement for t in sc.truth.twists
+            ]
+            if any("entrances" in i for i in items):
+                request["ending_truth"] = [f.statement for f in sc.truth.facts]
+        request["items"] = items
         keys = [locations[i] for i, _ in chunk]
         with at_call(CallSite("spoiler/" + content_digest(keys))):
             check = llm_client.generate_structured(
@@ -204,9 +232,7 @@ def run_model_gates(
                 layer="G7",
                 tier="light",
                 system_prompt=prompt,
-                user_prompt=json.dumps(
-                    {"forbidden_facts": forbidden, "items": items}, ensure_ascii=False
-                ),
+                user_prompt=json.dumps(request, ensure_ascii=False),
                 prompt_version=version,
                 temperature=0.0,
             ).parsed

@@ -48,6 +48,7 @@ def grounded_mentions(sc: Scenario, issue: Issue) -> list[Passage]:
     texts = {
         (slot, i): text for group in scene_passages(sc, scene).values() for slot, i, text in group
     }
+    texts.update({(e.id + "/text", i): v.text for e in sc.events for i, v in enumerate(e.text)})
     body = issue.message.removeprefix(MESSAGE_PREFIX)
     if len(issue.refs) == 1:
         return [

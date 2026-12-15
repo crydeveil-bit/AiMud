@@ -83,7 +83,10 @@ def test_blind_and_leak_prompt_has_real_notes_and_witness_labels(source):
     assert [r["text"] for r in question["labels"]] == ["沿石缆下船", "沿草缆下船", "沿纸缆下船"]
     assert "is_correct" not in client.calls[0].user_prompt
     assert set(payload["target"]["facts"]) == {"FC_a"}
-    assert len(payload["target"]["slots"]) == 4
+    assert len(payload["target"]["slots"]) == 5
+    assert (
+        payload["diagnostics"]["grant_outcomes"][0]["slot"] == "AC_a__inspect/outcome/success/text"
+    )
     updated, operations = apply_patch_set(source.sc, directive.patch_set)
     assert len(operations) == 2 and strip_texts(updated) == strip_texts(source.sc)
 

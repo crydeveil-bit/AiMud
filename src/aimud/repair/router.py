@@ -355,6 +355,7 @@ def decide_repair(
     blind_summaries: Sequence[BlindInferenceSummary] = (),
     choice_targets: ChoiceTargets | None = None,
     criteria: dict[str, list[str]] | None = None,
+    evidence: dict[str, list[dict[str, str]]] | None = None,
 ) -> RepairDirective:
     if not issues or retries_in_stage < 0:
         raise ValueError("修复需要非空问题列表和非负轮次")
@@ -393,6 +394,7 @@ def decide_repair(
         if focus is None:
             return rollback("L2")
         focus.criteria = criteria or {}
+        focus.evidence = evidence or {}
         scope = (
             scenes[0]
             if not focus.joint
