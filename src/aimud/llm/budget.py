@@ -4,11 +4,12 @@ import json
 import math
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from threading import RLock
-from typing import Any
 
 from aimud.contracts.llm import BudgetLimitExceeded, LLMCallLog, LLMConfig, ProviderEndpoint
 
@@ -16,6 +17,7 @@ DEFAULT_MAX_TOKENS = 8192
 
 # 盲测与 G6 共用 mid 端点。按提示词用途区分，给 G6 的思考和正文共留足空间。
 _OUTPUT_LIMITS = {
+    "M12a/confirm": (2048, 4096, 8192),
     "M12a/blind": (2048, 4096, 8192),
     "M12a/interactables": (4096,),
     "M12a/spoiler": (4096,),
@@ -39,8 +41,10 @@ def resolve_output_limit(
     # 仅明确的 length/max_tokens 计数，普通格式纠错沿用原档。
     steps = _OUTPUT_LIMITS.get(purpose)
     # 思考与正文共用输出额度。盲测两组必须同档，不检查笔记有无、题目或答案。
-    if purpose == "M12a/blind" and endpoint.thinking == "enabled":
+    if purpose in {"M12a/blind", "M12a/confirm"} and endpoint.thinking == "enabled":
         steps = (8192, 12288)
+    elif purpose == "M9/critic" and endpoint.thinking == "enabled":
+        steps = (24576, 32768)
     elif purpose == "S1/intent" and endpoint.max_tokens is None:
         steps = (32768,)
     elif prompt_version == "M8/patch.v2":
@@ -232,19 +236,86 @@ class Attempt:
             )
 
 
-def recover_balances(path: Path, run_id: str) -> tuple[float, float]:
-    """程序在请求在途时崩溃，最后一次预占仍按待核金额占用额度。"""
-    if not path.exists():
-        return 0.0, 0.0
-    last: dict[str, Any] = {}
+def _incomplete(line: bytes) -> bool:
+    """只承认被截断的 JSON 对象，不吞掉非法的完整记录。"""
+    try:
+        json.loads(line)
+    except UnicodeDecodeError as exc:
+        return (
+            line.startswith(b"{")
+            and exc.reason == "unexpected end of data"
+            and exc.end == len(line)
+        )
+    except json.JSONDecodeError as exc:
+        suffix = exc.doc[exc.pos :]
+        if exc.doc.startswith("{") and (
+            not suffix
+            or exc.msg.startswith("Unterminated string")
+            or (
+                exc.msg == "Expecting value"
+                and suffix in ("t", "tr", "tru", "f", "fa", "fal", "fals", "n", "nu", "nul", "-")
+            )
+            or (exc.msg.startswith("Invalid \\u") and re.fullmatch("u[0-9a-fA-F]{0,4}", suffix))
+            or re.fullmatch(r"[eE][+-]?|\.", suffix)
+        ):
+            return True
+        raise
+    return False
+
+
+def recover_lines(path: Path) -> Iterator[bytes]:
+    """调用方在无在途请求时持账本锁。仅修复无 LF 的尾行，其余逐行严格验证。"""
+    if not path.is_file():
+        return
     with path.open("rb") as source:
         for line in source:
-            last = json.loads(line)
-            if last.get("run_id") != run_id:
-                raise ValueError("预算日志与运行编号不符")
-    if not last:
-        return 0.0, 0.0
-    values = [float(last[k]) for k in ("spent_usd", "pending_usd", "reserved_usd")]
-    if any(not math.isfinite(v) or v < 0 for v in values):
+            if line.endswith(b"\n"):
+                yield line
+            else:
+                break
+        else:
+            return
+    partial = _incomplete(line)
+    if not partial:
+        # 完整对象仅缺换行。先交上层做账本/类型验证，成功后再补 LF。
+        yield line
+    with path.open("r+b") as stream:
+        stream.seek(-len(line), os.SEEK_END)
+        if stream.read() != line:
+            raise ValueError("恢复期间日志已改变")
+        if partial:
+            # 残行单独保留，最后一条完整预占继续全额计入待核。
+            backup = path.with_suffix(f"{path.suffix}.{sha256(line).hexdigest()[:16]}.partial")
+            with backup.open("wb") as out:
+                out.write(line)
+                out.flush()
+                os.fsync(out.fileno())
+            stream.truncate(stream.tell() - len(line))
+        else:
+            stream.write(b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _amount(value: object) -> float:
+    if (
+        not isinstance(value, int | float)
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < 0
+    ):
         raise ValueError("预算日志金额无效")
-    return values[0], _usd(values[1], values[2])
+    return float(value)
+
+
+def recover_balances(path: Path, run_id: str) -> tuple[float, float]:
+    """程序在请求在途时崩溃，最后一次预占仍按待核金额占用额度。"""
+    spent = pending = reserved = 0.0
+    for line in recover_lines(path):
+        row = json.loads(line)
+        if not isinstance(row, dict) or row.get("run_id") != run_id:
+            raise ValueError("预算日志与运行编号不符")
+        spent, pending, reserved = (
+            _amount(row.get(k)) for k in ("spent_usd", "pending_usd", "reserved_usd")
+        )
+    return spent, _usd(pending, reserved)

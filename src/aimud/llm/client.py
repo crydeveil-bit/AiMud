@@ -37,6 +37,7 @@ from aimud.llm.budget import (
     BatchBudget,
     _usd,
     recover_balances,
+    recover_lines,
     resolve_output_limit,
 )
 
@@ -313,10 +314,7 @@ class DefaultLLMClient:
                 raise RuntimeError("运行中不能恢复账本")
             spent, pending = recover_balances(path.with_suffix(".audit"), run_id)
             self.restore_pending(run_id, pending)
-            history = []
-            if path.exists():
-                with path.open("rb") as f:
-                    history = [LLMCallLog.model_validate_json(line) for line in f]
+            history = [LLMCallLog.model_validate_json(line) for line in recover_lines(path)]
             if any(row.run_id != run_id for row in history):
                 raise ValueError("调用日志与运行编号不符")
             self.logs[:] = [r for r in self.logs if r.run_id != run_id] + history

@@ -53,7 +53,9 @@ class Archive:
                 assert next(r for r in rows if r["slot"] == OUTCOME)["grants_knowledge"] == [
                     "KN_mark"
                 ]
-                assert data["locked_terms"]["journals"] == self.bundle.journals
+                if data["locked_terms"]["journals"] != self.bundle.journals:
+                    assert "涂痕" in data["locked_terms"]["journals"]["KN_mark"]
+                    self.rebound = True
             slots = {(r["slot"], r["variant_index"]) for r in rows}
             return TextRenderBundle(
                 variants=[v for v in self.bundle.variants if (v.slot, v.variant_index) in slots],
@@ -146,7 +148,15 @@ def test_archive_shared_evidence_repair_and_retest(tmp_path):
     assert result.status == "frozen", result
     assert result.package == project_for_play(result.frozen)
     assert calls[PATCH] == calls[CRITIC] == calls["G6/joint.v1"] == 1
-    assert calls[BLIND] == 72 and calls[INTERACT] == 12
+    assert archive.rebound
+    assert (
+        result.frozen.scenario.scenes[0]
+        .actions[0]
+        .outcomes[0][1]
+        .text[0]
+        .text.startswith("铜扶手内侧七道刻痕")
+    )
+    assert calls[BLIND] == 72 and calls["G6/render.v2"] > 12
     expected, _ = _localized()
     assert _manifest(tmp_path)["entries"]["G5.5"]["digest"] == content_digest(expected)
     assert _manifest(tmp_path)["retries"] == {"T": 1}
@@ -167,7 +177,7 @@ def test_archive_failed_review_resume_binds_actual_prompts(tmp_path, monkeypatch
     stopped, calls = _run(tmp_path, fail)
     assert stopped.error_code == "StructuredOutputError"
     assert calls[PATCH] == 4 and calls[BLIND] == calls[CRITIC] == 0
-    assert calls[INTERACT] == 11 and calls["M12a/spoiler.v1"] == 14
+    assert calls[INTERACT] == 11 and calls["M12a/spoiler.v1"] == 15
     before = _manifest(tmp_path)
     assert before["entries"]["G7"]["context"]
 

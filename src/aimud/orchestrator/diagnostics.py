@@ -33,7 +33,18 @@ _RENDER_UPDATE = {
     "src/aimud/orchestrator/diagnostics.py",
     "src/aimud/orchestrator/pipeline.py",
 }
-_REVIEW_PROMPTS = ("prompts/M12a/", "prompts/M9/", "prompts/M8/")
+_REVIEW_PROMPTS = ("prompts/M12a/", "prompts/M9/", "prompts/M8/", "src/aimud/critic/")
+# 只计入实际参与 S1 / G6 写作的版本。M8、M12a、M9 的变化不能重开六轮总额。
+_G6_WRITERS = (
+    "prompts/G6/render.v2.md",
+    "prompts/G6/joint.v1.md",
+    "src/aimud/compiler/g6_guidance.py",
+    "src/aimud/compiler/g6_context.py",
+    "src/aimud/compiler/g6_budget.py",
+    "src/aimud/compiler/g6_render.py",
+)
+_S1_WRITERS = ("prompts/S1/intent.v1.md", "src/aimud/compiler/planner/semantic.py")
+_OUTSIDE_COMPILER = ("src/aimud/runtime/", "src/aimud/meta/", "src/aimud/tools/")
 
 
 def route(client: LLMClient, tier: ModelTier) -> str:
@@ -129,6 +140,8 @@ class Audit:
             if current.get(p) != state.versions.get(p)
         )
         if changed:
+            # 留下完整版本记录，但运行时或离线工具调整不影响编译读集。
+            relevant = [p for p in changed if not p.startswith(_OUTSIDE_COMPILER)]
             invalidate: tuple[str, ...]
             reset: list[str] = []
             pending = [
@@ -137,10 +150,12 @@ class Audit:
                 if key.startswith(("G6/SC_", "G6/global")) and key not in state.entries
             ]
             # 没有已知读集的旧检查点按冷启动处理。只改文字模板不重生成结构。
-            if (
+            if not relevant:
+                invalidate = ()
+            elif (
                 pending
-                and "prompts/G6/render.v2.md" in changed
-                and set(changed) <= _RENDER_UPDATE
+                and "prompts/G6/render.v2.md" in relevant
+                and set(relevant) <= _RENDER_UPDATE
                 and state.versions.keys() == current.keys()
                 and {"G1/S1", "G5.5"} <= state.entries.keys()
                 and "G6" not in state.entries
@@ -148,15 +163,17 @@ class Audit:
                 invalidate = ("G7",)
                 # 新提示下仅给未完成的普通分片重开额度，历史次数仍计入总账。
                 reset = pending
-            elif all(p.startswith(_REVIEW_PROMPTS) for p in changed):
+            elif all(p.startswith(_REVIEW_PROMPTS) for p in relevant):
                 invalidate = ("G7",)
             elif all(
-                p.startswith(("prompts/G6/", "docs/design/", *_REVIEW_PROMPTS)) for p in changed
+                p in _G6_WRITERS or p.startswith(("prompts/G6/", "docs/design/", *_REVIEW_PROMPTS))
+                for p in relevant
             ):
                 invalidate = ("G6", "G7")
             else:
                 invalidate = ("G",)
                 state.rejected.clear()
+                state.retire_repairs()
             if invalidate != ("G7",):
                 reset = [
                     k
@@ -169,10 +186,25 @@ class Audit:
                 state.scene_feedback.pop(key, None)
                 if state.feedback_target == key:
                     state.feedback_target = state.feedback = ""
-            if state.versions and any(
-                p.startswith(("prompts/G6/", "prompts/M8/patch.", "prompts/M12a/")) for p in changed
+            # 切换后即使在新草稿写入前中断，也能辨认回切旧版的 S1 / G6 读集。
+            state.uses_s1 |= "G1/S1" in state.entries
+            writers = _G6_WRITERS + (_S1_WRITERS if state.uses_s1 else ())
+            has_draft = (
+                state.writer is not None
+                or state.uses_s1
+                or any(k.startswith("G6") for k in state.entries)
+            )
+            if state.versions and has_draft and any(p in writers for p in relevant):
+                state.change_writer(
+                    content_digest([state.versions.get(p) for p in writers]),
+                    content_digest([current.get(p) for p in writers]),
+                )
+                state.candidate += 1
+            elif state.versions and any(
+                p.startswith(("prompts/G6/", "prompts/M8/patch.", "prompts/M12a/"))
+                for p in relevant
             ):
-                # 新写作或诊断依据才重开本地 T。不能因 M9 评语变化重置，也不清回退和旧账。
+                # 诊断依据变化只重置局部分桶，不跨越该写作版本的总上限。
                 state.reset_text_retries()
             removed = [k for k in state.entries if k.startswith(invalidate)]
             self.record(

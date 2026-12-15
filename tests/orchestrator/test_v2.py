@@ -61,11 +61,23 @@ class Offline:
             elif slot.endswith("/label"):
                 text = "查看柜门" + str(len(variants))
             else:
-                text = "信封落在柜台上。"
+                text = "窗外升起晨雾。" if slot.startswith("ED_") else "信封落在柜台上。"
             # 支路重排后原动作可能已不再授予该知识，不能复述旧位置上的剧透词。
             if any(term in text for term in row["forbidden_terms"]):
                 assert slot not in labels
                 text = "纸边蹭下一小片灰。"
+            if row.get("place"):
+                text = (
+                    row["place"]
+                    + "里亮着灯。"
+                    + row.get("landmark", "")
+                    + "、".join(data["stage_objects"])
+                )
+            if data.get("places"):
+                if row.get("wait") and slot.endswith("/label"):
+                    text = "等待片刻" + str(len(variants))
+                if "destination" in row and row.get("transition") != "advance_act":
+                    text = "查看后前往" + row["destination"] + str(len(variants))
             variants.append(dict(slot=slot, variant_index=index, text=text))
         return dict(
             variants=variants,
@@ -82,6 +94,21 @@ class Offline:
         if request.layer == "G6":
             assert request.output_limit == 32768
             return self._render(data)
+        if request.prompt_version == "M12a/confirm.v1":
+            from aimud.text_gates.dispatch import site
+
+            assert request.tier == "strong"
+            if site.get().group == "calibration":
+                return {"pick": data["options"].index("取出盖有圆章的凭证")}
+            if "notes" not in data:
+                return {"pick": (site.get().trial // 3) % 3}
+            return {
+                "pick": next(
+                    i
+                    for i, label in enumerate(data["options"])
+                    if label.endswith(("蓝袋", "左段", "掌镜"))
+                )
+            }
         if request.prompt_version == "M12a/blind.v1":
             assert request.output_limit == self.blind_limit
             assert data.keys() <= {"options", "notes"}

@@ -223,7 +223,7 @@ def test_real_medium_critic_request_round_trip(tmp_path, monkeypatch):
     transport.assert_called_once()
     raw = transport.call_args.args[0].data
     wire = json.loads(raw)
-    assert wire["max_tokens"] == 16384 and wire["response_format"] == {"type": "json_object"}
+    assert wire["max_tokens"] == 24576 and wire["response_format"] == {"type": "json_object"}
     message = wire["messages"][-1]["content"]
     assert _restore_review_input(message) == sc
     previous = sc.model_dump_json(by_alias=True, exclude_defaults=True)

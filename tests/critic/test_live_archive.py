@@ -125,7 +125,7 @@ def test_real_critic_request_is_complete_and_filters_only_invalid_refs(name, mon
     wire = json.loads(transport.call_args.args[0].data)
     assert wire["stream"] and wire["response_format"] == {"type": "json_object"}
     assert wire["thinking"] == {"type": "enabled"} and wire["reasoning_effort"] == "high"
-    assert wire["max_tokens"] == client.last_call_events()[0]["output_limit"] == 16384
+    assert wire["max_tokens"] == client.last_call_events()[0]["output_limit"] == 24576
     system, user = (m["content"] for m in wire["messages"])
     _, prompt = load_prompt("M9", "critic", 1)
     assert "JSON" in prompt and system.startswith(prompt)
@@ -174,7 +174,7 @@ def test_first_frozen_review_raises_limit_and_keeps_all_ten_findings(monkeypatch
     assert kept == report and dropped == actual["dropped_issues"] == 0
     assert len(kept.issues) == 10 and sum(i.severity == "error" for i in kept.issues) == 5
     wires = [json.loads(call.args[0].data) for call in transport.call_args_list]
-    assert [w["max_tokens"] for w in wires] == [16384, 24576, 32768]
+    assert [w["max_tokens"] for w in wires] == [24576, 32768, 32768]
     assert all(log.tier == "strong" for log in client.logs)
     system, user = [m["content"] for m in wires[0]["messages"]]
     assert Scenario.model_validate_json(user) == frozen.scenario

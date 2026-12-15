@@ -31,13 +31,14 @@ from aimud.compiler.g6_render import (
     RenderJob,
     bind_terms,
     check_part,
+    check_prefixes,
     combine_parts,
     render_groups,
     split_part,
 )
 from aimud.compiler.planner.capacity import capacity_options
 from aimud.compiler.planner.counterexamples import classify
-from aimud.compiler.planner.criteria import journal_criteria
+from aimud.compiler.planner.criteria import journal_criteria, journal_evidence
 from aimud.compiler.planner.engine import Request, plan
 from aimud.compiler.planner.intent import validate_intent
 from aimud.compiler.planner.lowering import materialize
@@ -86,22 +87,27 @@ from aimud.contracts.state import build_index
 from aimud.contracts.truth import Truth
 from aimud.critic import review_with_stats
 from aimud.llm import StructuredOutputError
-from aimud.orchestrator.checkpoints import Checkpoints, atomic_write, run_directory
+from aimud.orchestrator.checkpoints import Checkpoints, publish, run_directory
 from aimud.orchestrator.diagnostics import route
 from aimud.orchestrator.meter import Meter
 from aimud.orchestrator.patch_history import guard, reapply
+from aimud.orchestrator.render_delta import RenderDelta, changed_slots, restore_edits
 from aimud.orchestrator.result import CompileResult, Status
 from aimud.repair import PatchScopeError, apply_patch_set, decide_repair
 from aimud.repair.router import safe_issue_refs
 from aimud.seeder import SeedExhaustedError, sample_seed_card, structural_fingerprint
 from aimud.sim import check, run_matrix
 from aimud.text_gates import run_blind_inference, run_model_gates, run_text_code_gates
+from aimud.text_gates.blind_test import confirm_controls
 from aimud.text_gates.dispatch import CallSite, at_call, ordered
+from aimud.text_gates.narrative import Evidence
+from aimud.text_gates.player_audit import control_quality, player_paths
+from aimud.text_gates.reading import reading_context
 from aimud.validator import validate
 from aimud.validator.menu_plan import check_menu_plan
 from aimud.validator.text_checks import text_checks
 
-type Engine = Literal["legacy", "v2"]
+type Engine = Literal["legacy", "v2", "v2-four"]
 _TEXT_REPAIR_LIMIT = 6
 
 
@@ -246,6 +252,7 @@ class _Run:
         self.workers = workers
         self.jobs: list[RenderJob] = []
         self.choice_targets: ChoiceTargets = {}
+        self.evidence: Evidence = {}
         self.criteria: dict[str, list[str]] = {}
         self.started = perf_counter()
         self.spec = spec
@@ -567,7 +574,7 @@ class _Run:
             remove.append("G2")
         if level == "L4":
             remove.append("G1")
-        if self.engine == "v2" and not rerender:
+        if self.engine != "legacy" and not rerender:
             # 结构回退只交给 Python。语义错误才可重写 S1，且绝不把机械 DSL 回喂作者。
             if level == "L4":
                 remove.append("G1/S1")
@@ -714,6 +721,7 @@ class _Run:
                     content_prefs=self.content_prefs,
                     choice_targets=self.choice_targets,
                     criteria=self.criteria,
+                    evidence=self.evidence,
                 )
                 if directive.action == "rollback":
                     self._rollback(directive, errors)
@@ -739,6 +747,7 @@ class _Run:
                     leaks = {i.refs[0] for i in errors if i.code == codes.M_OPTION_LEAK and i.refs}
                     for job, part in self._split(extract_text_bundle(updated)):
                         check_part(job, part, align_groups=leaks)
+                    check_prefixes(self.jobs, extract_text_bundle(updated))
                 except GateError as err:
                     self.audit.record("patch_rejected", stage=stage, failure=err.code)
                     feedback = f"{codes.E_PATCH_SCOPE} {_render_feedback(err)}"
@@ -774,7 +783,9 @@ class _Run:
     ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario], Analysis]:
         """S1 只做语义决策。规划、重排和反向核对均使用正式路线 B。"""
         self.stage = "G0.5"
-        module = load_module(self.spec)
+        module = (
+            load_module(self.spec, acts=4) if self.engine == "v2-four" else load_module(self.spec)
+        )
         options = capacity_options(
             self.spec, card.content, self.catalog, acts=len(module.structure.acts)
         )
@@ -830,6 +841,7 @@ class _Run:
             draft = self.store.save("G5.5", envelope("G5.5", result.product.content, parents))
         if draft.content.truth != bound.truth or draft.content_hash in self.state.rejected:
             raise GateError(codes.E_HASH_MISMATCH, "规划与本轮意图或回退记录不一致")
+        self.evidence = journal_evidence(semantic.content.intent, draft.content)
         self.criteria = journal_criteria(semantic.content.intent, draft.content)
         self.choice_targets = resolve_targets(
             draft.content, semantic.content.intent, self.content_prefs
@@ -850,7 +862,7 @@ class _Run:
     def _structure(
         self, card: LayerEnvelope[SeedCard]
     ) -> tuple[LayerEnvelope[G3Artifact], LayerEnvelope[StructuralScenario], Analysis]:
-        if self.engine == "v2":
+        if self.engine != "legacy":
             return self._joint(card)
         while True:
             graph, draft = self._generate(card)
@@ -899,6 +911,10 @@ class _Run:
                 self._check_exhausted(key, context)
                 missing.append(job)
 
+        overlays = {
+            j.scope: self.store.load("G6/patch-" + j.scope, RenderDelta, parents) for j in missing
+        }
+
         def draw(job: RenderJob) -> LayerEnvelope[TextRenderBundle] | Exception:
             key = "G6/" + job.scope
             try:
@@ -906,7 +922,11 @@ class _Run:
                     reply = render_part(
                         job, llm_client=self.meter, run_id=self.run_id, feedback=self._feedback(key)
                     )
-                return envelope("G6", reply.parsed, parents, reply)
+                part = reply.parsed
+                if update := overlays[job.scope]:
+                    part = restore_edits(part, update.content)
+                    check_part(job, part)
+                return envelope("G6", part, parents, reply)
             except Exception as exc:
                 return exc
 
@@ -937,6 +957,7 @@ class _Run:
                         self.state.scene_feedback.pop(key, None)
                         if self.state.feedback_target == key:
                             self.state.feedback = self.state.feedback_target = ""
+                        self.state.entries.pop("G6/patch-" + job.scope, None)
                         parts[key] = self.store.save(key, result, content_digest(job.payload))
                 if failures:
                     raise next(
@@ -961,12 +982,14 @@ class _Run:
             catalog=self.catalog,
             choice_targets=self.choice_targets,
             criteria=self.criteria,
+            evidence=self.evidence,
         )
         prior = self.store.load("G6", TextRenderBundle, parents)
         if prior:
             try:
                 for job, part in self._split(prior.content):
                     check_part(job, part)
+                check_prefixes(self.jobs, prior.content)
             except GateError as err:
                 self.audit.gate("G6/" + job.scope, err.issues)
                 self.store.invalidate(["G6", "G7"])
@@ -978,6 +1001,7 @@ class _Run:
             group = [bind_terms(job, locked) for job in jobs]
             parts.extend(self._render_group(group, parents))
         bundle = combine_parts([p.content for p in parts])
+        check_prefixes(self.jobs, bundle)
         assemble_scenario(draft.content, bundle)
         self.state.scene_feedback.clear()
         return self.store.save(
@@ -1038,11 +1062,15 @@ class _Run:
                 return report
         else:
             idx = build_index(sc)
+            self.audit.record(
+                "player_paths", artifact=self.audit.local(player_paths(sc, idx, analysis))
+            )
             findings = run_model_gates(
                 sc,
                 idx,
                 analysis,
                 contracts=graph.content.contracts,
+                reading=reading_context(sc, idx, analysis),
                 llm_client=self.meter,
                 run_id=self.run_id,
                 workers=self.workers,
@@ -1067,10 +1095,37 @@ class _Run:
                 blind.issues,
                 summaries=blind.summaries,
                 positions=_positions(blind.trials),
+                controls=control_quality(blind.trials),
             )
             if _errors(report.issues):
                 self.audit.skip("blind", "M9")
                 return report
+        if self.engine != "legacy" and self.spec.scale == ScaleTier.medium:
+            locked = {
+                cp for cp, c in control_quality(report.trials).items() if c["position_locked"]
+            }
+            if locked:
+                checks = confirm_controls(
+                    sc,
+                    build_index(sc),
+                    analysis,
+                    locked,
+                    llm_client=self.meter,
+                    run_id=self.run_id,
+                    workers=self.workers,
+                )
+                self.audit.record(
+                    "control_retest", calibrated=bool(checks), artifact=self.audit.local(checks)
+                )
+                if len(checks) != len(locked) or any(
+                    b.issues
+                    or any(c["position_locked"] for c in control_quality(b.trials).values())
+                    for b in checks
+                ):
+                    # 模型退化不能证明文本有问题，禁止用 T 或结构回退碰运气。
+                    raise GateError(
+                        codes.M_BLIND_INFERENCE_FAIL, "对照复测未通过，需独立校准", *sorted(locked)
+                    )
         with at_call(CallSite("M9")):
             critique, dropped = review_with_stats(sc, llm_client=self.meter, run_id=self.run_id)
         self.audit.record("critic", dropped=dropped, artifact=self.audit.local(critique))
@@ -1096,6 +1151,18 @@ class _Run:
                     review = self._review(sc, analysis, g, draft, rendered)
                     problems = _errors(review.issues)
                     summaries = review.summaries
+                    if not problems and review.critic is not None:
+                        fatal = [x for x in review.critic.issues if x.severity == "error"]
+                        if fatal:
+                            self.stage = "M9"
+                            self.audit.record(
+                                "publication_blocked", artifact=self.audit.local(fatal)
+                            )
+                            return self.finish(
+                                "failed",
+                                "critic_review_required",
+                                f"{len(fatal)} 条有效严重审稿意见待复核",
+                            )
                 if not problems:
                     self.fingerprint = structural_fingerprint(sc)
                     if self.fingerprint in banned:
@@ -1113,11 +1180,28 @@ class _Run:
                         previous = self.state.entries.get(key)
                         digest = content_digest(part)
                         context = content_digest(job.payload)
-                        if (
-                            previous is None
-                            or previous.digest != digest
-                            or previous.context != context
-                        ):
+                        if previous is None or previous.context != context:
+                            # 上游锁词或直接入口已变，不能给未重新生成的正文换摘要。
+                            self.audit.record(
+                                "render_dependency_changed", scope=key, context=context
+                            )
+                            delta = changed_slots(split_part(job, rendered.content), part)
+                            if delta.edits:
+                                self.store.save(
+                                    "G6/patch-" + job.scope,
+                                    LayerEnvelope[RenderDelta].model_validate(
+                                        {
+                                            **rendered.model_dump(
+                                                exclude={"content", "content_hash"}
+                                            ),
+                                            "content": delta,
+                                            "content_hash": content_digest(delta),
+                                        }
+                                    ),
+                                )
+                            self.store.invalidate([key])
+                            continue
+                        if previous.digest != digest:
                             self.store.save(
                                 key,
                                 rendered.model_copy(
@@ -1125,14 +1209,10 @@ class _Run:
                                 ),
                                 context,
                             )
-                    rendered = self.store.save(
-                        "G6",
-                        rendered.model_copy(
-                            update={"content": bundle, "content_hash": content_digest(bundle)}
-                        ),
-                    )
-                    self.store.invalidate(["G7"])
+                    self.store.invalidate(["G6", "G7"])
                 self.audit.record("patch_committed", artifact=self.pending_patch)
+                # 逐组复核真实依赖。仅重画读集已变的下游，崩溃后同样从分片恢复。
+                rendered = self._render(g, draft, preview)
 
     def finish(
         self, status: Status, code: str = "", message: str = "", *, scenario: Scenario | None = None
@@ -1156,12 +1236,6 @@ class _Run:
             )
             frozen = freeze(scenario, provenance, catalog=self.catalog)
             package = project_for_play(frozen)
-            atomic_write(
-                self.store.root / "frozen.json", frozen.model_dump_json(by_alias=True).encode()
-            )
-            atomic_write(
-                self.store.root / "play.json", package.model_dump_json(by_alias=True).encode()
-            )
         result = CompileResult(
             run_id=self.run_id,
             seed=self.spec.seed,
@@ -1177,9 +1251,11 @@ class _Run:
             frozen=frozen,
             package=package,
         )
-        atomic_write(
-            self.store.root / "result.json",
+        publish(
+            self.store.root,
             result.model_dump_json(exclude={"frozen", "package"}).encode(),
+            frozen.model_dump_json(by_alias=True).encode() if frozen else None,
+            package.model_dump_json(by_alias=True).encode() if package else None,
         )
         self.audit.record(
             "finish",
@@ -1198,7 +1274,7 @@ def _input_hash(
 ) -> str:
     # 审校模型须预先固定。同一批次可以补充额度或迁移日志，不能混用两套模型的作答。
     routes = [route(client, "strong"), route(client, "mid"), route(client, "light")]
-    if engine not in ("legacy", "v2"):
+    if engine not in ("legacy", "v2", "v2-four"):
         raise ValueError("未知编译引擎")
     return content_digest([spec, catalog, CONTRACTS_VERSION, RULES_VERSION, routes, engine])
 

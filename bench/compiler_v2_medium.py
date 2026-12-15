@@ -82,17 +82,19 @@ def projection(samples, history, calls):
     notes = {obs["knowledge"] for q in questions for obs in q["observations"]}
     scale = {
         S1: max(1, samples[S1][0]["output_bytes"] / len(compact(old))),
-        JOINT: samples[JOINT][0]["slots"]
+        JOINT: mean(r["slots"] for r in samples[JOINT])
         / (sum(len(q["candidates"]) for q in questions) + len(notes)),
     }
     by_prompt = {}
     for name, group in samples.items():
-        ok = [r for r in history[name] if r["status"] == "ok"]
+        # 独立配置无实盘样本。复测按旧盲测的输入密度和输出均值估算。
+        original = BLIND if name == "M12a/confirm.v1" else name
+        ok = [r for r in history[original] if r["status"] == "ok"]
         ratio = sum(r["input_tokens"] for r in ok) / sum(r["request_bytes"] for r in ok)
         # 首次请求不能套用 length 重发的高前缀命中率。
         cache_rate = {}
         for retry in (False, True):
-            batch = [r for r in history[name] if (r["attempt"] > 1) == retry]
+            batch = [r for r in history[original] if (r["attempt"] > 1) == retry]
             cache_rate[retry] = sum(r["cache_read_tokens"] for r in batch) / max(
                 1, sum(r["input_tokens"] for r in batch)
             )
@@ -118,7 +120,7 @@ def projection(samples, history, calls):
     spent = peak = 0
     for name, batch in groupby(calls, key=lambda c: c.prompt_version):
         window = [next(queues[name]) for _ in batch]
-        concurrent = 1 if name in (S1, JOINT, M8, M9) else WORKERS
+        concurrent = 1 if name in (S1, M8, M9) else WORKERS
         spent += sum(r["cold"] for r in window)
         excess = sorted((max(0, r["reserve"] - r["cold"]) for r in window), reverse=True)
         peak = max(peak, spent + sum(excess[:concurrent]))
@@ -340,9 +342,15 @@ def measure(folder, key, stress):
                 notes=q["prefix"]["journals"],
                 evidence=list(q["evidence"]),
             )
-            for req in client.calls
-            if req.prompt_version == JOINT
-            for q in json.loads(req.user_prompt)["candidate_groups"]
+            for q in sorted(
+                (
+                    q
+                    for req in client.calls
+                    if req.prompt_version == JOINT
+                    for q in json.loads(req.user_prompt)["candidate_groups"]
+                ),
+                key=lambda q: list(choices).index(q["id"]),
+            )
         ],
         **projection(client.samples, historical(), client.calls),
         billed_usd=result.cost_usd,

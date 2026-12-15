@@ -33,7 +33,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument(
             "--engine",
-            choices=("legacy", "v2"),
+            choices=("legacy", "v2", "v2-four"),
             default="legacy",
             help="v2 使用 S1 和路线 B 联合规划",
         )
