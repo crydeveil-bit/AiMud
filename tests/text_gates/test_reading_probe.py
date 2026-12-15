@@ -95,6 +95,10 @@ def test_exploration_uses_visible_history_and_skips_disabled_choices():
     )
     assert navigate(view, (), 1) == 2
     assert navigate(view, ("查看木盒",), 1) == 1
+    choices = replace(view, options=(("查看木盒", True), ("核对刻痕后前往柜台", True)))
+    assert {navigate(choices, (), i) for i in range(32)} == {1, 2}
+    assert {navigate(choices, (), i, prefer_movement=True) for i in range(32)} == {2}
+    assert navigate(choices, ("核对刻痕后前往柜台",), 1, prefer_movement=True) == 1
 
 
 def test_full_navigation_uses_the_release_package_and_counts_all_runs():

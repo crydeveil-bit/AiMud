@@ -2,18 +2,21 @@
 
 import argparse
 import json
+import secrets
 from collections import Counter
 from pathlib import Path
 
 from aimud.archetypes import get_plugin
 from aimud.contracts.archetypes.investigation import derivable
 from aimud.contracts.config import MEDIUM_SCALE, release_metrics_config
+from aimud.contracts.constants import CONTRACTS_VERSION
 from aimud.contracts.effects import MoveTo
 from aimud.contracts.enums import EndingType, ScaleTier
-from aimud.contracts.freeze import load_frozen
+from aimud.contracts.freeze import freeze, load_frozen
 from aimud.contracts.ids import REQUIREMENT_TAG_IDS
 from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, HeirSpec, World
 from aimud.contracts.play import load_play_package, project_for_play
+from aimud.contracts.scenario import Provenance, Scenario
 from aimud.contracts.state import build_index, knowledge_set
 from aimud.meta import create_profile
 from aimud.meta.keys import local_key
@@ -89,6 +92,30 @@ def measure(folder: Path, catalog: Catalog, runs: int):
     key = local_key() if package.settlement else None
     if package != project_for_play(frozen, settlement_key=key):
         raise ValueError("发行包与冻结件投影不一致")
+    return _measure(frozen, package, key, catalog, runs)
+
+
+def measure_assembled(path: Path, catalog: Catalog, runs: int):
+    """仅在内存中投影未发布稿。临时密钥不读写发行端存储，无文件可供上架。"""
+    sc = Scenario.model_validate_json(path.read_bytes())
+    source = Provenance(
+        layer_hashes=[],
+        prompt_versions=[],
+        model_ids=[],
+        created_at="1970-01-01T00:00:00Z",
+        contracts_version=CONTRACTS_VERSION,
+        validator_version=CONTRACTS_VERSION,
+        catalog_version=catalog.version,
+    )
+    frozen = freeze(sc, source, catalog=catalog)
+    key = secrets.token_bytes(32)
+    package = project_for_play(frozen, settlement_key=key)
+    report = _measure(frozen, package, key, catalog, runs)
+    report["mode"] = "unpublished_diagnostic"
+    return report
+
+
+def _measure(frozen, package, key, catalog, runs):
     sc = frozen.scenario
     if sc.meta.scale != ScaleTier.medium:
         raise ValueError("本探针只接受正式 medium")
@@ -124,10 +151,28 @@ def measure(folder: Path, catalog: Catalog, runs: int):
         proficiency=(2, 2, 2, 2, 1, 1, 1, 1),
     )
     profile = create_profile(world, heir, config).profiles[0]
-    navigator = measure_navigation(package, profile, catalog, config, runs=runs, settlement_key=key)
+
+    def navigation(prefer_movement):
+        result = measure_navigation(
+            package,
+            profile,
+            catalog,
+            config,
+            runs=runs,
+            settlement_key=key,
+            prefer_movement=prefer_movement,
+        )
+        return dict(
+            runs=runs,
+            endings=Counter(result.endings),
+            true_rate=result.true_rate,
+            proven_rate=result.proven_rate,
+        )
+
     return dict(
         source=frozen.sha256,
         states=graph.state_count,
+        edges=sum(len(graph.edges(k)) for k in graph.keys()),  # noqa: SIM118
         entries=len(graph.entry_keys),
         menu_errors=[e.code for e in menu],
         m3_passed=m3.passed,
@@ -136,23 +181,20 @@ def measure(folder: Path, catalog: Catalog, runs: int):
         movement=movement_cost(sc, idx, graph),
         checks_by_ability=matrix,
         reading=reading,
-        navigation=dict(
-            runs=runs,
-            endings=Counter(navigator.endings),
-            true_rate=navigator.true_rate,
-            proven_rate=navigator.proven_rate,
-        ),
+        navigation=navigation(False),
+        movement_tiebreak=navigation(True),
     )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--assembled", action="store_true", help="位置参数改为未发布的组装 JSON")
     parser.add_argument("--catalog", type=Path, default=ROOT / "fixtures/catalog/v1.frozen.json")
     parser.add_argument("--runs", type=int, default=32)
     args = parser.parse_args()
     catalog = Catalog.model_validate_json(args.catalog.read_bytes())
-    result = measure(args.folder, catalog, args.runs)
+    result = (measure_assembled if args.assembled else measure)(args.folder, catalog, args.runs)
     print(json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2))
     if result["menu_errors"] or not result["m3_passed"]:
         raise SystemExit(1)

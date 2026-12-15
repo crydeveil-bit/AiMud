@@ -226,18 +226,22 @@ def probe_reading(
             raise ValueError(issues.E_REPLAY_DIVERGED)
 
 
-def navigate(view: Reading, tried: tuple[str, ...], seed: int) -> int:
+def navigate(
+    view: Reading, tried: tuple[str, ...], seed: int, *, prefer_movement: bool = False
+) -> int:
     """可见导航基线。优先对表作答，其次探索新按钮。仅用局序和字面稳定打破平局。"""
     if answer := compare_notes(view):
         return answer
     labels = [label for label, enabled in view.options if enabled]
 
-    def rank(index: int) -> tuple[int, bool, bool, int]:
+    def rank(index: int) -> tuple[int, bool, bool, bool, int]:
         label = labels[index]
         return (
             tried.count(label),
             bool(re.search("等待|静候|撤离|退出|结束调查", label)),
             not re.search("查|翻|核对|阅读|端详|观察|看|检视|辨认", label),
+            # 额外离线对照只在同级标签间改变平局规则，不读取地图、答案或行动效果。
+            prefer_movement and not re.search("前往|进入|走到", label),
             stable_hash(seed, len(tried), label, index),
         )
 
@@ -272,6 +276,7 @@ def measure_navigation(
     runs: int = 32,
     max_steps: int = 512,
     settlement_key: bytes | None = None,
+    prefer_movement: bool = False,
 ) -> NavigationReport:
     """从空白历史开始独立运行。仅终局重放成功后由裁判读取结局和取证资格。"""
     if runs < 1 or max_steps < 1:
@@ -297,7 +302,7 @@ def measure_navigation(
                 tuple(notes),
                 tuple((i.label, i.enabled) for i in items),
             )
-            number = navigate(view, tuple(tried), seed)
+            number = navigate(view, tuple(tried), seed, prefer_movement=prefer_movement)
             chosen = [i for i in items if i.enabled][number - 1]
             tried.append(chosen.label)
             session = advance_verified(session, *args, chosen.action, saved_at=now)
