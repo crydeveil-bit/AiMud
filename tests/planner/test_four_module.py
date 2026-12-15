@@ -79,3 +79,21 @@ def test_four_act_model_brief_to_real_structural_preview():
     assert planned.attempts[-1].m2 == planned.attempts[-1].m3 == "pass"
     assert len(planned.product.content.structure.acts) == 4
     assert "KN_duties" in planned.product.content.structure.acts[2].interface_vars
+
+
+def test_summary_failure_reserves_a_tick_without_overcorrecting():
+    spec = GenSpec(scale="medium", difficulty="D2", seed=5, catalog_version=CAT.version)
+    module = load_module(spec, acts=4)
+    from aimud.compiler.planner.semantic import Semantic
+
+    story = Semantic.model_validate(four_story(spec))
+    card = sample_seed_card(spec).content
+    bound = bind_semantic(module, story, spec, card)
+    result = plan(
+        bound, Request(spec, planning_intent(module, story.intent), True), CAT, seed_card=card
+    )
+    assert result.passed
+    first, fixed = result.attempts
+    assert issues.E_SUMMARY_UNDELIVERED in first.codes and first.layout.slack == 1
+    assert fixed.m2 == fixed.m3 == "pass" and fixed.layout.slack == 0
+    assert first.layout.offset == fixed.layout.offset

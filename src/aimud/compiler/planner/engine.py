@@ -202,7 +202,14 @@ def _reprioritize(pool: list[Layout], prev: Layout, failure: str, used: set[str]
         if failure in ("capacity", "clock"):
             return abs(candidate.density - max(1, prev.density - 2)), same, abs(candidate.slack)
         if failure == "delivery":
-            return candidate.slack, same, candidate.density
+            # 先留一格给摘要事件。直接从末格放宽跳至提前两格会令仍在场的玩家
+            # 无法取证。优先保留原有分配方向，减少同时变动的决定。
+            return (
+                abs(candidate.slack),
+                same,
+                int(candidate.offset != prev.offset),
+                candidate.density,
+            )
         if failure in ("guard", "evidence", "variant"):
             return int(candidate.offset == prev.offset), -candidate.slack, same
         return same, int(candidate.offset == prev.offset), abs(candidate.slack)
