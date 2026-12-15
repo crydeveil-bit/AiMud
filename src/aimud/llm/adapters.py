@@ -9,8 +9,10 @@ import urllib.request
 from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from hashlib import sha256
+from http.client import IncompleteRead
 from io import BytesIO
-from itertools import count
+from itertools import chain, count
 from threading import Lock
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -20,7 +22,7 @@ from pydantic import BaseModel
 
 from aimud.contracts.constants import SEED_MAX
 from aimud.contracts.llm import ProviderEndpoint
-from aimud.llm.budget import DEFAULT_MAX_TOKENS, Attempt
+from aimud.llm.budget import DEFAULT_MAX_TOKENS, Attempt, incomplete_json_object
 
 Transport = Callable[[Request, int], tuple[int, bytes]]
 _TOOL = "submit_result"
@@ -75,7 +77,17 @@ def _http(request: Request, timeout: int, *, deadline: float | None = None) -> t
             return response.status, response.read()
         # 在 transport 的重试范围内读取，收到结束标志后不等待连接关闭。
         body = bytearray()
-        while line := response.readline(_MAX_STREAM_BYTES + 1 - len(body)):
+        while True:
+            try:
+                line = response.readline(_MAX_STREAM_BYTES + 1 - len(body))
+            except IncompleteRead as exc:
+                # chunked 断流可能由 http.client 抛出，已收到的事件仍需检查厂商错误。
+                body.extend(exc.partial)
+                if body.lstrip().startswith(b"{"):
+                    raise AdapterError("模型 HTTP 响应未完整接收") from None
+                break
+            if not line:
+                break
             if deadline is not None and time.monotonic() >= deadline:
                 raise _StreamTimeout
             body.extend(line)
@@ -84,15 +96,21 @@ def _http(request: Request, timeout: int, *, deadline: float | None = None) -> t
             field, _, value = line.strip().partition(b":")
             if field == b"data" and value.strip() == b"[DONE]":
                 break
+        if len(body) > _MAX_STREAM_BYTES:
+            raise AdapterError("模型流式响应过大")
         return response.status, bytes(body)
 
 
 def _sse_chunks(body: bytes, audit: Attempt | None = None) -> Iterator[dict[str, Any]]:
     """按空行切分事件，多行 data 按 SSE 规范用换行连接。"""
     fields: list[bytes] = []
-    for line in BytesIO(body):
-        line = line.strip()
+    received_choices = False
+    # EOF 时也检查尚未用空行分隔的最后一帧，明确错误不能触发计费重发。
+    for raw in chain(BytesIO(body), (None,)):
+        line = raw.strip() if raw is not None else b""
         if line:
+            if line.startswith(b"event:") and line[6:].strip() == b"error":
+                raise AdapterError("模型 SSE 响应错误")
             if line.startswith(b"data:"):
                 value = line[5:].lstrip()
                 if value == b"[DONE]" and not fields:
@@ -102,7 +120,13 @@ def _sse_chunks(body: bytes, audit: Attempt | None = None) -> Iterator[dict[str,
         if not fields:
             continue
         try:
-            chunk = json.loads(b"\n".join(fields))
+            payload = b"\n".join(fields)
+            if raw is None and (
+                (received_choices and b"[DONE]".startswith(payload))
+                or incomplete_json_object(payload)
+            ):
+                raise _StreamEOF("模型 SSE 响应未收到 [DONE]")
+            chunk = json.loads(payload)
         except (ValueError, RecursionError) as exc:
             if audit is not None:
                 audit.parse_error(exc)
@@ -110,8 +134,9 @@ def _sse_chunks(body: bytes, audit: Attempt | None = None) -> Iterator[dict[str,
         fields.clear()
         if not isinstance(chunk, dict) or chunk.get("error") is not None:
             raise AdapterError("模型 SSE 响应错误")
+        received_choices |= "choices" in chunk
         yield chunk
-    if not body.strip():
+    if not received_choices:
         raise AdapterError("模型 SSE 响应未收到 [DONE]")
     raise _StreamEOF("模型 SSE 响应未收到 [DONE]")
 
@@ -232,11 +257,14 @@ def _post(
             {"Content-Type": "application/json", "User-Agent": "AiMud/1.0"},
             method="POST",
         )
-        hostname = urllib.parse.urlparse(url).hostname or ""
-        if hostname == "opencode.ai" or hostname.endswith(".opencode.ai"):
-            request.add_unredirected_header(
-                "x-opencode-session", audit.run if audit is not None else "aimud-local"
-            )
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.hostname or ""
+        if parsed.scheme == "https" and (host == "opencode.ai" or host.endswith(".opencode.ai")):
+            # run_id 可含本机任务名、中文等，同一运行跨进程保持稳定且不外发原文。
+            session = "aimud-local"
+            if audit is not None:
+                session = "aimud-" + sha256(f"opencode:{audit.run}".encode()).hexdigest()
+            request.add_unredirected_header("x-opencode-session", session)
         if payload.get("stream"):
             request.add_header("Accept", "text/event-stream")
         # 鉴权头只发送到配置的地址，不随 HTTP 重定向转发。
@@ -304,6 +332,7 @@ def _post(
             except _StreamEOF:
                 if audit is not None:
                     audit.details.setdefault("parse_error", "invalid_sse")
+                    audit.details["failure"] = "sse_eof"
                 if (
                     status != 200
                     or timeout_retries >= max_timeout_retries
@@ -311,7 +340,7 @@ def _post(
                 ):
                     raise
                 if audit is not None:
-                    audit.rejected(None, "sse_eof")
+                    audit.rejected(status, "sse_eof")
                 timeout_retries += 1
                 sleep(backoff_base_sec * (2**attempt))
                 continue
@@ -737,6 +766,12 @@ class OpenAICompatibleAdapter:
                 _tokens(usage["completion_tokens"]),
                 _tokens(cached),
             )
+            # 只导出厂商明确给出的思考用量，不采集思考原文，不重复计费。
+            details = usage.get("completion_tokens_details")
+            if audit is not None and isinstance(details, dict):
+                reasoning = details.get("reasoning_tokens")
+                if type(reasoning) is int and 0 <= reasoning <= receipt.output_tokens:
+                    audit.details["reasoning_tokens"] = reasoning
             message = envelope["choices"][0]["message"]
             return _with_output(
                 receipt,

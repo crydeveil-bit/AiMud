@@ -199,7 +199,7 @@ class Attempt:
 
     def rejected(self, status: int | None, cause: str) -> None:
         # 限流、参数和鉴权拒绝没有生成。中断、超时和上游 5xx 则可能已计费。
-        uncertain = status is None or status == 408 or status >= 500
+        uncertain = status is None or status == 408 or status >= 500 or cause == "sse_eof"
         with self.batch.lock:
             self._release(uncertain=uncertain)
             self.details.update(http_status=status, failure=cause)
@@ -236,7 +236,7 @@ class Attempt:
             )
 
 
-def _incomplete(line: bytes) -> bool:
+def incomplete_json_object(line: bytes) -> bool:
     """只承认被截断的 JSON 对象，不吞掉非法的完整记录。"""
     try:
         json.loads(line)
@@ -275,7 +275,7 @@ def recover_lines(path: Path) -> Iterator[bytes]:
                 break
         else:
             return
-    partial = _incomplete(line)
+    partial = incomplete_json_object(line)
     if not partial:
         # 完整对象仅缺换行。先交上层做账本/类型验证，成功后再补 LF。
         yield line

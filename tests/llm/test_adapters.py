@@ -2,6 +2,8 @@
 
 import json
 import traceback
+from hashlib import sha256
+from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
@@ -11,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 
-from aimud.contracts.llm import LLMConfig, ProviderEndpoint
+from aimud.contracts.llm import BudgetLimitExceeded, LLMConfig, ProviderEndpoint
 from aimud.contracts.patch import PatchSet
 from aimud.contracts.pipeline import GlobalEventDraft, MacroPlan, TickPlan
 from aimud.contracts.truth import Truth
@@ -181,9 +183,12 @@ def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:
 @pytest.mark.parametrize(
     ("url", "with_audit", "session"),
     [
-        ("https://opencode.ai/inference/go/openai/v1", True, "offline-run"),
+        ("https://opencode.ai/inference/go/openai/v1", True, "digest"),
         ("https://opencode.ai/zen/go/v1", False, "aimud-local"),
-        ("https://Go.OpenCode.AI/zen/go/v1", True, "offline-run"),
+        ("https://Go.OpenCode.AI/zen/go/v1", True, "digest"),
+        ("http://opencode.ai/zen/go/v1", True, None),
+        ("https://opencode.ai@provider.invalid/v1", True, None),
+        ("https://evil-opencode.ai/zen/go/v1", True, None),
         ("https://evil-opencode.ai.example.com/zen/go/v1", True, None),
     ],
 )
@@ -192,6 +197,7 @@ def test_openai_request_session(
 ) -> None:
     endpoint = _endpoint("openai_compatible", url)
     transport = Mock(return_value=(200, _openai({"content": json.dumps(_OUTPUT)})))
+    run_id = "离线任务-offline-run"
     if with_audit:
         config = LLMConfig(
             tiers={"strong": endpoint},
@@ -201,7 +207,7 @@ def test_openai_request_session(
         )
         DefaultLLMClient(config, transport=transport).generate_structured(
             TickPlan,
-            run_id="offline-run",
+            run_id=run_id,
             layer="G2",
             tier="strong",
             system_prompt="system",
@@ -215,6 +221,8 @@ def test_openai_request_session(
     request = transport.call_args.args[0]
     assert request.full_url == f"{url}/chat/completions"
     assert request.get_header("User-agent") == "AiMud/1.0"
+    if session == "digest":
+        session = "aimud-" + sha256(f"opencode:{run_id}".encode()).hexdigest()
     assert request.get_header("X-opencode-session") == session
     assert "X-opencode-session" not in request.headers
 
@@ -745,10 +753,113 @@ def test_stream_stops_reading_at_done(credential, monkeypatch):
     ],
 )
 def test_stream_rejects_incomplete_or_invalid_data(credential, body, reason):
-    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, body)))
+    adapter = OpenAICompatibleAdapter(Mock(return_value=(200, body)), sleep=lambda _: None)
     with pytest.raises(AdapterError, match=reason) as error:
         adapter.send(_stream_endpoint(), TickPlan, "s", "u", None)
     assert "secret" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html>proxy error</html>",
+        b": heartbeat\n\n",
+        b"data: {secret",
+        b'data: {"error":"secret"}',
+        b'data: {"choices":[]}\n\nevent: error\ndata: {"message":"secret"}',
+        b'data: {"choices":[]}\n\ndata: {"error":"secret"}',
+        b'data: {"choices":[]}\n\ndata: {bad',
+    ],
+)
+def test_invalid_or_error_stream_not_retried_as_eof(credential, body):
+    transport = Mock(return_value=(200, body))
+    with pytest.raises(AdapterError) as error:
+        OpenAICompatibleAdapter(transport, sleep=lambda _: pytest.fail("错误响应不能重发")).send(
+            _stream_endpoint(), TickPlan, "s", "u", None
+        )
+    assert "secret" not in str(error.value)
+    transport.assert_called_once()
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_stream_first_frame_eof_including_chunked_read(credential, monkeypatch, chunked):
+    partial = b'data: {"choices":[{"delta":{"content":"' + "中".encode()[:2]
+
+    class Stream(BytesIO):
+        status = 200
+
+    class Broken(Stream):
+        def readline(self, size=-1):
+            raise IncompleteRead(partial)
+
+    first = Broken() if chunked else Stream(partial)
+    last = Stream(
+        _sse(_delta(content="{}"), {"usage": {"prompt_tokens": 1, "completion_tokens": 2}})
+    )
+    urlopen = Mock(side_effect=[first, last])
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    delays = []
+    reply = OpenAICompatibleAdapter(sleep=delays.append).send(
+        _stream_endpoint(), TickPlan, "s", "u", None
+    )
+    assert reply.data == "{}" and first.closed and last.closed
+    assert urlopen.call_count == 2 and delays == [2.0]
+
+
+def test_stream_partial_done_never_accepts_first_result(credential):
+    usage = {"usage": {"prompt_tokens": 1, "completion_tokens": 2}}
+    first = _sse(_delta(content="truncated"), usage).split(b"NE]")[0]
+    transport = Mock(side_effect=[(200, first), (200, _sse(_delta(content="{}"), usage))])
+    result = OpenAICompatibleAdapter(transport, sleep=lambda _: None).send(
+        _stream_endpoint(), TickPlan, "s", "u", None
+    )
+    assert result.data == "{}" and transport.call_count == 2
+
+
+@pytest.mark.parametrize("timeout_first", [True, False])
+def test_stream_eof_shares_timeout_retry_limit(credential, timeout_first):
+    sequence = [TimeoutError(), (200, b'data: {"choices":[')]
+    transport = Mock(side_effect=sequence if timeout_first else sequence[::-1])
+    delays = []
+    with pytest.raises(AdapterError, match="DONE" if timeout_first else "超时"):
+        OpenAICompatibleAdapter(transport, sleep=delays.append).send(
+            _stream_endpoint(), TickPlan, "s", "u", None
+        )
+    assert transport.call_count == 2 and delays == [2.0]
+
+
+@pytest.mark.parametrize("limited", ["run", "batch"])
+def test_stream_eof_cannot_exceed_budget_even_after_resume(credential, tmp_path, limited):
+    transport = Mock(return_value=(200, b'data: {"choices":['))
+    endpoint = _stream_endpoint().model_copy(
+        update={"input_usd_per_mtok": 0.0, "cache_read_usd_per_mtok": 0.0, "max_tokens": 1000}
+    )
+    config = LLMConfig(
+        tiers={"strong": endpoint},
+        log_dir=str(tmp_path),
+        run_budget_usd=0.009 if limited == "run" else 1,
+        batch_budget_usd=0.009 if limited == "batch" else 1,
+    )
+    for _ in range(2):
+        client = DefaultLLMClient(config, transport=transport)
+        client._adapters["openai_compatible"] = OpenAICompatibleAdapter(
+            transport, sleep=lambda _: None
+        )
+        client.restore_run("offline")
+        with pytest.raises(BudgetLimitExceeded):
+            client.generate_structured(
+                TickPlan,
+                run_id="offline",
+                layer="G2",
+                tier="strong",
+                system_prompt="system",
+                user_prompt="user",
+                prompt_version="G2/macro.v1",
+            )
+        assert client.pending_usd("offline") == 0.005
+        assert client.batch.total_usd == client.batch.reserved.get("offline", 0) == 0
+        assert client.logs[-1].status == "budget_abort"
+        transport.assert_called_once()
 
 
 @pytest.mark.parametrize("complete", [True, False])
@@ -792,6 +903,9 @@ def test_stream_eof_retries_with_uncertain_exposure(credential, tmp_path, comple
     reserved, interrupted, retried, settled = client.last_call_events()
     assert interrupted["event"] == "transport_failure"
     assert interrupted["failure"] == "sse_eof" and interrupted["uncertain"]
+    assert interrupted["http_status"] == 200
+    if not complete:
+        assert settled["failure"] == "sse_eof" and settled["http_status"] == 200
     assert interrupted["pending_usd"] == pytest.approx(reserved["estimate_usd"])
     assert retried["http_retry"] == 1
     pending = reserved["estimate_usd"] + (0 if complete else retried["estimate_usd"])
