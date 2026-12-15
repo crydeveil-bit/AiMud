@@ -160,6 +160,8 @@ def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:
     assert request.full_url == "https://provider.invalid/v1/chat/completions"
     assert request.get_header("Authorization") == f"Bearer {credential}"
     assert request.get_header("Content-type") == "application/json"
+    assert request.get_header("User-agent") == "AiMud/1.0"
+    assert not request.has_header("X-opencode-session")
     assert credential.encode() not in request.data
     payload = json.loads(request.data)
     assert payload["model"] == "offline" and payload["temperature"] == 0.0
@@ -174,6 +176,47 @@ def test_openai_tool_payload_cache_and_bad_arguments(credential: str) -> None:
     assert reply.data == "{"
     assert (reply.input_tokens, reply.output_tokens, reply.cache_read_tokens) == (100, 20, 60)
     assert reply.cost_usd == pytest.approx((40 * 2 + 60 * 0.1 + 20 * 5) / 1e6)
+
+
+@pytest.mark.parametrize(
+    ("url", "with_audit", "session"),
+    [
+        ("https://opencode.ai/inference/go/openai/v1", True, "offline-run"),
+        ("https://opencode.ai/zen/go/v1", False, "aimud-local"),
+        ("https://Go.OpenCode.AI/zen/go/v1", True, "offline-run"),
+        ("https://evil-opencode.ai.example.com/zen/go/v1", True, None),
+    ],
+)
+def test_openai_request_session(
+    credential: str, tmp_path: Path, url: str, with_audit: bool, session: str | None
+) -> None:
+    endpoint = _endpoint("openai_compatible", url)
+    transport = Mock(return_value=(200, _openai({"content": json.dumps(_OUTPUT)})))
+    if with_audit:
+        config = LLMConfig(
+            tiers={"strong": endpoint},
+            log_dir=str(tmp_path),
+            run_budget_usd=1,
+            batch_budget_usd=1,
+        )
+        DefaultLLMClient(config, transport=transport).generate_structured(
+            TickPlan,
+            run_id="offline-run",
+            layer="G2",
+            tier="strong",
+            system_prompt="system",
+            user_prompt="user",
+            prompt_version="G2/macro.v1",
+        )
+    else:
+        OpenAICompatibleAdapter(transport).send(endpoint, TickPlan, "system", "user", None)
+
+    transport.assert_called_once()
+    request = transport.call_args.args[0]
+    assert request.full_url == f"{url}/chat/completions"
+    assert request.get_header("User-agent") == "AiMud/1.0"
+    assert request.get_header("X-opencode-session") == session
+    assert "X-opencode-session" not in request.headers
 
 
 def test_openai_response_format_and_urllib(

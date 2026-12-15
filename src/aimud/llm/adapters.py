@@ -4,6 +4,7 @@ import json
 import math
 import os
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
 from copy import deepcopy
@@ -222,9 +223,14 @@ def _post(
         request = Request(
             url,
             wire_bytes,
-            {"Content-Type": "application/json"},
+            {"Content-Type": "application/json", "User-Agent": "AiMud/1.0"},
             method="POST",
         )
+        hostname = urllib.parse.urlparse(url).hostname or ""
+        if hostname == "opencode.ai" or hostname.endswith(".opencode.ai"):
+            request.add_unredirected_header(
+                "x-opencode-session", audit.run if audit is not None else "aimud-local"
+            )
         if payload.get("stream"):
             request.add_header("Accept", "text/event-stream")
         # 鉴权头只发送到配置的地址，不随 HTTP 重定向转发。
