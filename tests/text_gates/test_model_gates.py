@@ -294,3 +294,35 @@ def test_interaction_refs_distinguish_overlays_and_repeated_quotes(acts):
         ("OV_bell", 0, "空钟"),
     ]
     assert grounded_mentions(sc, issue.model_copy(update={"refs": issue.refs[:-1]})) == []
+
+
+def test_scene_embargo_survives_grant_in_writer_repair_and_light_review(acts):
+    from aimud.text_gates.guidance import repair_target, slot_rules
+
+    sc, idx, graph = acts
+    first = sc.truth.facts[0]
+    contract = _deck_contract().model_copy(
+        update={"scene": "SC_a", "act": "AT_a", "must_not_reveal": [first.id]}
+    )
+    key = ("AC_a__inspect/outcome/success/text", 0)
+    assert first.id in slot_rules(sc, graph)[key]["allowed_facts"]
+    assert first.id not in slot_rules(sc, graph, [contract])[key]["allowed_facts"]
+    target = repair_target(sc, graph, [contract], {key})
+    assert first.id not in target["facts"]
+
+    def reply(request):
+        if request.prompt_version == "M12a/interactables.v1":
+            return {"undeclared": []}
+        batch = json.loads(request.user_prompt)
+        return {
+            "flagged": [
+                r["id"]
+                for r in batch["items"]
+                if r["slot"] == key[0] and first.statement in batch["forbidden_facts"]
+            ]
+        }
+
+    (issue,) = run_model_gates(
+        sc, idx, graph, contracts=[contract], llm_client=FakeLLMClient(reply), run_id="embargo"
+    )
+    assert issue.refs == [key[0], "0"] and issue.code == issues.M_SEMANTIC_SPOILER

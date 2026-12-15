@@ -185,7 +185,7 @@ def run_model_gates(
     version, prompt = load_prompt("M12a", "spoiler", 1)
     locations: list[tuple[str, int]] = []
     groups: dict[tuple[str, ...], list[tuple[int, str]]] = {}
-    reading_rules = slot_rules(sc, analysis)
+    reading_rules = slot_rules(sc, analysis, contracts)
     slots = list(_slots(sc, idx))
     originals = {(s.name, i): text for s in slots for i, text in enumerate(s.texts)}
     extras: dict[int, dict[str, object]] = {}

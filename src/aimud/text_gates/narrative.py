@@ -4,7 +4,6 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
 
-from aimud.compiler.common import GateError
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.effects import AdvanceAct, EnterInterrupt, GrantKnowledge, MoveTo
@@ -22,6 +21,8 @@ def identity(seed: str) -> tuple[str, str]:
 
 
 def check_places(places: list[str]) -> None:
+    from aimud.compiler.common import GateError
+
     names: set[str] = set()
     landmarks: set[str] = set()
     settings: set[str] = set()
@@ -66,6 +67,7 @@ def enrich(
                     if item.enabled:
                         times[item.action].add(tick)
     details: dict[str, Row] = {}
+    bindings = {k.id: set(k.fact_refs) for k in sc.qualities.knowledge}
     granted = {
         e.id + "/text": [x.k for x in e.effects if isinstance(x, GrantKnowledge)] for e in sc.events
     }
@@ -109,7 +111,12 @@ def enrich(
             granted_ids = (
                 [owner]
                 if slot.endswith("/journal")
-                else [k for k in granted.get(slot, []) if k in row["min_knowledge"]]
+                else [
+                    k
+                    for k in granted.get(slot, [])
+                    if k in row["min_knowledge"]
+                    and bindings[k].issubset(row["allowed_facts"] or ())
+                ]
             )
             if rows := [entry for k in granted_ids for entry in evidence.get(k, [])]:
                 row["evidence_rows"] = rows
@@ -117,6 +124,8 @@ def enrich(
 
 def check_narrative(payload: Row, part: TextRenderBundle) -> None:
     """写作和补丁共用。新式场景的位移和地标必须见于玩家文本。"""
+    from aimud.compiler.common import GateError
+
     texts = {(v.slot, v.variant_index): v.text for v in part.variants}
     places = payload.get("places", {})
     for row in payload["slots"]:

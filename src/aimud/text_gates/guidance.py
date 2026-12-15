@@ -13,7 +13,14 @@ from aimud.contracts.text import text_length
 from aimud.validator.text_checks import _slots, _visible_knowledge
 
 
-def slot_rules(sc: Scenario, analysis: Analysis | None) -> dict[tuple[str, int], dict[str, Any]]:
+def slot_rules(
+    sc: Scenario, analysis: Analysis | None, contracts: Sequence[SceneContract] = ()
+) -> dict[tuple[str, int], dict[str, Any]]:
+    blocked = {c.scene: frozenset(c.must_not_reveal) for c in contracts}
+    owners = {s.id: s.id for s in sc.scenes}
+    owners.update({a.id: s.id for s in sc.scenes for a in s.actions})
+    owners.update({o.id: o.scene for o in sc.overlays})
+    owners.update({e.id: "SC_" + slug for e in sc.events if (slug := local_scene_slug(e.id))})
     idx = build_index(sc)
     samples = {(u.slot, u.variant_index): u for u in analysis.text_usage} if analysis else {}
     refs = {k.id: k.fact_refs for k in sc.qualities.knowledge}
@@ -36,6 +43,9 @@ def slot_rules(sc: Scenario, analysis: Analysis | None) -> dict[tuple[str, int],
             allowed = slot.fixed_facts
             if allowed is None:
                 allowed = visible[slot.act] & facts(minimum)
+            scene = owners.get(slot.name.partition("/")[0])
+            if scene and scene in blocked:
+                allowed = allowed.difference(blocked[scene])
             ending = slot.name.startswith("ED_")
             rules[slot.name, i] = {
                 "slot": slot.name,
@@ -81,7 +91,7 @@ def repair_target(
     evidence: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """仅取已定位的原文。逐槽收紧场景禁事实、词表和事实素材的并集。"""
-    rules = slot_rules(sc, analysis)
+    rules = slot_rules(sc, analysis, contracts)
     from aimud.text_gates.narrative import enrich
 
     enrich(sc, analysis, contracts, rules, evidence)
@@ -105,10 +115,7 @@ def repair_target(
             if row["allowed_facts"] is None:
                 facts.update(f.id for f in sc.truth.facts)
             else:
-                blocked = scenes[owner]["must_not_reveal"] if owner else []
-                row["allowed_facts"] = [f for f in row["allowed_facts"] if f not in blocked]
-                extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
-                row["forbidden_terms"] = sorted(set(row["forbidden_terms"]).union(extra))
+                row["forbidden_terms"] = sorted(row["forbidden_terms"])
                 facts.update(row["allowed_facts"])
             row["chars"] = text_length(text)
             if row["chars"] > row["limit"]:

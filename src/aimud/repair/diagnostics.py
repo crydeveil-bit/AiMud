@@ -17,6 +17,7 @@ from aimud.contracts.effects import (
     GrantKnowledge,
     MoveTo,
 )
+from aimud.contracts.ids import local_scene_slug
 from aimud.contracts.issues import Issue
 from aimud.contracts.pipeline import BlindInferenceSummary, SceneContract
 from aimud.contracts.scenario import Scenario
@@ -85,6 +86,8 @@ def _grant_outcomes(
     owners = build_index(sc).owner_act
     for ev in sc.events:
         granted = {e.k for e in ev.effects if isinstance(e, GrantKnowledge)} & facts.keys()
+        if slug := local_scene_slug(ev.id):
+            granted = {k for k in granted if facts[k].isdisjoint(blocked.get("SC_" + slug, ()))}
         for i in range(len(ev.text)):
             key = (ev.id + "/text", i)
             linked = granted.intersection(samples.get(key, ()), visible[owners[ev.id]])

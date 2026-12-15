@@ -375,9 +375,7 @@ def test_text_patch_revalidates_corrected_slot(tmp_path, monkeypatch, repairs, c
     )
 
 
-def test_g7_joint_failures_rewrite_one_question_and_recheck_without_redrawing_others(
-    tmp_path, monkeypatch, repairs
-):
+def test_g7_joint_failures_redraw_only_the_question_consumers(tmp_path, monkeypatch, repairs):
     wrong = leaks = 0
 
     def fail_mid(req):
@@ -428,7 +426,13 @@ def test_g7_joint_failures_rewrite_one_question_and_recheck_without_redrawing_ot
     assert not any(req.prompt_version == "M9/critic.v1" for req in client.calls[:patch])
     assert sum(req.prompt_version == "M12a/blind.v1" for req in client.calls[:patch]) == 36
     retried = client.calls[patch + 1 :]
-    assert all(req.layer == "G7" for req in retried)
+    # 新标签既是本场锁词，又是全局结局的入口动作。两份直接读者必须重绘；
+    # 终题标签、笔记和盲测输入完全未变，禁止连带重抽。
+    assert [json.loads(req.user_prompt)["scope"] for req in retried if req.layer == "G6"] == [
+        mid,
+        "global",
+    ]
+    assert all(req.layer == "G7" for req in retried[2:])
     redraws = [json.loads(r.user_prompt) for r in retried if r.prompt_version == "M12a/blind.v1"]
     assert len(redraws) == 18 and sum("notes" in r for r in redraws) == 9
     assert all(all(opt.startswith("投入") for opt in r["options"]) for r in redraws)

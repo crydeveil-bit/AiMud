@@ -127,7 +127,7 @@ def render_jobs(
     witnesses = build_witnesses(preview, idx, analysis)
     screens = _screens(preview, idx, analysis)
     budget = turn_budget(preview, analysis, catalog=catalog)
-    rules = slot_rules(preview, analysis)
+    rules = slot_rules(preview, analysis, g3.content.contracts)
     enrich(preview, analysis, g3.content.contracts, rules, evidence)
     rooms = {c.scene: identity(c.summary) for c in contracts.values() if identity(c.summary)[0]}
     owner = {s.id: s.id for s in sc.scenes}
@@ -213,16 +213,14 @@ def render_jobs(
         contract = contracts.get(owner.get(key[0].partition("/")[0], ""))
         if contract and contract.must_not_reveal:
             blocked = set(contract.must_not_reveal)
-            if "evidence_rows" in rule and any(
-                not knowledge_facts[k].isdisjoint(blocked) for k in grants.get(key[0], ())
+            if evidence and any(
+                k in evidence and not knowledge_facts[k].isdisjoint(blocked)
+                for k in grants.get(key[0], ())
             ):
                 from aimud.compiler.common import GateError
                 from aimud.contracts import issues
 
                 raise GateError(issues.E_FACT_CONFLICT, "授证与场景禁揭条款矛盾", key[0])
-            rule["allowed_facts"] = sorted(set(rule["allowed_facts"]) - blocked)
-            extra = [t for f in sc.truth.facts if f.id in blocked for t in f.spoiler_terms if t]
-            rule["forbidden_terms"] = sorted(set(rule["forbidden_terms"]).union(extra))
         if supplementary := [
             k
             for k in grants.get(key[0], ())

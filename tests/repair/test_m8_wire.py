@@ -55,7 +55,9 @@ def test_medium_blind_patch_is_lossless_and_preserves_authorizations():
     report, graph = validate(sc, MEDIUM_SCALE, metrics, InvestigationPlugin(MEDIUM_SCALE), catalog)
     assert report.passed and graph is not None
     focus = text_focus(sc, review.issues, graph, (), review.summaries, contracts, targets)
-    assert focus is not None and len(focus.slots) == 11 and len(focus.linked) == 36
+    assert focus is not None and len(focus.slots) == 11 and len(focus.linked) == 37
+    assert focus.linked["EV_index/text", 0] == {"KN_index"}
+    assert sum(s.startswith("AC_") for s, _ in focus.linked) == 36
     original, _ = text_target(sc, graph, contracts, focus, ())
     client = FakeLLMClient([patch])
     decision = decide_repair(
