@@ -1,0 +1,100 @@
+{
+  "run_id": "live_v4_medium_s2",
+  "commit": "c0e56da",
+  "title": "回字相馆",
+  "seed": 2,
+  "s1_effort": "low",
+  "by_layer": {
+    "G1": {
+      "attempts": 1,
+      "ok": 1,
+      "schema_retry": 0,
+      "error": 0,
+      "input_tokens": 3916,
+      "output_tokens": 27579,
+      "cache_read_tokens": 0,
+      "cost_usd": 0.017135,
+      "latency_ms": 325478,
+      "cache_hit_rate": 0.0,
+      "avg_tps": 84.7
+    },
+    "G6": {
+      "attempts": 42,
+      "ok": 42,
+      "schema_retry": 0,
+      "error": 0,
+      "input_tokens": 361743,
+      "output_tokens": 224641,
+      "cache_read_tokens": 217984,
+      "cost_usd": 0.157003,
+      "latency_ms": 2770116,
+      "cache_hit_rate": 0.6026,
+      "avg_tps": 81.1
+    },
+    "G7": {
+      "attempts": 284,
+      "ok": 281,
+      "schema_retry": 3,
+      "error": 0,
+      "input_tokens": 707666,
+      "output_tokens": 65834,
+      "cache_read_tokens": 301440,
+      "cost_usd": 0.101338,
+      "latency_ms": 1326418,
+      "cache_hit_rate": 0.426,
+      "avg_tps": 49.6
+    }
+  },
+  "by_prompt": {
+    "G6/render.v2": {
+      "attempts": 42,
+      "input_tokens": 361743,
+      "output_tokens": 224641,
+      "cache_read_tokens": 217984,
+      "cost_usd": 0.157003,
+      "latency_ms": 2770116,
+      "cache_hit_rate": 0.6026,
+      "avg_tps": 81.1
+    },
+    "M12a/interactables.v1": {
+      "attempts": 120,
+      "input_tokens": 205756,
+      "output_tokens": 960,
+      "cache_read_tokens": 82560,
+      "cost_usd": 0.019307,
+      "latency_ms": 211794,
+      "cache_hit_rate": 0.4013,
+      "avg_tps": 4.5
+    },
+    "M12a/spoiler.v1": {
+      "attempts": 158,
+      "input_tokens": 420895,
+      "output_tokens": 1012,
+      "cache_read_tokens": 197888,
+      "cost_usd": 0.034648,
+      "latency_ms": 290621,
+      "cache_hit_rate": 0.4702,
+      "avg_tps": 3.5
+    },
+    "M8/patch.v2": {
+      "attempts": 6,
+      "input_tokens": 81015,
+      "output_tokens": 63862,
+      "cache_read_tokens": 20992,
+      "cost_usd": 0.047383,
+      "latency_ms": 824003,
+      "cache_hit_rate": 0.2591,
+      "avg_tps": 77.5
+    },
+    "S1/intent.v1": {
+      "attempts": 1,
+      "input_tokens": 3916,
+      "output_tokens": 27579,
+      "cache_read_tokens": 0,
+      "cost_usd": 0.017135,
+      "latency_ms": 325478,
+      "cache_hit_rate": 0.0,
+      "avg_tps": 84.7
+    }
+  }
+}
