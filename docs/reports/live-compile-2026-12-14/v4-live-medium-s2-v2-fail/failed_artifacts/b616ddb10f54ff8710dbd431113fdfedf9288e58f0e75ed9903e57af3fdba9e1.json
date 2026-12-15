@@ -1,0 +1,1 @@
+{"issues": [{"code": "E_RENDER_INCOMPLETE", "severity": "error", "message": "按钮及结果须明确移动到底库", "refs": ["AC_proof__bath/outcome/success/text", "0"], "trace": null, "layer": "TEXT"}]}

@@ -1,0 +1,1 @@
+{"issues": [{"code": "E_SPOILER_TERM", "severity": "error", "message": "含未获准的剧透词", "refs": ["SC_type/first_visit", "0"], "trace": null, "layer": "TEXT"}]}

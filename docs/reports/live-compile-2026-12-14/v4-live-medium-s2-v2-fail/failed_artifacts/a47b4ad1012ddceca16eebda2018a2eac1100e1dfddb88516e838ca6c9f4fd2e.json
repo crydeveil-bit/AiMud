@@ -1,0 +1,1 @@
+{"issues": [{"code": "E_RENDER_INCOMPLETE", "severity": "error", "message": "按本场 place、landmark 逐字写地名与地标", "refs": ["SC_red/revisit", "0"], "trace": null, "layer": "TEXT"}]}

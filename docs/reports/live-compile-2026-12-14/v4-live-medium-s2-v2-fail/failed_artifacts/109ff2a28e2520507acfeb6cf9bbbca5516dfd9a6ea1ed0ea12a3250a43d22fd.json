@@ -1,0 +1,1 @@
+{"issues": [{"code": "E_CP_UNINFERABLE", "severity": "error", "message": "声称必要的观察消融后仍可唯一作答", "refs": ["CP_role", "KN_hand"], "trace": null, "layer": "V4"}]}
