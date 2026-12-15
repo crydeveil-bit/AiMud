@@ -2150,6 +2150,54 @@
       "title": "PublishedKnowledge",
       "type": "object"
     },
+    "QuestionSeal": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Answer",
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Groups",
+          "type": "array"
+        },
+        "members": {
+          "items": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "minItems": 3,
+          "title": "Members",
+          "type": "array"
+        },
+        "stage": {
+          "enum": [
+            "mid",
+            "final"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "members",
+        "answer",
+        "groups"
+      ],
+      "title": "QuestionSeal",
+      "type": "object"
+    },
     "Repeat": {
       "enum": [
         "once",
@@ -2364,6 +2412,36 @@
         "value"
       ],
       "title": "SetProgress",
+      "type": "object"
+    },
+    "SettlementSeal": {
+      "additionalProperties": false,
+      "properties": {
+        "mac": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Mac",
+          "type": "string"
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/QuestionSeal"
+          },
+          "minItems": 1,
+          "title": "Questions",
+          "type": "array"
+        },
+        "version": {
+          "const": "v1",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "questions",
+        "mac"
+      ],
+      "title": "SettlementSeal",
       "type": "object"
     },
     "TakeItem": {
@@ -2602,6 +2680,17 @@
     },
     "play": {
       "$ref": "#/$defs/PlayScenario"
+    },
+    "settlement": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SettlementSeal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "sha256": {
       "pattern": "^[0-9a-f]{64}$",

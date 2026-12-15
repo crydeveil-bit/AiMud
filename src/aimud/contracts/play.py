@@ -1,12 +1,15 @@
 """发行白名单。共享子模型只含运行字段，编译字段仅存在于其完整子类。"""
 
 import hashlib
+import hmac
 
 import rfc8785
-from pydantic import StrictBool
+from pydantic import Field, StrictBool
 
 from aimud.contracts.archetypes.investigation import key_knowledge
+from aimud.contracts.commitments import SettlementSeal, package_key, seal, signature
 from aimud.contracts.constants import ContractModel
+from aimud.contracts.enums import ScaleTier
 from aimud.contracts.freeze import (
     ScenarioLoadError,
     scenario_sha256,
@@ -60,6 +63,8 @@ class PlayPackage(ContractModel):
     catalog_version: str | None = None
     source_sha256: Digest
     sha256: Digest
+    # 省略空字段，保证老包的规范字节、库清单与在途局档保持原摘要。
+    settlement: SettlementSeal | None = Field(default=None, exclude_if=lambda x: x is None)
 
 
 def _digest(package: PlayPackage) -> str:
@@ -67,10 +72,24 @@ def _digest(package: PlayPackage) -> str:
     return hashlib.sha256(rfc8785.dumps(data)).hexdigest()
 
 
+def verify_settlement(package: PlayPackage, secret: bytes | None) -> bytes:
+    """校验包内容和整份结算承诺，返回仅供本包验题的派生密钥。"""
+    commitment = package.settlement
+    if commitment is None or _digest(package) != package.sha256:
+        raise ScenarioLoadError(E_HASH_MISMATCH, "发行包或承诺缺失、不匹配")
+    base = _digest(package.model_copy(update={"settlement": None}))
+    key = package_key(secret, base)
+    if not hmac.compare_digest(commitment.mac, signature(key, commitment.questions)):
+        raise ScenarioLoadError(E_HASH_MISMATCH, "结算密钥或发行承诺不匹配")
+    return key
+
+
 def _check(
     package: PlayPackage, catalog: Catalog | None = None, catalog_sha256: str | None = None
 ) -> None:
     play = package.play
+    if package.settlement and play.meta.scale != ScaleTier.medium:
+        raise ScenarioLoadError(E_SCHEMA, "结算承诺只适用于中档发行包")
     knowledge = play.qualities.knowledge
     expected = tuple(k.id for k in knowledge if k.is_key and not k.summary_of)
     if (
@@ -83,7 +102,8 @@ def _check(
     verify_catalog(play, package.catalog_version, catalog, catalog_sha256)
 
 
-def project_for_play(frozen: FrozenScenario) -> PlayPackage:
+def project_for_play(frozen: FrozenScenario, *, settlement_key: bytes | None = None) -> PlayPackage:
+    """不传密钥可重建历史投影。正式中档编排器始终传入包外密钥。"""
     if not isinstance(frozen, FrozenScenario) or not isinstance(frozen.scenario, Scenario):
         raise ScenarioLoadError(E_DRAFT_TEXT, "发行需要完整的冻结剧本")
     sc = frozen.scenario
@@ -104,11 +124,18 @@ def project_for_play(frozen: FrozenScenario) -> PlayPackage:
         sha256="0" * 64,
     )
     _check(package)
+    if sc.meta.scale == ScaleTier.medium and settlement_key is not None:
+        commitment = seal(sc, package_key(settlement_key, _digest(package)))
+        package = package.model_copy(update={"settlement": commitment})
     return package.model_copy(update={"sha256": _digest(package)})
 
 
 def load_play_package(
-    json_text: str, *, catalog: Catalog | None = None, catalog_sha256: str | None = None
+    json_text: str,
+    *,
+    catalog: Catalog | None = None,
+    catalog_sha256: str | None = None,
+    settlement_key: bytes | None = None,
 ) -> PlayPackage:
     # 2.0 是当前唯一写入版本。新增次版本时先保留此模型核验旧摘要，再升级。
     package = PlayPackage.model_validate_json(json_text)
@@ -116,4 +143,6 @@ def load_play_package(
         raise ScenarioLoadError(E_HASH_MISMATCH, "发行包摘要不匹配")
     verify_rendered(package.play)
     _check(package, catalog, catalog_sha256)
+    if settlement_key is not None:
+        verify_settlement(package, settlement_key)
     return package

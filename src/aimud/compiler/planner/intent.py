@@ -10,6 +10,7 @@ from aimud.compiler.common import GateError
 from aimud.contracts import issues
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import ChoicePoint, InvestigationData
+from aimud.contracts.commitments import SupportError, minimal_supports
 from aimud.contracts.constants import ContractModel, NonNegInt
 from aimud.contracts.enums import EndingType
 from aimud.contracts.ids import ChoicePointId, EndingId, FactId, KnowledgeId
@@ -202,45 +203,11 @@ def _table(q: Question, target: Target, cp: ChoicePoint) -> None:
         raise IntentError(issues.E_FACT_CONFLICT, "真解被观察排除", q.id)
 
 
-type _Family = tuple[frozenset[str], ...]
-
-
-def _minimal(options: Iterable[frozenset[str]]) -> _Family:
-    # 先比较短证明，避免将另一条独立证明算入本条消融。
-    kept: list[frozenset[str]] = []
-    for item in sorted(set(options), key=lambda keys: (len(keys), sorted(keys))):
-        if not any(prior <= item for prior in kept):
-            kept.append(item)
-    return tuple(kept)
-
-
-def support_sets(data: InvestigationData, cp: ChoicePoint) -> _Family:
-    """组内和 infer_from 取与，各组之间取或。逐次合取后即去掉真超集。"""
-    definitions = {c.id: c.support_sets for c in data.conclusions}
-    memo: dict[str, _Family] = {}
-    visiting: set[str] = set()
-
-    def conjunct(items: Sequence[str]) -> _Family:
-        paths: _Family = (frozenset(),)
-        for item in items:
-            if item.startswith("KN_"):
-                choices: _Family = (frozenset([item]),)
-            else:
-                if item in visiting:
-                    raise IntentError(issues.E_CONCLUSION_CYCLE, "结论依赖成环", cp.id, item)
-                if item not in definitions:
-                    raise IntentError(issues.E_REF_MISSING, "结论不存在", cp.id, item)
-                if item not in memo:
-                    visiting.add(item)
-                    memo[item] = _minimal(
-                        path for group in definitions[item] for path in conjunct(group)
-                    )
-                    visiting.remove(item)
-                choices = memo[item]
-            paths = _minimal(a | b for a in paths for b in choices)
-        return paths
-
-    return conjunct(cp.infer_from)
+def support_sets(data: InvestigationData, cp: ChoicePoint) -> tuple[frozenset[str], ...]:
+    try:
+        return minimal_supports(data, cp)
+    except SupportError as exc:
+        raise IntentError(exc.code, exc.reason, cp.id, exc.item) from exc
 
 
 def _proof(q: Question, target: Target, keys: frozenset[str]) -> Proof:
