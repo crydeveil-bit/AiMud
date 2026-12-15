@@ -4,13 +4,15 @@ import json
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field
-from pydantic_core import to_jsonable_python
+from pydantic import Field, GetJsonSchemaHandler, RootModel, model_validator
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
+from pydantic_core import CoreSchema, to_jsonable_python
 
 from aimud.compiler.common import GateError, envelope
 from aimud.compiler.g1_truth import _validate_truth
 from aimud.compiler.planner.capacity import Capacity
 from aimud.compiler.planner.criteria import check_criteria
+from aimud.compiler.planner.draft import TableStory, independent
 from aimud.compiler.planner.fixtures import four_acts
 from aimud.compiler.planner.intent import Candidate, Intent, Question, support_sets, validate_intent
 from aimud.compiler.planner.program import Doc
@@ -46,6 +48,37 @@ class Semantic(ContractModel):
     goals: dict[ActId, NarrationSeed]
     scenes: dict[ActId, Annotated[list[NarrationSeed], Field(min_length=2, max_length=64)]]
     endings: dict[EndingId, NarrationSeed]
+
+
+class TableInput(RootModel[TableStory | SkipJsonSchema[Semantic]]):
+    """只向新作者展示单表。兼容整份旧回答，旧字段逐项复验，禁止混合覆盖。"""
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        # 工具协议要求根节点为 object，而非单独一个 $ref。
+        return handler.resolve_ref_schema(handler(core_schema))
+
+    @model_validator(mode="before")
+    @classmethod
+    def _input(cls, raw: object) -> object:
+        if isinstance(raw, TableStory | Semantic):
+            return raw
+        # 只走一条解析路径，避免新稿 L0 纠错同时要求补齐旧格式的字段。
+        if isinstance(raw, dict) and isinstance(intent := raw.get("intent"), dict):
+            questions = intent.get("questions")
+            if isinstance(questions, list | tuple) and questions and isinstance(questions[0], dict):
+                rows = questions[0].get("observations")
+                if (
+                    isinstance(rows, list | tuple)
+                    and rows
+                    and isinstance(rows[0], dict)
+                    and "claim" in rows[0]
+                    and "sample" not in rows[0]
+                ):
+                    return Semantic.model_validate(raw)
+        return TableStory.model_validate(raw)
 
 
 def load_module(spec: GenSpec, *, acts: int | None = None) -> StructuralScenario:
@@ -162,8 +195,15 @@ def generate_semantic(
     brief.update(seed_card=card.content, content_prefs=spec.content_prefs)
     if feedback:
         brief["feedback"] = feedback
+    materials = _materials(module)
+    use_tables = independent(materials)
+    brief["observation_format"] = "table" if use_tables else "full"
+    if use_tables:
+        derived = {f for group in materials.values() for refs in group.values() for f in refs}
+        brief["fact_ids"] = [f for f in brief["fact_ids"] if f not in derived]
+    schema: type[TableInput] | type[Semantic] = TableInput if use_tables else Semantic
     response = llm_client.generate_structured(
-        Semantic,
+        schema,
         run_id=run_id,
         layer="G1",
         tier="strong",
@@ -174,10 +214,23 @@ def generate_semantic(
         prompt_version=version,
     )
     # 失败的创作不写检查点，编排器按原因回喂。缓存命中时重新绑定仍执行同一套检查。
-    bind_semantic(module, response.parsed, spec, card.content)
+    parsed = response.parsed
+    story = parsed.root if isinstance(parsed, TableInput) else parsed
+    if isinstance(story, TableStory):
+        prefs = spec.content_prefs
+        truth, intent = story.expand(materials, [*prefs.banned_motifs, *prefs.banned_elements])
+        story = Semantic(
+            title=story.title,
+            truth=truth,
+            intent=intent,
+            goals=story.goals,
+            scenes=story.scenes,
+            endings=story.endings,
+        )
+    bind_semantic(module, story, spec, card.content)
     if spec.scale == ScaleTier.medium:
-        check_room_table(module, response.parsed)
-    return envelope("G1", response.parsed, semantic_parents(card, module, options), response)
+        check_room_table(module, story)
+    return envelope("G1", story, semantic_parents(card, module, options), response)
 
 
 def check_room_table(module: StructuralScenario, semantic: Semantic) -> None:

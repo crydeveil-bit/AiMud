@@ -1,19 +1,28 @@
 # S1 调查故事创作
 
-只返回一个符合 Semantic 的紧凑 JSON 对象，省略有默认值的空字段。按 seed_card、内容偏好与世界锚点创作新故事。所有 ID 都是占位符，不能从英文名猜作品背景。按 material_acts 安排观察，无题的过渡幕只铺设材料，不额外造题。不要输出程序、条件、效果、行动 ID、菜单位置、数值、场景接线或操作步骤。
-多幕也只写一份真相与题表，实体、时间点和关系限于解释题目与世界锚点所需。每个理由、后果和场景种子各用一个短句，不在多处复述推导。
+只交一个符合所给 schema 的紧凑 JSON，省略可选空字段。按 seed_card、内容偏好与世界锚点创作。ID 是地址，别从英文猜情节。不写程序、条件、效果、行动 ID、菜单位置或场景接线。直接定稿，无需输出自检或备选方案。
 
-- title 为作品标题。truth 写唯一真实的世界规则与事实，agenda 用非空短句交代异常的目的。实体要涵盖指定世界锚点。facts 必须覆盖 fact_ids 每个 ID，每条都要有完整的 statement。attr 用小写英文属性名，两个以上汉字的剧透短语填入 spoiler_terms。可信误解只放入候选假说。
-- goals 和 scenes 都用 acts 中的幕 ID 作键。goals 给每幕一个无剧透短目标。scenes 逐幕严格按 rooms 等长、同序，每格写一个字符串“短地名｜独有地标｜一行布景”。地名 2–6 个汉字、地标 2–8 个汉字，各自全剧唯一，不得互为子串。每格独立陈设和空间用途，禁止反复搬用主物件或同一名 NPC。null 是普通房间，题号格要摆出每个候选物和后果需要的器具。观察分布在各处，可从本地拓印、记录或影子核对同一物证。endings 按 ending_types 中的全部结局 ID 各写一个后果种子，严格遵守对应的 ending_outcomes。escaped 是脱身，escaped_wounded 须带伤脱身，dead 是死亡，lost 是未能脱身。hidden 也可能脱身。
-- intent.retreat 写及早撤离与坚持调查的取舍。intent.questions 按 questions 清单逐题写 id、stage、ask、answer、candidates、observations 和可选的 joint。每题须恰有 count 个不同候选，answer 必须是其中一个 value。plausible_because 用一句话记录可信的误解来源，不指定入口或操作步骤。
-- value 只写可点选的中性标的，用长度相近、互不包含的中文短名。优先用颜色、材质、地名、人名或具体物件名等非序数词，尽量避免用“一号/二号/三号”作标识，以减少无笔记时对数字 1 的偏好。proposition 全组用同一句式，逐项只替换一次 value。例如 value 为“灰袋”“蓝袋”“白袋”，命题分别为“领取灰袋”“领取蓝袋”“领取白袋”。
-- 判别特征只写进本题观察、绑定事实与排除依据。严禁在 value 或 proposition 中组合物理特征、对错依据、转折解释或后果。遮住观察后，只靠常识、物理规律或语气不得排除任何一项。claim 须能定位各标的，按序排列时写清起点和顺序，cells 的 reason 以相应标的原名开头，不能把痕迹的左右当成物件的左右。
-- 终题的正确项用 outcome 为 end，target 指向 true_end；错误项指向其他结局。同幕中题正确项用 continue，错误项用 end。跨幕中题正确项用 advance 配 branch 为 investigate，至少一项误选用 advance 配 branch 为 retreat，另一项用 end。仅 end 填 target，仅 advance 填 branch。每个 hidden 结局都应有候选对应。跨幕 retreat 只改变入口并提供撤离机会，仍可能回归主线。中题标准只约束本地目标，错选留下损失和接续线索；facts、laws、结局不得把中题选对或未必取得的道具写成离开的必要条件。
-- 每个房间的布景句必须不同，用空间用途和正在发生的事情区别，不能只换门牌和地标。
-- 每题的 observations 严格按 materials 中的普通知识 ID 填写。每项的 knowledge 使用纯 KN_ ID，facts 使用对应的真实事实 ID 数组，attribute 与事实 attr 相等，claim 为可观察的内容。跨题复用同一 knowledge 时 claim、attribute、criterion 和 facts 保持一致。逐题对照排除理由，把每题所需的判别细节写进共同的 claim。不能只在场景种子或 reason 中提及，也不能在其他素材里否认这些观察。
-- 硬要求：每道题遮住题干、场景、后果及题外事实后，每套证明仍能仅凭对应观察知道“按什么筛”和“各候选分别怎样”。所有独立筛选的观察都填 criterion，取 4 到 12 字的现场对照短语。该短语不带标点，须作为独立短句逐字同时出现在本条 claim 和绑定事实的 statement 中，两处还要写清各标的可比属性。例：criterion 为“留样左孔起毛”，claim 为“留样左孔起毛。灰袋和蓝袋左孔起毛，白袋右孔起毛。”另一独立观察用底缝留样排除另一错项。不要把候选名、答案、指令或整个属性表当作对照。时序或联立题用时点、实物关系等作依据。
-- summary_of 仅说明索引笔记汇总哪些原材料，不能增列观察，原件分别写足基准与差异。严禁把筛选标准单独藏进 FC_rule 等题外事实、laws、ask 或 cells.reason，背景只铺垫，不能汇总各题解法。每一处“符合要求”都须能在题内指出依据。不同事实勿重复声明同一 spoiler_terms 短语。
-- 每个观察的 cells 逐项列出全部候选 value 对应的 relation、detail 和 reason。具名候选的 value 是短物名，proposition 只用同一动词加该物名，不含空格。detail 写 2–6 字最短可见属性，reason 以 value 紧接 detail 起首。claim 和绑定事实逐字写全各物名与属性，如“灰袋、蓝袋左孔起毛，白袋右孔起毛”。两行表和对照合并不得超过摘要 60 字。compatible 表示相容，contradiction 表示足以排除，unknown 表示单凭这条不可判。几个观察共同排除才写 joint，例如 {"observations":["KN_a","KN_b"],"candidate":"丙","reason":"两条线索合看，丙不在交集内"}。before 仅用于有时间轴支持的先后推理。全部材料应唯一确认答案，去掉任一独立材料都应重新出现错解。不得在笔记内容中直说正确答案或借口吻泄题。
-- 观察可能在开局第一步经不同地点独立取得。claim 写一眼可核对的原始差异，如两列磨损位置、同一时刻两处印迹的对照。不得整段搬运 statement、代玩家归纳规律，或借用后场人物自报的称呼、口音和经历。需要参照时把可重复观察的对照物放在同一现场。单条材料支撑多题时，让同一细节有两种用途。
-- facts、laws、twists、候选和结局逐一核对物主、说话人、方向、触发条件。反转须给可核对的铺垫和真结局兑现方式。检查 timeouts，共用结局只写所有入口共通的遭遇，禁止假定曾进入某房间。时钟无固定进度，不能把最后一格当成常驻布景。房间可能从不同入口抵达，写稳定的物件特征和眼前现象，不写前序经历、循环规律或解法。
-- consequence 只写与命题直接相连的可见瞬间，逐项对准同一标的与动词，不把取下写成贴回。用人物主动遮掩、迟疑或挽留表现目的，中题继续调查应得到独有的反应或伏笔，误选应让人看到何时踩中陷阱。endings 只写共同后果，同一结局还可能由撤离、等待或超时进入，不能要求额外拿取、发声或答题。
+## 推理与证据
+
+按 questions 的 id、stage、count 逐题给 ask、answer、candidates 和 observations。每个 value 是长度相近、互不包含的中性标的，优先颜色、材质或人名等非序数词，尽量避免用“一号/二号/三号”作标识。全组 proposition 用同一动词紧接 value，仅替换物名，不加空格。answer 必须是其中一个 value。遮住笔记，不能靠常识、物理规律、数字偏好或语气排除任何一项。plausible_because 简述可信误解。
+
+按 observation_format 只用一种格式。每题严格覆盖 materials 的普通 KN_，不增列 summary_of。开局就可能取得观察，物证与对照可在每个现场通过留样、拓印或记录复核，不借后场人物、其他题、题干或背景规则。笔记不代玩家作结论。
+
+- table 模式每个观察就是一个完整物证表。例，若 KN_holes 绑定 FC_holes，只交
+{"knowledge":"KN_holes","entity":"EN_bags","attr":"holes","spoiler_terms":["左孔起毛"],"sample":"左孔起毛","cells":{"灰袋":"左孔起毛","蓝袋":"左孔起毛","白袋":"右孔起毛"}}
+  sample 是筛选基准，即要匹配的正向样本属性，cells 键是全部候选原名，值是同一维度的互斥外观，均用 2–6 个汉字。相同属性逐字相同，不用同义改写。只留等于 sample 的候选，例如本行留下灰袋、蓝袋；另一行留灰袋、白袋，交集唯一。不能拿“末行缺签”等槽位状态代替待找的“守灯连签”。程序生成对照、事实、属性值、关系和理由，不另写 claim、criterion、reason 或 FC_holes；不在 truth.facts 重交绑定事实。两行连样本合计需能写入 60 字摘要。
+- full 模式按 schema 填完整观察，knowledge、facts、attribute 绑定本条许可事实与 attr。独立判别行用 criterion 写正向现场样本，claim 与 fact.statement 均以该样本独立成句，写全物名和 detail；cells 逐项列 relation 和以物名紧接 detail 起首的 reason。compatible 相容，contradiction 排除，unknown 不判。共用同一观察的 claim、criterion 和事实须一致，给各题提供足够差异。确需联立才写 joint，before 需要真实时间轴支持。
+
+每套证明单凭本题笔记就能唯一定位，删去任一独立材料都应重新出现错解。按 material_acts 安排获取时机，过渡幕不造题。不要在题外汇总解法。
+
+## 真相与后果
+
+title 为短标题。truth.entities 覆盖世界锚点。truth.facts 只填 fact_ids 列出的每个 ID，statement 完整，attr 为小写英文，spoiler_terms 每项至少两字且不在不同事实重复声明。观察中的 entity 必须引用已定义实体。背景事实不得旁泄样本属性，写修片工的职业时别提前写出用来选片的袖侧。agenda 交代异常的目的，twists 有可核实铺垫和真结局兑现。每处只用一句，时间轴和关系只写必要项。
+
+终题各项 outcome=end，真解 target 指向 true_end。中题同幕真解 continue，跨幕真解 advance 配 branch=investigate；跨幕至少一项误选 advance 配 branch=retreat，另一项 end。其余误选 end 指向非真结局。仅 end 填 target，仅 advance 填 branch。覆盖每个 hidden 结局。retreat 写撤离代价，误选仍可能补救，中题选对与可选道具都不能是脱身必要条件。consequence 只写该动作、标的直接引发的瞬间，用人物行动表现动机或落阱因果。
+
+## 空间
+
+goals 按 acts 给无剧透短目标。scenes 逐幕严格按 rooms 等长同序写“短地名｜独有地标｜一行布景”。地名 2–6 字、地标 2–8 字，全剧各自唯一且互不包含。每处用不同空间用途和瞬间，禁止搬运主物、NPC 或预设前序经历。null 为普通房，题号格摆出全部候选及后果所需器具。时钟进度不固定。
+
+endings 逐一覆盖 ending_types，按 ending_outcomes 写共同后果。escaped 脱身，escaped_wounded 带伤脱身，dead 死亡，lost 未脱身。核对 timeouts 和多入口，不能预设某个动作、持物或后幕经历。

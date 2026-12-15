@@ -11,6 +11,10 @@ type EvidenceRow = dict[str, str]
 
 _SEP = re.compile(r"[，。；：,;:\n]")
 _JOIN = frozenset("、与和")
+_RETRACTION = re.compile(
+    r"^(?:但|然而|可|而|其实|实际(?:上)?|以上|上述|前述|这些|均|皆|都|全|却|恰恰|并|为|是|的记录|记录|说法)*"
+    r"(?:并非如此|非如此|不属实|不可信|不成立|作废|伪造|假的|相反|有误|错误|无效|并非$|不是$|不对$)"
+)
 _AFFIRMATIVE = (
     "同为",
     "均为",
@@ -36,7 +40,7 @@ def _subjects(clause: str, names: Sequence[str]) -> tuple[list[str], str]:
             return found, clause
         found.append(name)
         clause = clause[len(name) :]
-        if clause[:1] not in _JOIN:
+        if clause[:1] not in _JOIN or not any(clause[1:].startswith(n) for n in names):
             return found, clause
         clause = clause[1:]
 
@@ -130,11 +134,18 @@ def covers_evidence(text: str, rows: Sequence[EvidenceRow], criteria: Sequence[s
     expected = Counter((name, detail) for row in rows for name, detail in row.items())
     names = sorted({name for name, _ in expected}, key=len, reverse=True)
     aliases = [_abbreviations(row, criteria) for row in rows] if criteria else []
+    samples = any(c.startswith("留样") for c in criteria)
     for clause in clauses:
         if not clause or clause in criteria:
             continue
+        if (
+            samples
+            and clause.startswith("留样")
+            and clause.removeprefix("留样") in {d for _, d in expected}
+        ):
+            return False  # 保留了正确对照也不能另附一个相反样本。
         subjects, detail = _subjects(clause, names)
-        if not subjects and any(n in clause for n in names):
+        if not subjects and (any(n in clause for n in names) or _RETRACTION.match(clause)):
             return False
         for n in subjects:
             if not expected[n, detail]:
