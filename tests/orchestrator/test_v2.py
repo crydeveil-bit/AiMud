@@ -83,6 +83,10 @@ class Offline:
                     + row.get("landmark", "")
                     + "、".join(data["stage_objects"])
                 )
+            # 已排好证据表的复合行动只补写现场和代价。布局重排后沿用旧夹具的
+            # 完整结果会额外写入另一份物证（例如旧稿的白袋单孔和新稿的右孔起毛）。
+            if row.get("recorded_before"):
+                text = "灯下，你指尖的颜色又淡了些。"
             if data.get("places"):
                 if row.get("wait") and slot.endswith("/label"):
                     text = "等待片刻" + str(len(variants))

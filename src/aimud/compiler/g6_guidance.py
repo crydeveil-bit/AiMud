@@ -8,7 +8,7 @@ from typing import Any
 
 from aimud.compiler.choice_targets import ChoiceTargets
 from aimud.compiler.g6_budget import Slot, turn_budget
-from aimud.compiler.g6_context import bind_global, global_context, journal_sources
+from aimud.compiler.g6_context import bind_global, global_context, journal_sources, wayfinding
 from aimud.compiler.inscriptions import inscription
 from aimud.contracts.analysis import Analysis
 from aimud.contracts.archetypes.investigation import ChoicePoint, key_knowledge, proof_closure
@@ -131,6 +131,7 @@ def render_jobs(
     rules = slot_rules(preview, analysis, g3.content.contracts)
     enrich(preview, analysis, g3.content.contracts, rules, evidence)
     rooms = {c.scene: identity(c.summary) for c in contracts.values() if identity(c.summary)[0]}
+    goals, directions = wayfinding(sc, rooms, (*FORBIDDEN_TERMS, *content_prefs))
     owner = {s.id: s.id for s in sc.scenes}
     owner.update({a.id: s.id for s in sc.scenes for a in s.actions})
     owner.update({ov.id: ov.scene for ov in sc.overlays})
@@ -207,11 +208,24 @@ def render_jobs(
         and not e.is_doom_omen
         and e.narration_seed == e.text[0].seed == "调查" + e.effects[0].k
     )
+    # 标签里不能承诺没有对应调查效果的操作。与授证后移动、条件结果分开提示。
+    plain_moves = {
+        a.id
+        for scene in sc.scenes
+        for a in scene.actions
+        if a.id not in choices and len(a.outcomes) == 1
+        for outcome, block in a.outcomes
+        if f"{a.id}/outcome/{outcome}/text" in simple
+        and len(block.effects) == 1
+        and isinstance(block.effects[0], MoveTo)
+    }
     expected: dict[Slot, str] = {}
     for key, row, _ in _slots(sc.model_dump(mode="json", by_alias=True)):
         expected[key] = row["seed"] if "seed" in row else row["narration_seed"]
         rule = rules[key]
         rule.update(seed=expected[key], budget=budget.targets.get(key, rule["limit"]))
+        if key[0].partition("/")[0] in plain_moves and rule.get("destination"):
+            rule["move_only"] = True
         plain_grant = False
         if key[0] in narration:
             rule["narration_seed"] = narration[key[0]]
@@ -362,13 +376,16 @@ def render_jobs(
         }
         if scope == "global":
             payload.update(global_context(sc, analysis))
+            if goals:
+                payload["goal_places"] = goals
             # hidden 并不等于遇难。多入口结局尤其不能拿某个行动的结果当作共同起因。
-            outcomes = {e.id: e.meta.outcome for e in sc.endings}
+            outcomes = {e.id: e for e in sc.endings}
             for row in rows:
                 ending = row["slot"].partition("/")[0]
                 if ending in outcomes:
                     entries = payload["entrances"][ending]
-                    row["ending_outcome"] = outcomes[ending]
+                    row["ending_outcome"] = outcomes[ending].meta.outcome
+                    row["ending_type"] = outcomes[ending].type
                     row["common_only"] = len(entries) > 1
                     # tick 事件没有 act 字段，归属取各幕时钟实际引用的终止事件。
                     ticks = {e["event"] for e in entries if e.get("kind") == "tick"}
@@ -420,6 +437,8 @@ def render_jobs(
                     and rules[key]["sampled"]
                 ]
             if scope in contracts:
+                if scope in directions:
+                    payload["wayfinding"] = directions[scope]
                 if scope in rooms:
                     payload["places"] = {
                         s: rooms[s][0]

@@ -60,8 +60,8 @@ class Archive:
             return TextRenderBundle(
                 variants=[v for v in self.bundle.variants if (v.slot, v.variant_index) in slots],
                 journals={k["id"]: self.bundle.journals[k["id"]] for k in data["knowledge"]},
-                codex=self.bundle.codex if data["scope"] == "global" else [],
-                act_goals=self.bundle.act_goals if data["scope"] == "global" else {},
+                codex=self.bundle.codex if data["codex"] else [],
+                act_goals=self.bundle.act_goals if data["acts"] else {},
             )
         if req.prompt_version == BLIND:
             assert data.keys() <= {"options", "notes"}

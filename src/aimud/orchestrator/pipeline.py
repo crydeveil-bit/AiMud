@@ -27,12 +27,14 @@ from aimud.compiler.choice_targets import ChoiceTargets, resolve_targets
 from aimud.compiler.common import envelope
 from aimud.compiler.g4_scene import validate_expansion
 from aimud.compiler.g6_budget import overlong_turns
+from aimud.compiler.g6_context import changed_global_slots
 from aimud.compiler.g6_render import (
     RenderJob,
     bind_terms,
     check_part,
     check_prefixes,
     combine_parts,
+    global_refresh_job,
     render_groups,
     split_part,
 )
@@ -40,7 +42,7 @@ from aimud.compiler.inscriptions import question_text
 from aimud.compiler.planner.capacity import capacity_options
 from aimud.compiler.planner.counterexamples import classify
 from aimud.compiler.planner.criteria import journal_criteria, journal_evidence
-from aimud.compiler.planner.engine import Request, plan
+from aimud.compiler.planner.engine import MULTIACT_ATTEMPTS, Request, plan
 from aimud.compiler.planner.intent import validate_intent
 from aimud.compiler.planner.lowering import materialize
 from aimud.compiler.planner.semantic import (
@@ -87,7 +89,7 @@ from aimud.contracts.play import project_for_play
 from aimud.contracts.scenario import Provenance, Scenario
 from aimud.contracts.state import build_index
 from aimud.contracts.truth import Truth
-from aimud.critic import review_with_stats
+from aimud.critic.reviewer import review_with_paths
 from aimud.llm import StructuredOutputError
 from aimud.meta.keys import local_key
 from aimud.orchestrator.checkpoints import Checkpoints, publish, run_directory
@@ -112,6 +114,7 @@ from aimud.validator.text_checks import text_checks
 
 type Engine = Literal["legacy", "v2", "v2-four"]
 _TEXT_REPAIR_LIMIT = 6
+_GLOBAL_HOLD = "G6/patch-global-hold"
 
 
 def _text_bucket(errors: list[Issue]) -> str:
@@ -840,6 +843,7 @@ class _Run:
                 bound,
                 Request(self.spec, intent, bool(bound.structure.entry_hooks)),
                 self.catalog,
+                attempts=MULTIACT_ATTEMPTS if len(bound.structure.acts) > 1 else 3,
                 seed_card=card.content,
                 rejected=self.state.rejected,
             )
@@ -907,6 +911,51 @@ class _Run:
                     self.store.invalidate(["G6", "G7"])
                 self.audit.record("patch_committed", artifact=self.pending_patch)
 
+    def _retain_global(
+        self,
+        job: RenderJob,
+        part: TextRenderBundle,
+        rendered: LayerEnvelope[TextRenderBundle],
+        context: str,
+    ) -> None:
+        """局部授证或终止入口变更时，不重抽读集未变的时钟、目标和档案。"""
+        previous = self.state.entries.get("G6/global")
+        if not previous or previous.parents != rendered.parents:
+            return
+        original, text = self._split(rendered.content)[-1]
+        if original.scope != "global" or previous.context != content_digest(original.payload):
+            return
+        changed = changed_global_slots(original.payload, job.payload)
+        if not changed:
+            return
+        # 同次 T 补丁明确复写且通过 check_part 的槽，保留原修复权限与结果。
+        edited = {(s, i) for s, i, _ in changed_slots(text, part).edits}
+        pending = {
+            (s, i)
+            for s, i in [*job.slots, *((k + "/journal", 0) for k in job.journal_ids)]
+            if s in changed and (s, i) not in edited
+        }
+        self.audit.record("global_refresh", pending=sorted(pending), context=context)
+        held = part.model_copy(
+            update={
+                "journals": {
+                    k: v for k, v in part.journals.items() if (k + "/journal", 0) not in pending
+                },
+                "variants": [v for v in part.variants if (v.slot, v.variant_index) not in pending],
+            }
+        )
+        # 断点恢复必须同时匹配原结构、图和完整新读集。上游再次重绘时不得跨稿复用。
+        self.store.save(
+            _GLOBAL_HOLD,
+            rendered.model_copy(
+                update={
+                    "content": held,
+                    "content_hash": content_digest(held),
+                    "parents": [*rendered.parents, context],
+                }
+            ),
+        )
+
     def _render_group(
         self, jobs: list[RenderJob], parents: list[str]
     ) -> list[LayerEnvelope[TextRenderBundle]]:
@@ -939,13 +988,35 @@ class _Run:
         def draw(job: RenderJob) -> LayerEnvelope[TextRenderBundle] | Exception:
             key = "G6/" + job.scope
             try:
+                held = None
+                if job.scope == "global":
+                    held = self.store.load(
+                        _GLOBAL_HOLD, TextRenderBundle, [*parents, content_digest(job.payload)]
+                    )
+                if (
+                    held
+                    and len(held.content.variants) == len(job.slots)
+                    and len(held.content.journals) == len(job.journal_ids)
+                ):
+                    # 上游编辑与所有受影响的下游正文由同次补丁一并完成。
+                    check_part(job, held.content)
+                    return held.model_copy(update={"parents": parents})
                 with at_call(CallSite(key)):
                     reply = render_part(
-                        job, llm_client=self.meter, run_id=self.run_id, feedback=self._feedback(key)
+                        global_refresh_job(job, held.content) if held else job,
+                        llm_client=self.meter,
+                        run_id=self.run_id,
+                        feedback=self._feedback(key),
                     )
                 part = reply.parsed
+                if held:
+                    part = combine_parts([held.content, part])
+                    # 仍按最初的槽位顺序合包，避免仅因局部重绘导致排列与摘要抖动。
+                    order = {key: i for i, key in enumerate(job.slots)}
+                    part.variants.sort(key=lambda v: order[v.slot, v.variant_index])
                 if update := overlays[job.scope]:
                     part = restore_edits(part, update.content)
+                if update or held:
                     check_part(job, part)
                 return envelope("G6", part, parents, reply)
             except Exception as exc:
@@ -979,6 +1050,8 @@ class _Run:
                         if self.state.feedback_target == key:
                             self.state.feedback = self.state.feedback_target = ""
                         self.state.entries.pop("G6/patch-" + job.scope, None)
+                        if job.scope == "global":
+                            self.state.entries.pop(_GLOBAL_HOLD, None)
                         parts[key] = self.store.save(key, result, content_digest(job.payload))
                 if failures:
                     raise next(
@@ -1096,6 +1169,7 @@ class _Run:
             )
             return report
 
+        reading = None
         if prior:
             report = prior.content
             if report.critic is not None or _errors(report.issues):
@@ -1105,12 +1179,13 @@ class _Run:
             self.audit.record(
                 "player_paths", artifact=self.audit.local(player_paths(sc, idx, analysis))
             )
+            reading = reading_context(sc, idx, analysis)
             findings = run_model_gates(
                 sc,
                 idx,
                 analysis,
                 contracts=graph.content.contracts,
-                reading=reading_context(sc, idx, analysis),
+                reading=reading,
                 llm_client=self.meter,
                 run_id=self.run_id,
                 workers=self.workers,
@@ -1167,7 +1242,11 @@ class _Run:
                         codes.M_BLIND_INFERENCE_FAIL, "对照复测未通过，需独立校准", *sorted(locked)
                     )
         with at_call(CallSite("M9")):
-            critique, dropped = review_with_stats(sc, llm_client=self.meter, run_id=self.run_id)
+            if reading is None:  # 从已完成盲测的 G7 检查点恢复
+                reading = reading_context(sc, build_index(sc), analysis)
+            critique, dropped = review_with_paths(
+                sc, reading, llm_client=self.meter, run_id=self.run_id
+            )
         self.audit.record("critic", dropped=dropped, artifact=self.audit.local(critique))
         return persist(report.model_copy(update={"critic": critique, "dropped_issues": dropped}))
 
@@ -1222,6 +1301,8 @@ class _Run:
                         digest = content_digest(part)
                         context = content_digest(job.payload)
                         if previous is None or previous.context != context:
+                            if job.scope == "global":
+                                self._retain_global(job, part, rendered, context)
                             # 上游锁词或直接入口已变，不能给未重新生成的正文换摘要。
                             self.audit.record(
                                 "render_dependency_changed", scope=key, context=context

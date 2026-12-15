@@ -36,6 +36,7 @@ __all__ = [
     "check_part",
     "check_prefixes",
     "combine_parts",
+    "global_refresh_job",
     "render_bundle",
     "render_groups",
     "render_jobs",
@@ -43,6 +44,44 @@ __all__ = [
     "render_scenario",
     "split_part",
 ]
+
+
+def global_refresh_job(job: RenderJob, retained: TextRenderBundle) -> RenderJob:
+    """只授权被上游修订影响的笔记和结局。多入口须带齐全部直接出处。"""
+    ids = tuple(k for k in job.journal_ids if k not in retained.journals)
+    held = {(v.slot, v.variant_index) for v in retained.variants}
+    slots = tuple(k for k in job.slots if k not in held)
+    if (
+        job.scope != "global"
+        or not (slots or ids)
+        or any(not s.startswith("ED_") for s, _ in slots)
+    ):
+        raise ValueError("无效的全局补绘范围")
+    data = job.payload
+    fixed = [r for r in data["fixed_slots"] if r.get("knowledge") in ids]
+    variants = [r for r in data["slots"] if (r["slot"], r["variant_index"]) in slots]
+    allowed = {f for row in [*fixed, *variants] for f in row["allowed_facts"] or ()}
+    endings = {s.partition("/")[0] for s, _ in slots}
+    entrances = {k: rows for k, rows in data["entrances"].items() if k in endings}
+    events = {r["event"] + "/text" for rows in entrances.values() for r in rows if "event" in r}
+    events.update(
+        r["slot"] for note in fixed for r in note["sources"] if r["slot"].startswith("EV_")
+    )
+    payload = {
+        **data,
+        "slots": variants,
+        "fixed_slots": fixed,
+        "knowledge": [k for k in data["knowledge"] if k.id in ids],
+        "facts": {k: text for k, text in data["facts"].items() if k in allowed},
+        "acts": [],
+        "codex": [],
+        "turns": [],
+        "entrances": entrances,
+        "retained_events": [v for v in retained.variants if v.slot in events],
+    }
+    if not slots:
+        del payload["ending_only"]
+    return RenderJob(job.scope, slots, payload, ids)
 
 
 def _readable(text: str) -> str:

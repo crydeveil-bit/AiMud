@@ -143,7 +143,11 @@ def test_text_patch_truncation_raises_only_this_call_limit(tmp_path, ceiling, re
 
 @pytest.mark.parametrize(
     "prompt,thinking,first,second",
-    [("M8/patch.v2", None, 4096, 8192), ("M12a/blind.v1", "enabled", 8192, 12288)],
+    [
+        ("M8/patch.v2", None, 4096, 8192),
+        ("M8/patch.v2", "enabled", 16384, 24576),
+        ("M12a/blind.v1", "enabled", 8192, 12288),
+    ],
 )
 def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking, first, second):
     transport = Mock(side_effect=[ok("{"), ok(finish="max_tokens"), ok("{}"), ok()])
@@ -162,7 +166,8 @@ def test_only_explicit_truncation_upgrades_limit(tmp_path, prompt, thinking, fir
         ("M12a/blind.v1", "enabled", 32768, None, [8192, 12288, 12288]),
         ("M12a/blind.v1", "enabled", 9000, 8500, [8192, 8500, 8500]),
         ("M12a/blind.v1", "enabled", 6000, 8000, [6000] * 3),
-        ("M8/patch.v2", "enabled", 32768, None, [16384] * 3),
+        ("M8/patch.v2", "enabled", 32768, None, [16384, 24576, 32768]),
+        ("M8/patch.v2", "enabled", 32768, 26000, [16384, 24576, 26000]),
         ("M8/patch.v2", "enabled", 12000, None, [12000] * 3),
         ("M8/patch.v2", "enabled", 32768, 7000, [7000] * 3),
         ("M9/critic.v1", None, 32768, 26000, [16384, 24576, 26000]),
@@ -208,6 +213,33 @@ def test_medium_blind_empty_truncations_remain_bounded_and_fail_closed(tmp_path)
     assert client.batch.reserved["a"] == client.pending_usd("a") == 0
 
 
+def test_s2_first_patch_replays_two_truncations_and_one_schema_failure(tmp_path):
+    archive = Path(__file__).resolve().parents[2] / "docs/reports/live-compile-2026-12-14"
+    events = (archive / "v4-live-medium-s2-probe/events.jsonl").read_bytes().splitlines()
+    rows = [json.loads(line) for line in events]
+    first = next(r for r in rows if r.get("prompt") == "M8/patch.v2")
+    attempts = [
+        r for r in rows if r.get("request") == first["request"] and r.get("phase") == "attempt"
+    ]
+    assert [r["finish_reason"] for r in attempts] == ["length", "stop", "length", "stop"]
+    assert [r["status"] for r in attempts] == ["schema_retry"] * 3 + ["ok"]
+    for r in attempts[::2]:
+        assert r["reasoning_tokens"] == r["output_limit"] == 16384 and not r["output_length"]
+    # 第二次只知道未过结构校验。用缺字段代替未归档的原文，不能因此升档。
+    transport = Mock(
+        side_effect=[
+            ok(content, finish=r["finish_reason"])
+            for content, r in zip(["", "{}", "", VALID], attempts, strict=True)
+        ]
+    )
+    cfg = config(tmp_path, max_tokens=32768, output_usd_per_mtok=2, thinking="enabled")
+    client = DefaultLLMClient(cfg, transport=transport)
+    assert call(client, retries=3, prompt=first["prompt"]).attempts == 4
+    held = [r for r in read_audit(tmp_path) if r["event"] == "reserved"]
+    assert [r["output_limit"] for r in held] == [16384, 24576, 24576, 32768]
+    assert client.batch.reserved["a"] == client.pending_usd("a") == 0
+
+
 def test_medium_v2_thinking_initial_limits_cover_observed_successes(tmp_path):
     archive = Path(__file__).resolve().parents[2] / "docs/reports/live-compile-2026-12-14"
     events = (archive / "v2-live-medium-s1-v2/events.jsonl").read_bytes().splitlines()
@@ -226,7 +258,12 @@ def test_medium_v2_thinking_initial_limits_cover_observed_successes(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "prompt,thinking,budget", [("M8/patch.v2", None, 0.01), ("M12a/blind.v1", "enabled", 0.02)]
+    "prompt,thinking,budget",
+    [
+        ("M8/patch.v2", None, 0.01),
+        ("M8/patch.v2", "enabled", 0.04),
+        ("M12a/blind.v1", "enabled", 0.02),
+    ],
 )
 def test_larger_retry_rechecks_budget_before_sending(tmp_path, prompt, thinking, budget):
     cfg = config(tmp_path, run=budget, max_tokens=32768, output_usd_per_mtok=2, thinking=thinking)

@@ -231,11 +231,7 @@ def _ask(
         view, writable = text_target(target, analysis, contracts, focus, content_prefs)
         if not writable or writable != focus.slots.union(focus.linked):
             raise PatchScopeError("写入未授权或重复文本位")
-        if any(i.code == codes.M_BLIND_INFERENCE_FAIL for i in issues) and any(
-            s.endswith("/journal") for s, _ in writable
-        ):
-            view = _compact_terms(view)
-        payload["target"] = view
+        payload["target"] = _compact_terms(view)
         payload["diagnostics"] = focus.diagnostics
         # 把每轮共用的写作规范置于可变的场景、错误和原文之前，便于供应商复用前缀。
         prefix: dict[str, object] = {

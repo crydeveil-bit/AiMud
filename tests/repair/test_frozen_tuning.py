@@ -87,7 +87,19 @@ def test_spoiler_batches_map_all_archived_hits_to_m2_slots(frozen):
     result = run_model_gates(
         sc, build_index(sc), graph, contracts=[], llm_client=FakeLLMClient(review), run_id="live"
     )
-    assert result == issues
+    assert result == [
+        issue.model_copy(
+            update={
+                "message": (
+                    "本槽允许复述许可事实，只去掉超出许可的推断、规律或反转，"
+                    "保留原有授证和行动后果。"
+                )
+            }
+        )
+        if (issue.refs[0], int(issue.refs[1])) in groups[("FC_mark",)]
+        else issue
+        for issue in issues
+    ]
     assert all(len(rows) < 12 for rows, _ in batches.values())
 
 

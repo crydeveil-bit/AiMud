@@ -1,5 +1,6 @@
 """编译期联合规划和预验程序库。所有路线均走同一 G5.5 与正式预览门。"""
 
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from random import Random
@@ -25,6 +26,10 @@ from aimud.contracts.pipeline import (
     content_digest,
 )
 from aimud.seeder import sample_seed_card, structural_fingerprint
+
+# 同预算 A/B 和单幕仍用三次。只有多幕联合规划可显式使用额外的本地预览，
+# 不请求新语义稿，也不重新计算墙钟起点。
+MULTIACT_ATTEMPTS = 6
 
 
 @dataclass(frozen=True)
@@ -194,7 +199,13 @@ def _rank(
     return _stratified(sorted(layouts, key=score))
 
 
-def _reprioritize(pool: list[Layout], prev: Layout, failure: str, used: set[str]) -> None:
+def _reprioritize(
+    pool: list[Layout],
+    prev: Layout,
+    failure: str,
+    used: set[str],
+    shortest_act: int | None = None,
+) -> None:
     """只改变未尝试队列的优先级，同等接近目标时偏好换族。"""
 
     def penalty(candidate: Layout) -> tuple[int, ...]:
@@ -203,12 +214,16 @@ def _reprioritize(pool: list[Layout], prev: Layout, failure: str, used: set[str]
             return abs(candidate.density - max(1, prev.density - 2)), same, abs(candidate.slack)
         if failure == "delivery":
             # 先留一格给摘要事件。直接从末格放宽跳至提前两格会令仍在场的玩家
-            # 无法取证。优先保留原有分配方向，减少同时变动的决定。
+            # 无法取证。保留原分配方向和相近的支路数量，同分沿用静态排序。
+            # density 用于每一幕。短幕每两房约一条捷径即可，避免过密压低时钟压力。
+            target = prev.density
+            if shortest_act is not None:
+                target = min(target, max(1, shortest_act // 2))
             return (
                 abs(candidate.slack),
                 same,
                 int(candidate.offset != prev.offset),
-                candidate.density,
+                abs(candidate.density - target),
             )
         if failure in ("guard", "evidence", "variant"):
             return int(candidate.offset == prev.offset), -candidate.slack, same
@@ -261,12 +276,19 @@ def plan(
     seed_card: SeedCard | None = None,
     rejected: Mapping[str, str] | None = None,
 ) -> Result:
-    """最多 32 个静态提案、3 次完整门禁。超时、无匹配程序和创意矛盾分别记录。"""
-    if not 1 <= attempts <= 3 or not 0 < seconds < float("inf") or route not in ("A", "B"):
+    """最多 32 个静态提案，默认 3 次完整门禁。所有尝试共享同一墙钟额度。"""
+    acts = len(sc.structure.acts)
+    limit = MULTIACT_ATTEMPTS if route == "B" and acts > 1 else 3
+    if (
+        type(attempts) is not int
+        or not 1 <= attempts <= limit
+        or not 0 < seconds < float("inf")
+        or route not in ("A", "B")
+    ):
         raise ValueError("规划参数越界")
     started = perf_counter()
     result = Result(route, req.spec.seed)
-    acts = len(sc.structure.acts)
+    shortest_act = min(Counter(s.act for s in sc.scenes if s.kind == "normal").values(), default=0)
     tried: set[str] = set()
     used: set[str] = set()
     try:
@@ -295,11 +317,11 @@ def plan(
             result.stop = "no_match"
             return result
         for i in range(result.static_count):
-            if len(result.attempts) >= attempts:
-                result.stop = "search_exhausted"
-                break
             if perf_counter() - started >= seconds:
                 result.stop = "timeout"
+                break
+            if len(result.attempts) >= attempts:
+                result.stop = "search_exhausted"
                 break
             if route == "A":
                 selected = library[i]
@@ -346,6 +368,9 @@ def plan(
                     continue
                 merged = lower(draft)
                 verify(merged.content, bindings)
+                if perf_counter() - started >= seconds:
+                    result.stop = "timeout"
+                    break
                 metrics = verify_preview(merged.content, catalog, req.intent)
                 result.semantic = metrics.semantic
                 _measure(row, metrics)
@@ -360,11 +385,14 @@ def plan(
                 row.codes = list(dict.fromkeys(issue.code for issue in err.issues))
                 row.owners = list(dict.fromkeys(r for issue in err.issues for r in issue.refs))
                 row.decision = classify(row.codes)
+                if perf_counter() - started >= seconds:
+                    result.stop = "timeout"
+                    break
             finally:
                 row.elapsed = perf_counter() - t
                 if row.decision and pool:
                     used.add(layout.family)
-                    _reprioritize(pool, layout, row.decision, used)
+                    _reprioritize(pool, layout, row.decision, used, shortest_act)
         else:
             result.stop = "library_exhausted" if route == "A" else "search_exhausted"
     except GateError as err:

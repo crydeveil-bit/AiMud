@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 
 from aimud.contracts.analysis import Analysis
-from aimud.contracts.effects import EndScenario
 from aimud.contracts.scenario import Scenario
 from aimud.contracts.state import ScenarioIndex, completed_ticks
 from aimud.interpreter import active_overlays, render_turn, select_variant, step
@@ -40,12 +39,12 @@ def reading_context(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> Rea
         }
         for s in sc.scenes
     }
-    for e in sc.events:
-        for eff in e.effects:
-            if isinstance(eff, EndScenario):
-                for act in sc.structure.acts:
-                    if any(e.id in t.events for t in act.clock.ticks):
-                        result.entrances[eff.ending].append(act.id + " 时钟事件 " + e.id)
+    clocks = {e.id for e in sc.events if e.kind == "tick"}
+    conditional_endings = {e.id for e in sc.endings if len(e.text) > 1}
+    conditional_events = {e.id for e in sc.events if len(e.text) > 1}
+    conditional_actions = {
+        a.id for a in actions.values() if any(len(b.text) > 1 for _, b in a.outcomes)
+    }
     # 同一个动作可能有若干实际后继。只重放每种可见转场的一条真实见证，
     # 不把互斥时态、其他入口的标签或未发生的事件并入同一段。
     sampled: set[tuple[object, ...]] = set()
@@ -89,6 +88,8 @@ def reading_context(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> Rea
             target = analysis.state(edge.target)
             if edge.ended:
                 source = edge.terminated_by or edge.action
+                if source in clocks:
+                    source = idx.scene_act[s.scene] + " 时钟事件 " + source
                 if source not in result.entrances[edge.ended]:
                     result.entrances[edge.ended].append(source)
             if not edge.events_fired and not edge.ended and target.scene == s.scene:
@@ -102,7 +103,13 @@ def reading_context(sc: Scenario, idx: ScenarioIndex, analysis: Analysis) -> Rea
                 bool(s.visited & (1 << idx.pos(target.scene))),
                 completed_ticks(idx, s),
             )
-            if sig in sampled:
+            # 同一时段、动作和去处也可能因知识等条件而有不同的终止前文。
+            # 这种边逐条按真实轨迹重放，最后按相邻文本位对去重。
+            if sig in sampled and not (
+                edge.ended in conditional_endings
+                or edge.action in conditional_actions
+                or not conditional_events.isdisjoint(edge.events_fired)
+            ):
                 continue
             sampled.add(sig)
             turn = step(sc, idx, s, edge.action, _TraceOracle(edge.trace))

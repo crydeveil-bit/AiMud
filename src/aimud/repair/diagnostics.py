@@ -26,8 +26,10 @@ from aimud.contracts.text import text_length, text_slot_id
 from aimud.repair.menu_conflict import Slot, explain_menu
 from aimud.text_gates.blind_test import N_TRIALS, binomial_tail
 from aimud.text_gates.code_gates import FORBIDDEN_TERMS
+from aimud.text_gates.disclosure import disclosure
 from aimud.text_gates.guidance import repair_target
 from aimud.text_gates.interactions import grounded_mentions
+from aimud.text_gates.narrative import identity
 from aimud.text_gates.witness import build_witnesses
 from aimud.validator.text_checks import _visible_knowledge
 
@@ -353,7 +355,9 @@ def text_focus(
     return focus
 
 
-def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) -> None:
+def _spoiler_context(
+    sc: Scenario, target: dict[str, Any], spoilers: set[Slot], contracts: Sequence[SceneContract]
+) -> None:
     """保留逐槽禁揭边界。只读对照取本结果确实授予且已获许可的笔记，不能拿事实结论代写。"""
     grants = {
         text_slot_id("outcome", a.id, result): [
@@ -371,6 +375,9 @@ def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) 
     )
     knowledge = {k.id: k for k in sc.qualities.knowledge}
     required = key_knowledge(sc)
+    rooms = {c.scene: identity(c.summary) for c in contracts}
+    actions = {a.id: (s.id, a) for s in sc.scenes for a in s.actions}
+    groups: dict[tuple[str, ...], str] = {}
     for row in target["slots"]:
         slot, i = (
             (row["knowledge"] + "/journal", 0)
@@ -379,10 +386,24 @@ def _spoiler_context(sc: Scenario, target: dict[str, Any], spoilers: set[Slot]) 
         )
         if (slot, i) not in spoilers or row["allowed_facts"] is None:
             continue
-        allowed = set(row["allowed_facts"])
+        # 与 M12a 共用逐槽许可。不同场景可共用同一边界，不能把不同许可取并集。
+        refs = tuple(row["allowed_facts"])
+        if refs not in groups:
+            groups[refs] = f"d{len(groups) + 1}"
+            target.setdefault("disclosures", {})[groups[refs]] = disclosure(sc, refs)
+        row["disclosure_group"] = groups[refs]
+        allowed = set(refs)
         forbidden = {f.id: f.statement for f in sc.truth.facts if f.id not in allowed}
         row["do_not_reveal"] = list(forbidden)
         target.setdefault("forbidden_facts", {}).update(forbidden)
+        # 只读按钮和所在房间。修补同一笔记的多个来源，也须承接各自动作及物件。
+        if "/outcome/" in slot:
+            action = slot.partition("/")[0]
+            scene, owner = actions[action]
+            if action not in target.get("action_context", {}):
+                row["source_labels"] = [v.text for v in owner.label]
+            if scene in rooms and rooms[scene][0]:
+                row["setting"] = rooms[scene]
         for key in grants.get(slot, ()):
             k = knowledge[key]
             if key in row["min_knowledge"] and k.fact_refs and allowed.issuperset(k.fact_refs):
@@ -402,7 +423,7 @@ def text_target(
     """用当前原文和硬门禁词表复算命中，不复制 issue.message 或自由模型意见。"""
     target = repair_target(sc, analysis, contracts, focus.slots.union(focus.linked), focus.evidence)
     if focus.spoilers:
-        _spoiler_context(sc, target, focus.spoilers)
+        _spoiler_context(sc, target, focus.spoilers, contracts)
     allowed: set[Slot] = set()
     for row in target["slots"]:
         key: Slot = (

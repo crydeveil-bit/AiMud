@@ -128,7 +128,7 @@ def test_light_reviews_and_issue_locations(acts, reject):
     assert forbidden["航标在图上对齐了。值班室里有三面舷窗。"] == [all_facts[0], all_facts[3]]
     assert forbidden["值班室有三面舷窗，每面窗外都有人挥手。"] == all_facts
     assert forbidden["空钟仍在微微颤动。"] == all_facts
-    assert all(v.text in forbidden for ending in sc.endings for v in ending.text)
+    assert all(v.text not in forbidden for ending in sc.endings for v in ending.text)
     assert all(k.journal in forbidden for k in sc.qualities.knowledge)
     assert forbidden["缆柱上有未干的盐渍。"] == all_facts
 

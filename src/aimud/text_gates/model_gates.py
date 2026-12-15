@@ -28,6 +28,7 @@ from aimud.contracts.scenario import Scenario, Scene, StableKey
 from aimud.contracts.state import ScenarioIndex
 from aimud.contracts.text import text_slot_id
 from aimud.llm import load_prompt
+from aimud.text_gates.disclosure import disclosure
 from aimud.text_gates.dispatch import CallSite, at_call, ordered
 from aimud.text_gates.guidance import slot_rules
 from aimud.text_gates.interactions import MESSAGE_PREFIX, Passages, scene_passages
@@ -190,7 +191,9 @@ def run_model_gates(
     originals = {(s.name, i): text for s in slots for i, text in enumerate(s.texts)}
     extras: dict[int, dict[str, object]] = {}
     for slot in slots:
-        ending = slot.name.startswith("ED_")
+        # 结局允许揭底。所有变体及各入口的实际前文交给 M9 对照真相审阅。
+        if slot.name.startswith("ED_"):
+            continue
         for index, text in enumerate(slot.texts):
             minimum = samples.get((slot.name, index))
             if minimum is None and slot.fixed_facts is None:
@@ -200,29 +203,23 @@ def run_model_gates(
             extra: dict[str, object] = {"slot": slot.name, "variant_index": index}
             if prior := reading.previous.get(key, []):
                 extra["preceding_alternatives"] = [originals[k] for k in prior]
-            if ending:
-                extra["entrances"] = reading.entrances.get(slot.name.partition("/")[0], [])
-            if slot.fixed_facts is not None:
-                extra["allowed"] = [f.statement for f in sc.truth.facts if f.id in allowed]
             extras[len(locations)] = extra
-            forbidden = (
-                () if ending else tuple(f.statement for f in sc.truth.facts if f.id not in allowed)
-            )
-            groups.setdefault(forbidden, []).append((len(locations), text))
+            # 按事实 ID 分组，两个同文异源的事实在反转中可能扮演不同角色。
+            groups.setdefault(tuple(sorted(allowed)), []).append((len(locations), text))
             locations.append((slot.name, index))
 
     type Batch = tuple[tuple[str, ...], tuple[tuple[int, str], ...]]
 
     def audit(grouped: Batch) -> list[int]:
-        forbidden, chunk = grouped
-        items = [{"id": i, "text": text, **extras.get(p, {})} for i, (p, text) in enumerate(chunk)]
-        request: dict[str, object] = {"forbidden_facts": forbidden}
-        if reading:
-            request["sealed"] = [x.statement for x in sc.truth.laws] + [
-                t.statement for t in sc.truth.twists
-            ]
-            if any("entrances" in i for i in items):
-                request["ending_truth"] = [f.statement for f in sc.truth.facts]
+        allowed, chunk = grouped
+        items = [{"id": i, "text": text, **extras[p]} for i, (p, text) in enumerate(chunk)]
+        facts = sc.truth.facts
+        permitted = [f.statement for f in facts if f.id in allowed]
+        request: dict[str, object] = {
+            "forbidden_facts": [f.statement for f in facts if f.id not in allowed],
+            **disclosure(sc, allowed),
+        }
+        request["allowed"] = permitted
         request["items"] = items
         keys = [locations[i] for i, _ in chunk]
         with at_call(CallSite("spoiler/" + content_digest(keys))):
@@ -248,7 +245,11 @@ def run_model_gates(
                 severity=Severity.error,
                 layer="MODEL",
                 refs=[name, str(index)],
-                message="文本可能泄露当前尚未许可的事实。",
+                message=(
+                    "本槽允许复述许可事实，只去掉超出许可的推断、规律或反转，保留原有授证和行动后果。"
+                    if reading_rules[name, index]["allowed_facts"]
+                    else "文本可能泄露当前尚未许可的事实。"
+                ),
             )
         )
     return result

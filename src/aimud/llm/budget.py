@@ -48,8 +48,8 @@ def resolve_output_limit(
     elif purpose == "S1/intent" and endpoint.max_tokens is None:
         steps = (32768,)
     elif prompt_version == "M8/patch.v2":
-        # 三幕补丁常在思考阶段耗尽 8192，起档沿用原封顶，避免反复重传诊断。
-        steps = (16384,) if endpoint.thinking == "enabled" else (4096, 8192, 16384)
+        # 保留普通补丁的首发预占。大补丁若思考耗尽整档，只在该请求内升档。
+        steps = (16384, 24576, 32768) if endpoint.thinking == "enabled" else (4096, 8192, 16384)
     purpose_limit = steps[min(truncations, len(steps) - 1)] if steps else None
     limits = (purpose_limit, endpoint.max_tokens, output_limit)
     return min((value for value in limits if value is not None), default=DEFAULT_MAX_TOKENS)

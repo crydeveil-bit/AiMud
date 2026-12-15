@@ -98,7 +98,6 @@ def test_read_time_authorization_rejects_fixed_slots_endings_and_event_promises(
         "AT_counter/goal_text",
         "CX_register/text",
         "CX_register/title",
-        "ED_late/text",
     }
     covered = set()
 
@@ -113,23 +112,15 @@ def test_read_time_authorization_rejects_fixed_slots_endings_and_event_promises(
                     if "打开抽屉" in text
                 ]
             }
-        assert {t.statement for t in sc.truth.twists} <= set(payload["sealed"])
+        protected = {row["statement"] for row in payload.get("restricted_twists", [])}
+        assert {t.statement for t in sc.truth.twists} <= set(payload["sealed"]) | protected
         flagged = []
         for row in payload["items"]:
             covered.add(row["slot"])
             if row["slot"] not in expected:
                 continue
-            if row["slot"] == "ED_late/text":
-                assert row["text"] == lie and secret in payload["ending_truth"]
-                assert "AC_enlarger__middle" in row["entrances"]
-                assert all(
-                    any(e.startswith(a.id + " ") for e in row["entrances"])
-                    for a in sc.structure.acts
-                )
-                assert row["preceding_alternatives"]
-            else:
-                assert row["text"] in (secret, "侧门通向柜台背面")
-                assert secret in payload["forbidden_facts"] and secret not in row["allowed"]
+            assert row["text"] in (secret, "侧门通向柜台背面")
+            assert secret in payload["forbidden_facts"] and secret not in payload["allowed"]
             flagged.append(row["id"])
         return {"flagged": flagged}
 
@@ -144,7 +135,44 @@ def test_read_time_authorization_rejects_fixed_slots_endings_and_event_promises(
     assert {f.refs[0] for f in findings if f.code == issues.M_SEMANTIC_SPOILER} == expected
     assert {k.id + "/journal" for k in sc.qualities.knowledge} <= covered
     assert {a.id + "/goal_text" for a in sc.structure.acts} <= covered
-    assert {e.id + "/text" for e in sc.endings} <= covered
+    assert not any(slot.startswith("ED_") for slot in covered)
+    # 结局交给强审。相同反例必须携带所有入口和实际前文，且能定位到有效 ED。
+    from aimud.critic.reviewer import review_with_paths
+    from aimud.text_gates.reading import reading_context
+
+    def critique(req):
+        assert req.tier == "strong" and req.prompt_version == "M9/critic.v1"
+        payload = json.loads(req.user_prompt)
+        assert any(f["statement"] == secret for f in payload["truth"]["facts"])
+        late = next(e for e in payload["endings"] if e["id"] == "ED_late")
+        assert late["text"][0]["text"] == lie
+        assert payload["ending_paths"].keys() == {e.id for e in sc.endings}
+        row = payload["ending_paths"]["ED_late"]
+        assert "AC_enlarger__middle" in row["entrances"]
+        assert all(
+            any(e.startswith(a.id + " ") for e in row["entrances"]) for a in sc.structure.acts
+        )
+        assert row["preceding_alternatives"][0]
+        return dict(
+            issues=[
+                dict(
+                    dimension="twist",
+                    severity="error",
+                    refs=["ED_late"],
+                    message="超时却说已经离馆",
+                    suggestion="写明受困",
+                )
+            ],
+            summary="结局矛盾",
+        )
+
+    report, dropped = review_with_paths(
+        mutated,
+        reading_context(mutated, build_index(mutated), graph),
+        llm_client=FakeLLMClient(critique),
+        run_id="ending",
+    )
+    assert not dropped and report.issues[0].refs == ["ED_late"]
     assert any(("EV_index/text", 0, "打开抽屉") in grounded_mentions(mutated, i) for i in findings)
 
 
