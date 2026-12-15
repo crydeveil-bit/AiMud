@@ -98,6 +98,8 @@ def check_stable_keys(
     for sid, new in current.items():
         if sid not in previous:
             continue
+        if previous[sid].settlement and not new.settlement:
+            raise ScenarioLoadError(issues.E_VERSION_LOCK, "已启用结算承诺的副本不允许降级")
         old = previous[sid].play
         xp = {a.id: a.xp_key or a.id for scene in old.scenes for a in scene.actions}
         rewards = {e.id: e.meta.reward_key for e in old.endings}

@@ -9,6 +9,7 @@ from aimud.contracts.enums import (
     EndingType,
     Outcome,
     Rarity,
+    ScaleTier,
     is_safe_outcome,
 )
 from aimud.contracts.freeze import ScenarioLoadError
@@ -21,10 +22,8 @@ from aimud.contracts.meta import (
     CodexSnapshot,
     FirstClear,
     HeirSpec,
-    ItemInstance,
     MetaConfig,
     Profile,
-    RelicClaim,
     RunSave,
     SettlementSummary,
     World,
@@ -32,15 +31,11 @@ from aimud.contracts.meta import (
     rating,
     score,
 )
-from aimud.contracts.play import PlayPackage
+from aimud.contracts.play import PlayPackage, verify_settlement
 from aimud.contracts.scenario import Ending
-from aimud.contracts.state import (
-    get_export_bank,
-    get_item,
-    get_tier,
-    seen_knowledge_set,
-)
-from aimud.meta.eligibility import incomplete_evidence
+from aimud.contracts.state import get_tier, seen_knowledge_set
+from aimud.meta.eligibility import Qualification, qualify
+from aimud.meta.exports import exports
 from aimud.meta.operations import active_profile, checked, new_profile
 from aimud.runtime.costs import remaining_uses
 from aimud.runtime.replay import Session, replay, run_identity
@@ -107,44 +102,6 @@ def _experience(
     return p.model_copy(update={"proficiency": tuple(levels), "proficiency_xp": tuple(xp)})
 
 
-def _exports(
-    world: World,
-    p: Profile,
-    session: Session,
-    catalog: Catalog,
-    ending: Ending,
-    summary: SettlementSummary,
-) -> Profile:
-    idx, state = session.idx, session.state
-    inventory = p.inventory.copy()
-    for var in idx.scenario.qualities.items:
-        if var.exportable is None:
-            continue
-        definition = catalog.lookup(var.exportable)
-        if ending.type == EndingType.survive and definition.rarity != Rarity.common:
-            continue
-        count = get_export_bank(idx, state, var.id) + get_item(idx, state, var.id)
-        if not count:
-            continue
-        if definition.rarity == Rarity.relic:
-            claim = RelicClaim(
-                scenario_id=summary.scenario_id,
-                reward_key=ending.meta.reward_key,
-                item=definition.id,
-            )
-            if claim in world.relics_claimed:
-                continue
-            world.relics_claimed.append(claim)
-            count = 1
-        for n in range(count):
-            iid = f"{stable_hash(summary.run_id, 'export', var.id, n):x}"
-            inventory.append(
-                ItemInstance(instance_id=iid, item=definition.id, uses_left=definition.uses)
-            )
-            summary.items_gained.append(iid)
-    return p.model_copy(update={"inventory": inventory})
-
-
 def _rewards(
     world: World,
     p: Profile,
@@ -154,34 +111,56 @@ def _rewards(
     config: MetaConfig,
     ending: Ending,
     summary: SettlementSummary,
+    decision: Qualification,
 ) -> tuple[Profile, SettlementSummary, bool]:
     """返回领取收益后的角色、结算条目和休整资格，保留本局开局时的评级。"""
     sc = package.play
     sid, difficulty = sc.meta.id, sc.meta.difficulty
-    if ending.type == EndingType.true_end and (reason := incomplete_evidence(package, session)):
-        return p, summary.model_copy(update={"reason": reason}), False
+    medium = sc.meta.scale == ScaleTier.medium
+    if decision.tier:
+        summary = summary.model_copy(
+            update={"reason": decision.reason, "clear_tier": decision.tier}
+        )
+    if (
+        decision.tier == "guess"
+        or not is_safe_outcome(ending.meta.outcome)
+        or ending.type == EndingType.fail
+    ):
+        return p, summary, False
     knowledge = seen_knowledge_set(session.idx, session.state)
     if ending.type in (EndingType.survive, EndingType.hidden):
         knowledge = knowledge.difference(session.logs[-1].knowledge_granted)
     total = len(package.key_knowledge_ids)
     seen = len(knowledge.intersection(package.key_knowledge_ids))
-    if not is_safe_outcome(ending.meta.outcome) or (
-        not seen and ending.type != EndingType.true_end
-    ):
+    if not seen and ending.type != EndingType.true_end:
+        # 中档生还者可带出本局合法取得的物品，不因此得到贡献积分、经验或休整。
+        if medium:
+            p = exports(world, p, session, catalog, ending, summary)
         return p, summary, False
     claim = FirstClear(scenario_id=sid, reward_key=ending.meta.reward_key)
+    clear = not medium or (ending.type == EndingType.true_end and decision.tier != "recovered")
     first = claim not in world.first_clears
+    if not clear:
+        # 已领过正积分的补救/撤离只按重复计分，不能消耗以后首次完美通关的额度。
+        first = first and not any(
+            h.scenario_id == sid and h.reward_key == claim.reward_key and h.points_earned > 0
+            for h in world.history
+        )
     earned = score(ending.type, ending.meta, seen, total, difficulty, first, config)
-    if first:
+    if decision.tier == "recovered":
+        earned //= 2
+    if first and clear:
         world.first_clears.append(claim)
+    if not clear and earned:
+        summary = summary.model_copy(update={"reward_key": claim.reward_key})
     points = min(10**9, p.points + earned)
     summary = summary.model_copy(
         update={"points_earned": earned, "points_delta": points - p.points}
     )
     p = p.model_copy(update={"points": points})
     p = _experience(world, p, session, config, summary)
-    p = _exports(world, p, session, catalog, ending, summary)
-    if ending.type == EndingType.true_end:
+    p = exports(world, p, session, catalog, ending, summary)
+    if clear and ending.type == EndingType.true_end:
         known = {c.codex_id for c in world.codex if c.scenario_id == sid}
         for entry in sc.codex_entries:
             if ending.id in entry.unlock_on and entry.id not in known:
@@ -277,6 +256,7 @@ def settle(
     abandon: bool,
     settled_at: str,
     heir: HeirSpec | None,
+    settlement_key: bytes | None = None,
 ) -> tuple[World, SettlementSummary]:
     """只根据已锁定档案和实际重放结果结算。历史中同一局直接返回原记录。"""
     for previous in world.history:
@@ -310,12 +290,17 @@ def settle(
         erosion_delta=0,
         settled_at=settled_at,
     )
+    decision = Qualification()
+    if ending and ending.type == EndingType.true_end:
+        decision = qualify(package, session, settlement_key=settlement_key)
+    elif package.settlement or settlement_key is not None:
+        verify_settlement(package, settlement_key)
     local = world.model_copy(deep=True)
     p = _consume(p, session, summary)
     can_rest = False
     if ending:
         p, summary, can_rest = _rewards(
-            local, p, session, package, catalog, config, ending, summary
+            local, p, session, package, catalog, config, ending, summary, decision
         )
     increase = sum(
         max(

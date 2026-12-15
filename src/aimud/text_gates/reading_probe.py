@@ -31,7 +31,7 @@ from aimud.interpreter import (
     select_variant,
     step,
 )
-from aimud.meta.eligibility import incomplete_evidence
+from aimud.meta.eligibility import qualify
 from aimud.runtime.replay import advance_verified, new_run, replay
 from aimud.text_gates.witness import _TraceOracle
 
@@ -271,6 +271,7 @@ def measure_navigation(
     *,
     runs: int = 32,
     max_steps: int = 512,
+    settlement_key: bytes | None = None,
 ) -> NavigationReport:
     """从空白历史开始独立运行。仅终局重放成功后由裁判读取结局和取证资格。"""
     if runs < 1 or max_steps < 1:
@@ -309,5 +310,5 @@ def measure_navigation(
         endings.append(ending.id)
         if ending.type == EndingType.true_end:
             won += 1
-            proven += int(not incomplete_evidence(package, final))
+            proven += int(qualify(package, final, settlement_key=settlement_key).tier != "guess")
     return NavigationReport(tuple(endings), won, proven)

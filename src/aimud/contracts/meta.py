@@ -40,6 +40,7 @@ from aimud.contracts.ids import (
     CodexId,
     EndingId,
     HookId,
+    ItemId,
     RequirementTagId,
 )
 from aimud.contracts.oracle import (
@@ -287,6 +288,9 @@ class Profile(ContractModel):
             raise ValueError("未知背景")
 
 
+ClearTier = Literal["perfect", "recovered", "guess"]
+
+
 class SettlementSummary(ContractModel):
     run_id: StableKey
     profile_id: StableKey
@@ -305,6 +309,9 @@ class SettlementSummary(ContractModel):
     xp_gained: dict[RequirementTagId, NonNegInt] = Field(default_factory=dict)
     settled_at: Timestamp
     reason: Text = ""
+    clear_tier: ClearTier | None = Field(default=None, exclude_if=lambda x: x is None)
+    # 未占首通但已获积分时也要跨版本记住奖励键，防止结局改名后重刷。
+    reward_key: StableKey | None = Field(default=None, exclude_if=lambda x: x is None)
 
 
 class CodexSnapshot(ContractModel):
@@ -329,6 +336,14 @@ class RelicClaim(FirstClear):
     item: CatalogItemId
 
 
+class ExportClaim(ContractModel):
+    """同一角色在同一作品中的普通物品槽，所有存活结局共用。"""
+
+    profile_id: StableKey
+    scenario_id: StableKey
+    slot: ItemId
+
+
 class World(ContractModel):
     schema_version: StableKey = SCHEMA_VERSION
     rules_version: StableKey
@@ -342,6 +357,10 @@ class World(ContractModel):
     xp_claimed: Unordered[XPClaim] = Field(default_factory=list)
     rest_claimed: Unordered[StableKey] = Field(default_factory=list)
     relics_claimed: Unordered[RelicClaim] = Field(default_factory=list)
+    # 未带出过时保持旧世界规范字节，避免兼容读档后首次提交误判并发写入。
+    exports_claimed: Unordered[ExportClaim] = Field(
+        default_factory=list, exclude_if=lambda claims: not claims
+    )
     history: list[SettlementSummary] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -361,6 +380,8 @@ class World(ContractModel):
             raise ValueError("主线计数或历史引用错误")
         if len({(c.scenario_id, c.codex_id) for c in self.codex}) != len(self.codex):
             raise ValueError("档案重复")
+        if any(c.profile_id not in ids for c in self.exports_claimed):
+            raise ValueError("带出登记引用未知角色")
         if info.context:
             if (catalog := info.context.get("catalog")) is not None:
                 if catalog.version != self.catalog_version:

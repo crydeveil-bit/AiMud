@@ -31,7 +31,7 @@ from aimud.interpreter import (
     resolve_text,
     step,
 )
-from aimud.meta.eligibility import incomplete_evidence
+from aimud.meta.eligibility import qualify
 from aimud.runtime.costs import preview, receipt, remaining_uses, spent_reservations
 from aimud.runtime.logs import log_turn, start_log
 from aimud.runtime.replay import Session, replay
@@ -328,10 +328,19 @@ def _clock_line(session: Session) -> str:
     return line
 
 
-def ending_label(package: PlayPackage, session: Session) -> str:
+TIER_NAMES = {"perfect": "足证完美通关", "recovered": "足证带错补救通关", "guess": "缺证硬蒙"}
+
+
+def ending_label(
+    package: PlayPackage, session: Session, *, settlement_key: bytes | None = None
+) -> str:
     ending = next(e for e in package.play.endings if e.id == session.state.ended)
-    if ending.type == EndingType.true_end and incomplete_evidence(package, session):
-        return "【结局：猜中脱身】"
+    if ending.type == EndingType.true_end:
+        decision = qualify(package, session, settlement_key=settlement_key)
+        if package.settlement and decision.tier:
+            return f"【结局：{TIER_NAMES[decision.tier]}】"
+        if decision.tier == "guess":
+            return "【结局：猜中脱身】"
     return f"【结局：{ENDING_NAMES[ending.type]}】"
 
 
@@ -343,6 +352,7 @@ def play_session(
     load: Callable[[], RunSave],
     act: Callable[[str], RunSave],
     log_path: Path,
+    settlement_key: bytes | None = None,
     commit_turn: Callable[[RunSave, str, int], Session] | None = None,
     input_fn: Callable[[str], str] = input,
     output_fn: _Output = print,
@@ -363,7 +373,9 @@ def play_session(
     out(f"《{sc.meta.title}》")
     out("输入编号行动，输入“帮助”查看常驻命令。")
     out("菜单列出本步消耗。结局另计侵蚀，死亡或失踪还可能遗失携带物。")
-    if sc.meta.scale == ScaleTier.medium:
+    if package.settlement:
+        out("每题作答前集齐任一组证据。全对可登记首通，中题误选折半计分，缺证只记经历和消耗。")
+    elif sc.meta.scale == ScaleTier.medium:
         out("每幕提交前请集齐本幕关键证据。猜中脱身不会获得真相通关奖励。")
     _show_latest(sc, current, catalog, out)
     active = 0.0
@@ -428,5 +440,5 @@ def play_session(
     except EOFError:
         out(EOF_LINE)
         return "quit"
-    out(ending_label(package, current))
+    out(ending_label(package, current, settlement_key=settlement_key))
     return "ended"

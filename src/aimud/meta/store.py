@@ -15,7 +15,8 @@ from aimud.contracts import issues
 from aimud.contracts.constants import CONTRACTS_VERSION, SCHEMA_VERSION
 from aimud.contracts.freeze import ScenarioLoadError, canonical_bytes
 from aimud.contracts.meta import Catalog, HeirSpec, MetaConfig, RunSave, SettlementSummary, World
-from aimud.contracts.play import PlayPackage
+from aimud.contracts.play import PlayPackage, verify_settlement
+from aimud.meta.keys import local_key
 from aimud.meta.library import (
     atomic_write,
     check_history_keys,
@@ -60,9 +61,17 @@ def _transaction[**P, T](
 
 class Store:
     def __init__(
-        self, root: Path, catalog: Catalog, config: MetaConfig, packages: Sequence[PlayPackage]
+        self,
+        root: Path,
+        catalog: Catalog,
+        config: MetaConfig,
+        packages: Sequence[PlayPackage],
+        *,
+        settlement_key: bytes | None = None,
     ) -> None:
         self.root = root
+        self._require_settlement = settlement_key is not None
+        self._settlement_key = settlement_key
         self.world_path = root / "world.json"
         # 每个观察者独立跟踪局档版本。字节摘要覆盖动作序号、检查点和结算意向，
         # 同回合不同轨迹也不会被当成同一个版本。只有显式读档才能接收外部推进。
@@ -70,6 +79,17 @@ class Store:
         self._session: Session | None = None
         self._session_context = ""
         self._open(catalog, config, packages)
+
+    def key_for(self, package: PlayPackage) -> bytes | None:
+        # 同一世界允许历史包与新版包并存。历史包不接收强制验签参数。
+        return self._settlement_key if package.settlement else None
+
+    def _authenticate(self, packages: Sequence[PlayPackage]) -> None:
+        for package in packages:
+            if package.settlement or self._require_settlement:
+                if self._settlement_key is None:
+                    self._settlement_key = local_key()
+                verify_settlement(package, self._settlement_key)
 
     @_transaction
     def _open(self, catalog: Catalog, config: MetaConfig, packages: Sequence[PlayPackage]) -> None:
@@ -106,6 +126,7 @@ class Store:
                 library_sha256=manifest,
             )
         self.packages = prepare_library(root, self.catalog, selected)
+        self._authenticate(list(self.packages.values()))
         sync_library(root, self.catalog, self.config, self.packages, publish=not existing)
         if not existing:
             atomic_write(self.world_path, canonical_bytes(self.world))
@@ -141,6 +162,8 @@ class Store:
         """提交主神空间中的纯函数变更，不允许绕过局档登记或结算修改锁定角色。"""
         before = [p for p in self.world.profiles if p.active_run]
         after = [p for p in world.profiles if p.active_run]
+        if self.world.exports_claimed != world.exports_claimed:
+            raise ValueError("带出记录只能由结算修改")
         if before != after or self.world.history != world.history:
             raise ValueError("局内角色锁及历史只能由开局或结算修改")
         self._write(world)
@@ -165,6 +188,7 @@ class Store:
         new_config.check_upgrade(self.config)
         proposed = self.packages if packages is None else package_map(packages)
         active = prepare_library(self.root, new_catalog, proposed, upgrading=True)
+        self._authenticate(list(active.values()))
         check_stable_keys(self.packages, active)
         check_history_keys(self.root, self.world.history, active)
         removed = tuple(sorted((self.packages.keys() | proposed.keys()) - active.keys()))
@@ -350,6 +374,7 @@ class Store:
             package,
             self.catalog,
             self.config,
+            settlement_key=self.key_for(package),
             abandon=abandon,
             settled_at=settled_at,
             heir=heir,

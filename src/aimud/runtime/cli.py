@@ -16,6 +16,7 @@ from aimud.contracts.interpreter_api import IllegalAction, ScenarioFault
 from aimud.contracts.issues import E_SCHEMA
 from aimud.contracts.meta import DEFAULT_META_CONFIG, Catalog, MetaConfig
 from aimud.contracts.play import PlayPackage
+from aimud.meta.keys import local_key
 from aimud.meta.store import Store
 from aimud.oracle import ReferenceOracle
 from aimud.runtime.game import TranscriptRecorder, _show_latest, ending_label, run_game
@@ -42,6 +43,11 @@ def _parser() -> argparse.ArgumentParser:
             cli.add_argument("--world", type=Path, default=Path("aimud-world"), help="世界目录")
             cli.add_argument("--catalog", type=Path)
             cli.add_argument("--config", type=Path)
+            cli.add_argument(
+                "--require-settlement",
+                action="store_true",
+                help="仅接收可用本机密钥验证的承诺版发行包",
+            )
             cli.add_argument("--profile", help="起始调查员 ID")
     return parser
 
@@ -76,17 +82,25 @@ def _run(args: argparse.Namespace, rec: TranscriptRecorder) -> int:
         if args.config
         else DEFAULT_META_CONFIG
     )
-    store = Store(args.world, catalog, config, packages)
+    store = Store(
+        args.world,
+        catalog,
+        config,
+        packages,
+        settlement_key=local_key() if args.require_settlement else None,
+    )
     old_history = len(store.world.history)
 
     def show_ending(package: PlayPackage, session: Session) -> None:
         rec.output(f"《{package.play.meta.title}》· 恢复终局")
         _show_latest(package.play, session, catalog, rec.output)
-        rec.output(ending_label(package, session))
+        rec.output(ending_label(package, session, settlement_key=store.key_for(package)))
 
     for pid, message in store.recover(now=utc_now(), show_ending=show_ending).items():
         rec.output(f"调查员 {pid} · 只读诊断 · {message}")
     hub = Hub(store, args.world, input_fn=rec.input, output_fn=rec.output, seed=seed)
+    for row in store.world.history[old_history:]:
+        hub.receipt(row)
     if args.profile:
         if not any(p.profile_id == args.profile for p in store.world.profiles):
             raise ValueError("找不到调查员")

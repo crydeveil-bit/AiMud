@@ -10,14 +10,16 @@ from pathlib import Path
 
 from aimud.contracts.config import REQUIREMENT_TAGS
 from aimud.contracts.constants import E_MAX, SEED_MAX
+from aimud.contracts.enums import ScaleTier
 from aimud.contracts.freeze import ScenarioLoadError
 from aimud.contracts.meta import HeirSpec, Loadout, Profile, SettlementSummary, rating
 from aimud.contracts.play import PlayPackage
 from aimud.meta import operations
+from aimud.meta.eligibility import LEGACY_GUESS
 from aimud.meta.settlement import HeirRequired
 from aimud.meta.store import Store
 from aimud.meta.story import Story
-from aimud.runtime.game import play_session
+from aimud.runtime.game import ENDING_NAMES, TIER_NAMES, play_session
 
 
 def utc_now() -> str:
@@ -138,9 +140,14 @@ class Hub:
             heir = self.spec()
             summary = submit(heir)
             self.current = heir.profile_id
+        self.receipt(summary)
+
+    def receipt(self, summary: SettlementSummary) -> None:
         if summary.reason:
             self.show(summary.reason)
         self.show(f"结算完成 · 积分 {summary.points_delta:+d} · 侵蚀 {summary.erosion_delta:+d}")
+        if summary.items_gained:
+            self.show(f"本次带出 {len(summary.items_gained)} 件物品。")
 
     def play(self, p: Profile, package: PlayPackage | None = None) -> None:
         pid = p.profile_id
@@ -186,6 +193,7 @@ class Hub:
             load=lambda: self.store.load(pid),
             act=lambda a: self.store.play(pid, a, saved_at=self.clock()),
             log_path=log,
+            settlement_key=self.store.key_for(package),
             commit_turn=lambda current, action, ms: self.store.play_turn(
                 pid, action, saved_at=self.clock(), active_ms=ms, expected=current
             ),
@@ -235,6 +243,41 @@ class Hub:
         self.store.commit(changed)
         self.show("已保存。")
 
+    def _album(self) -> None:
+        def rank(row: SettlementSummary) -> tuple[bool, bool]:
+            package = self.store.packages.get(row.scenario_id)
+            return (
+                package is not None and row.package_sha256 == package.sha256,
+                row.clear_tier == "perfect",
+            )
+
+        # 使用结算历史作唯一数据源，只显示实际抵达的结局，不枚举未解锁分支。
+        album: dict[tuple[str, str], SettlementSummary] = {}
+        for row in self.store.world.history:
+            legacy_guess = row.clear_tier is None and row.reason.startswith(LEGACY_GUESS)
+            if row.ending == "ABANDON" or row.clear_tier == "guess" or legacy_guess:
+                continue
+            key = row.scenario_id, row.ending
+            if key not in album or rank(row) > rank(album[key]):
+                album[key] = row
+        for (sid, eid), row in album.items():
+            package = self.store.packages.get(sid)
+            ending = (
+                next((e for e in package.play.endings if e.id == eid), None)
+                if package and package.sha256 == row.package_sha256
+                else None
+            )
+            if package is None or ending is None:
+                self.show(f"历史版本 · {row.settled_at} · {sid} · {eid}")
+                continue
+            label = TIER_NAMES[row.clear_tier] if row.clear_tier else ENDING_NAMES[ending.type]
+            self.show(f"《{package.play.meta.title}》 · {label} · {row.settled_at}")
+            # 历史中未记下条件变体编号，不能把别的分支正文当成已读内容展示。
+            if len(ending.text) == 1:
+                self.show(ending.text[0].text)
+        if not album:
+            self.show("尚未解锁结局。")
+
     def browse(self, cmd: str) -> None:
         world = self.store.world
         if cmd == "档案":
@@ -242,6 +285,8 @@ class Hub:
                 self.show(f"《{entry.title}》\n{entry.text}")
             if not world.codex:
                 self.show("尚未解锁档案。")
+        elif cmd == "结局图鉴":
+            self._album()
         elif cmd == "历史":
             for record in world.history:
                 player = next(p.name for p in world.profiles if p.profile_id == record.profile_id)
@@ -268,6 +313,10 @@ class Hub:
                     Loadout.from_profile(p).erosion_band
                 ]
                 commands = ["切换角色", "创建角色", "档案", "历史", "元剧情", "退出"]
+                if any(
+                    pkg.play.meta.scale == ScaleTier.medium for pkg in self.store.packages.values()
+                ):
+                    commands.insert(-1, "结局图鉴")
                 if p.status == "active":
                     commands = (
                         ["继续调查"]
@@ -287,7 +336,7 @@ class Hub:
                     self.current = profiles[
                         self.select("调查员", [q.name for q in profiles])
                     ].profile_id
-                elif cmd in ("档案", "历史", "元剧情"):
+                elif cmd in ("档案", "历史", "结局图鉴", "元剧情"):
                     self.browse(cmd)
                 elif cmd in ("选择副本", "继续调查"):
                     self.play(p)

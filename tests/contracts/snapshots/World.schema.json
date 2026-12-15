@@ -51,6 +51,35 @@
       "title": "EndingOutcome",
       "type": "string"
     },
+    "ExportClaim": {
+      "additionalProperties": false,
+      "description": "同一角色在同一作品中的普通物品槽，所有存活结局共用。",
+      "properties": {
+        "profile_id": {
+          "minLength": 1,
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minLength": 1,
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "slot": {
+          "maxLength": 64,
+          "pattern": "^(?:IT_[a-z0-9]+(?:_[a-z0-9]+)*)$",
+          "title": "Slot",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "scenario_id",
+        "slot"
+      ],
+      "title": "ExportClaim",
+      "type": "object"
+    },
     "FirstClear": {
       "additionalProperties": false,
       "properties": {
@@ -262,6 +291,23 @@
     "SettlementSummary": {
       "additionalProperties": false,
       "properties": {
+        "clear_tier": {
+          "anyOf": [
+            {
+              "enum": [
+                "perfect",
+                "recovered",
+                "guess"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clear Tier"
+        },
         "ending": {
           "anyOf": [
             {
@@ -352,6 +398,19 @@
           "title": "Reason",
           "type": "string"
         },
+        "reward_key": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reward Key"
+        },
         "run_id": {
           "minLength": 1,
           "title": "Run Id",
@@ -439,6 +498,14 @@
       },
       "title": "Codex",
       "type": "array"
+    },
+    "exports_claimed": {
+      "items": {
+        "$ref": "#/$defs/ExportClaim"
+      },
+      "title": "Exports Claimed",
+      "type": "array",
+      "uniqueItems": true
     },
     "first_clears": {
       "items": {
